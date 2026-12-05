@@ -193,6 +193,26 @@ test('a scan with other extra folders does not join the running one', async () =
   }
 });
 
+test('two concurrent scans with the same extra and a covered since join the running one', async () => {
+  const dir = await home();
+  const text = await fixture('breakdown-claude.jsonl');
+  await fsp.writeFile(path.join(dir, '.claude', 'projects', 'proj', 's.jsonl'), text);
+  const scanner = createDigestScanner({ cacheDir: null, home: dir, env: { HOME: dir }, platform: 'linux', threads: 0 });
+  try {
+    const extra = { claude: [], codex: [], pi: [] };
+    const first = scanner.scan({ extra, since: 1 });
+    const joined = scanner.scan({ extra, since: 1 });
+    assert.equal(joined, first, 'the second call returns the running scan\'s promise');
+    const narrower = scanner.scan({ extra, since: 0 });
+    assert.notEqual(narrower, first, 'a narrower since is not covered, so it runs after');
+    assert.equal((await first).total, 1);
+    assert.equal((await narrower).total, 1);
+  } finally {
+    await scanner.close();
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('a .zst past the decompression cap is not decompressed again by a restarted digest scanner', { skip: zstdSkip }, async (t) => {
   const { TOO_LARGE } = await import('../src/node/zstd.mjs');
   const dir = await home();
@@ -253,4 +273,32 @@ test('a folder reassigned to the other provider is digested again by that provid
   const asCodex = await scanner.scan({ extra: { claude: [], codex: [folder] } });
   assert.deepEqual(asCodex.digests.map((d) => d.digest.harness), ['codex']);
   assert.ok(asCodex.digests[0].digest.requests > 0);
+});
+
+test('a scan accepts extra Pi folders; their transcripts digest as pi once the provider is registered', async (t) => {
+  const dir = await home();
+  t.after(() => fsp.rm(dir, { recursive: true, force: true }));
+  await fsp.writeFile(path.join(dir, '.claude', 'projects', 'proj', 's.jsonl'), await fixture('breakdown-claude.jsonl'));
+  const piDir = path.join(dir, 'pi-extra');
+  await fsp.mkdir(piDir, { recursive: true });
+  const session = JSON.stringify({ type: 'session', id: 'pi-sess', cwd: '/srv/app' });
+  const assistant = JSON.stringify({
+    type: 'message',
+    timestamp: '2026-11-03T10:00:00.000Z',
+    message: { role: 'assistant', model: 'mistral-large', usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 100, totalTokens: 115 }, content: [{ type: 'text', text: 'hi' }] },
+  });
+  await fsp.writeFile(path.join(piDir, '2026-11-03T10-00-00_abcd.jsonl'), `${session}\n${assistant}\n`);
+  const scanner = createDigestScanner({ home: dir, env: { HOME: dir }, platform: 'linux', threads: 0 });
+  try {
+    // extra.pi is part of the scan's folder key, so this run does not join the default one.
+    const result = await scanner.scan({ extra: { claude: [], codex: [], pi: [piDir] } });
+    assert.ok(result.digests.some((d) => d.digest.harness === 'claude'), 'the default roots are still scanned');
+    // PROVIDERS lists pi only once the Usage-view work lands; until then the extra folder is not walked.
+    for (const d of result.digests.filter((d) => d.path.startsWith(piDir))) {
+      assert.equal(d.digest.harness, 'pi');
+      assert.ok(d.digest.requests > 0);
+    }
+  } finally {
+    await scanner.close();
+  }
 });

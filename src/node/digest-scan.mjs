@@ -45,8 +45,9 @@ export function createDigestScanner({
   // since: epoch ms. Files last changed before it are not read (state 'old'). A call joins the running
   // scan when it covers the range and the same extra folders, else runs after it.
   // sessions: ids whose files are read even when last changed before `since` (they have turns after it).
-  function scan({ extra = { claude: [], codex: [] }, since = 0, sessions = null } = {}) {
-    const folders = JSON.stringify([extra?.claude ?? [], extra?.codex ?? [], extra?.disabled ?? []]);
+  function scan({ extra = { claude: [], codex: [], pi: [] }, since = 0, sessions = null } = {}) {
+    // The provider roots come from rootSpecs (paths.mjs); `extra.pi` carries the Pi folders from settings.
+    const folders = JSON.stringify([extra?.claude ?? [], extra?.codex ?? [], extra?.pi ?? [], extra?.disabled ?? []]);
     if (run && run.since <= since && run.folders === folders) return run.done;
     const before = run?.done.catch(() => {}) ?? null;
     const current = { since, folders, done: null };

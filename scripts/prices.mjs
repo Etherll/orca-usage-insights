@@ -5,7 +5,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bundledSubset, inBundleScope, parseLiteLLM, parseModelsDev, today } from '../src/core/price-sources.mjs'
 
-const OPENCODE = ['opencode', 'opencode-go']
+// Models.dev providers whose entries are bundled: the OpenCode channels and Mistral, which is where Pi's
+// model ids (zai-glm-5-3, mistral-large-4, ...) are priced.
+const BUNDLED_PROVIDERS = ['opencode', 'opencode-go', 'mistral']
 const OUT = fileURLToPath(new URL('../src/core/catalog-data.mjs', import.meta.url))
 const args = process.argv.slice(2)
 const files = args.filter((arg) => !arg.startsWith('--'))
@@ -24,7 +26,7 @@ const skipped = lite.errors.filter(inBundleScope)
 for (const e of skipped) console.error(`skipped ${e.id}: ${e.reason}`)
 
 const dev = files[1]
-  ? parseModelsDev(JSON.parse(readFileSync(files[1], 'utf8')), { asOf, providers: OPENCODE })
+  ? parseModelsDev(JSON.parse(readFileSync(files[1], 'utf8')), { asOf, providers: BUNDLED_PROVIDERS })
   : { entries: [], errors: [] }
 if (!files[1]) console.error('no models.dev file: OpenCode prices will not be bundled')
 

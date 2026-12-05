@@ -1,4 +1,4 @@
-// Transcript parsers for Claude Code and Codex JSONL. Pure: no Node built-in or Orca imports.
+// Transcript parsers for Claude Code, Codex and Pi JSONL. Pure: no Node built-in or Orca imports.
 // Parsers only consume complete lines. An unterminated trailing segment is ignored and the
 // caller sends it again with the next chunk, so the scanner cuts chunks at the last LF byte.
 
@@ -10,6 +10,9 @@ import { timestampParser } from './time.mjs';
 const CLAUDE_MARKER = '"usage"';
 export const CLAUDE_MARKERS = [CLAUDE_MARKER];
 export const CODEX_MARKERS = ['token_count', 'turn_context', 'session_meta'];
+// Pi keeps usage on assistant message lines and the project on a first session line, so both are markers.
+// The other line types (user, toolResult, compaction, custom entries) never carry them as keys.
+export const PI_MARKERS = ['"type":"session"', '"role":"assistant"'];
 const TOTAL_KEYS = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 const MIN_YEAR = 2020;
 
@@ -21,6 +24,12 @@ export function parseClaudeTranscript(text, ctx) {
 
 export function parseCodexTranscript(text, ctx) {
   const parser = createCodexParser(ctx);
+  parser.push(`${text}\n`);
+  return parser.records();
+}
+
+export function parsePiTranscript(text, ctx) {
+  const parser = createPiParser(ctx);
   parser.push(`${text}\n`);
   return parser.records();
 }
@@ -122,6 +131,67 @@ export function createCodexParser(ctx, state, { names } = {}) {
   };
 }
 
+// Pi session JSONL: a first `session` line holds the session id and cwd, and every later line type except
+// assistant messages (compaction, tool results, custom entries) is skipped. Usage counts are clamped like
+// the others; `message.timestamp` is epoch ms, the envelope `timestamp` ISO, and either one sets the record.
+export function createPiParser(ctx, state, { names } = {}) {
+  const { sessionId = '', project = '' } = ctx ?? {};
+  const host = ctx?.host ?? 'local';
+  let currentSession = nonEmptyString(state?.session) ?? sessionId;
+  let currentProject = state?.project ?? project;
+  let currentCwd = state?.cwd ?? '';
+  const table = restoreTable(state, names);
+  const parse = timestampParser();
+  const inRange = yearCheck();
+  let rowOf = null; // key -> row, built on the first keyed record
+  const add = (obj) => {
+    if (obj?.type === 'session') {
+      currentSession = nonEmptyString(obj.id) ?? currentSession;
+      currentProject = lastSegment(obj.cwd) || project;
+      currentCwd = rawCwd(obj.cwd);
+      return;
+    }
+    if (obj?.type !== 'message') return;
+    const message = obj.message;
+    if (message?.role !== 'assistant') return;
+    const usage = message.usage;
+    if (!isObject(usage)) return;
+    const ms = typeof message.timestamp === 'number' && Number.isFinite(message.timestamp)
+      ? message.timestamp
+      : typeof obj.timestamp === 'string'
+        ? parse(obj.timestamp)
+        : NaN;
+    if (!inRange(ms)) return;
+    const key = piKey(obj);
+    const model = nonEmptyString(message.model) ?? 'unknown';
+    const input = count(usage.input);
+    const output = count(usage.output);
+    const cacheRead = count(usage.cacheRead);
+    const cacheWrite = count(usage.cacheWrite);
+    if (key === null) {
+      table.push(undefined, ms, 'pi', model, currentProject, currentSession, currentCwd, host, input, output, cacheRead, cacheWrite, 0);
+      return;
+    }
+    // A message written again (a replayed or copied line) replaces its row.
+    if (rowOf === null) rowOf = keyRows(table);
+    const at = rowOf.get(key);
+    if (at === undefined) rowOf.set(key, table.push(key, ms, 'pi', model, currentProject, currentSession, currentCwd, host, input, output, cacheRead, cacheWrite, 0));
+    else table.replace(at, ms, 'pi', model, currentProject, currentSession, currentCwd, host, input, output, cacheRead, cacheWrite, 0);
+  };
+  return {
+    push(text) {
+      for (const line of completeLines(text)) {
+        if (!PI_MARKERS.some((marker) => line.includes(marker))) continue;
+        const obj = parseJson(line);
+        if (obj) add(obj);
+      }
+    },
+    pushObject: add,
+    table: () => table,
+    records: () => table.toRecords(),
+    state: ({ binary = false } = {}) => ({ session: currentSession, project: currentProject, cwd: currentCwd, table: encodeTable(table, { binary }) }),
+  };
+}
 // Which Codex token_count lines are usage, and their keys. The records parser and the Breakdown adapter
 // share it, so both count the same events. A key identifies an event across copies of a transcript:
 // Orca account homes, migrations and resumed sessions replay the same turns under a new file name or
@@ -227,6 +297,11 @@ export function claudeKey(obj) {
   const id = nonEmptyString(obj?.message?.id);
   if (!id) return null;
   return `${id}:${nonEmptyString(obj.requestId) ?? ''}`;
+}
+
+// The message line's own id, null without one, so a transcript copied elsewhere counts once.
+export function piKey(obj) {
+  return nonEmptyString(obj?.id);
 }
 
 // cacheWrite1h is the part of cacheWrite with the 1-hour TTL; 0 when usage has no cache_creation split.

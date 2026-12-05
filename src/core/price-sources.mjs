@@ -3,10 +3,13 @@
 
 import { PROMPT_BANDS } from './bands.mjs';
 
-const PROVIDERS = ['anthropic', 'openai', 'opencode', 'opencode-go'];
+const PROVIDERS = ['anthropic', 'openai', 'opencode', 'opencode-go', 'mistral'];
 // OpenCode prices depend on the channel (Console or Go) and share model ids, so their catalog ids are
 // qualified. Only these providers use the "no rate listed means no charge" rule below.
 const CHANNELS = new Set(['opencode', 'opencode-go']);
+// Vendors that bill no cache write, so models.dev lists no cache_write rate for them: a missing write is 0,
+// not an incomplete entry.
+const FREE_WRITES = new Set(['mistral']);
 const PREFIX = /^(anthropic\/|openai\/|us\.anthropic\.|eu\.anthropic\.|anthropic\.)/;
 const SUFFIX = /(\[1m\]|-v\d+:\d+|@\d{8}|-\d{8})$/;
 const DATED = /^(.*)-\d{8}$/;
@@ -71,8 +74,8 @@ export function parseLiteLLM(json, { ids, asOf = today(), source = 'litellm' } =
 }
 
 // The 1-hour write rate is not in models.dev, so anthropic entries get a `5m` write only.
-// OpenCode entries are qualified by channel. Its list omits a cache rate when the channel charges
-// nothing for it, so those default to 0, the same rule OpenCode uses to price a request.
+// A vendor whose missing cache rates mean "no charge" instead of "unknown" fills them with 0: OpenCode
+// (whose ids are also qualified by channel) and Mistral.
 export function parseModelsDev(json, { ids, asOf = today(), source = 'manual', providers = PROVIDERS } = {}) {
   const wanted = wantedSet(ids);
   const entries = [];
@@ -86,7 +89,7 @@ export function parseModelsDev(json, { ids, asOf = today(), source = 'manual', p
         errors.push({ id, provider, reason: 'no cost' });
         continue;
       }
-      const cost = readModelsDev(model.cost, { fillCache: channel });
+      const cost = readModelsDev(model.cost, { fillCache: channel || FREE_WRITES.has(provider) });
       collect(build({ id, provider, ...cost, source, asOf }), { id, provider }, entries, errors);
     }
   }

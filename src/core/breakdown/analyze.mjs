@@ -258,7 +258,7 @@ function analyze({ table: records, digests, files, catalog, range, startDate, en
     const day = (pGroup[p] % SESSION) - DAY_OFFSET;
     const bucketIndex = rows[at + 3];
     if (bucketIndex === B.tools) feed(slot.large ?? (slot.large = finding(findingAcc, 'large-results', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
-    if (rows[at + 6] === 1 && target[2] === 'file' && d.harness === 'claude') feed(slot.repeat ?? (slot.repeat = finding(findingAcc, 'repeat-reads', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
+    if (rows[at + 6] === 1 && target[2] === 'file' && (d.harness === 'claude' || d.harness === 'pi')) feed(slot.repeat ?? (slot.repeat = finding(findingAcc, 'repeat-reads', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
     if (bucketIndex === B.rebuilds && target[0] === 'rebuild:idle') feed(slot.idle ?? (slot.idle = finding(findingAcc, 'cache-expired', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
   }
 

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createSshSource, explain, sshArgs } from '../src/node/ssh-source.mjs';
 import { parseListing, createReadParser } from '../src/node/ssh-script.mjs';
-import { parseCodexTranscript } from '../src/core/records.mjs';
+import { parseCodexTranscript, parsePiTranscript } from '../src/core/records.mjs';
 import { mergeTables } from '../src/core/record-store.mjs';
 import { tableFromRecords } from '../src/core/table.mjs';
 
@@ -31,9 +31,20 @@ async function fixture(t) {
   t.after(() => fsp.rm(home, { recursive: true, force: true }));
   const proj = path.join(home, '.claude', 'projects', '-home-me-proj');
   const codex = path.join(home, '.codex', 'sessions', '2026', '11', '03');
+  const pi = path.join(home, '.pi', 'agent', 'sessions', '-home-me-proj');
   await fsp.mkdir(proj, { recursive: true });
   await fsp.mkdir(codex, { recursive: true });
-  return { home, proj, codex };
+  await fsp.mkdir(pi, { recursive: true });
+  return { home, proj, codex, pi };
+}
+
+function piLine(id, { input = 10, output = 2, model = 'zai-glm-5-3', at = 1_796_200_000_000 } = {}) {
+  return JSON.stringify({
+    type: 'message',
+    id,
+    timestamp: new Date(at).toISOString(),
+    message: { role: 'assistant', provider: 'mistral', model, timestamp: at, usage: { input, output, cacheRead: 0, cacheWrite: 0, totalTokens: input + output } },
+  });
 }
 
 // Runs the real remote script with the local sh, as if `ssh host sh -s` had connected.
@@ -42,7 +53,7 @@ function localSource(home, extra = {}) {
   const source = createSshSource({
     host: 'box',
     command: () => ['sh', ['-s']],
-    env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_CONFIG_HOME: path.join(home, '.config') },
+    env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', PI_CODING_AGENT_DIR: '', XDG_CONFIG_HOME: path.join(home, '.config') },
     spawn: (cmd, args, opts) => {
       const child = spawn(cmd, args, opts);
       const end = child.stdin.end.bind(child.stdin);
@@ -89,6 +100,44 @@ test('remote script lists and reads Claude and Codex transcripts', { skip: isWin
   assert.equal(JSON.parse(codex[0].key)[2], 'real-codex-session', 'the remote reader keeps the session_meta id');
   const big = claude.find((r) => r.key?.startsWith('m2'));
   assert.equal(big.output, 5, 'a slimmed line keeps its real usage, not the fake one in content');
+});
+
+test('remote script lists and reads Pi sessions', { skip: isWin }, async (t) => {
+  const fx = await fixture(t);
+  const session = [
+    JSON.stringify({ type: 'session', version: 3, id: 'pi-session-1', timestamp: TS, cwd: '/srv/pi-proj' }),
+    JSON.stringify({ type: 'message', id: 'u1', timestamp: TS, message: { role: 'user', content: 'hi' } }),
+    piLine('a1', { input: 100, output: 7 }),
+    JSON.stringify({ type: 'message', id: 'r1', timestamp: TS, message: { role: 'toolResult', toolName: 'bash', content: [] } }),
+    piLine('a2', { input: 50, output: 3, model: 'mistral-large-4', at: 1_796_200_001_000 }),
+  ].join('\n') + '\n';
+  await fsp.writeFile(path.join(fx.pi, 's1.jsonl'), session);
+  const { source } = localSource(fx.home);
+  t.after(() => source.close());
+  const { records: table, status } = await source.scan();
+  const records = table.toRecords();
+  assert.equal(status.state, 'ok', status.message);
+  assert.equal(status.files, 1);
+  assert.equal(records.length, 2);
+  assert.ok(records.every((r) => r.provider === 'pi' && r.host === 'ssh:box'));
+  assert.deepEqual(records.map((r) => r.model).sort(), ['mistral-large-4', 'zai-glm-5-3']);
+  assert.deepEqual([records[0].input, records[0].output], [100, 7]);
+  // The remote reader forwards the session line, so the project and the session id match a local scan.
+  assert.equal(records[0].project, 'pi-proj');
+  assert.equal(records[0].sessionId, 'pi-session-1', 'the session line id survives the remote read');
+});
+
+test('a Pi transcript read over SSH counts once next to the same local transcript', { skip: isWin }, async (t) => {
+  const fx = await fixture(t);
+  const session = [JSON.stringify({ type: 'session', version: 3, id: 'shared-pi', timestamp: TS, cwd: '/srv/pi-proj' }), piLine('a1', { input: 10, output: 2 })].join('\n') + '\n';
+  await fsp.writeFile(path.join(fx.pi, 's1.jsonl'), session);
+  const { source } = localSource(fx.home);
+  t.after(() => source.close());
+  const remote = await source.scan();
+  const local = tableFromRecords(parsePiTranscript(session, { sessionId: 'local-copy' }));
+  const merged = mergeTables([local, remote.records]).toRecords();
+  assert.equal(merged.length, 1, 'the same Pi entry id on two sources counts once');
+  assert.equal(merged[0].input + merged[0].output, 12);
 });
 
 test('appended lines are read from the stored offset; unchanged files are not read', { skip: isWin }, async (t) => {
@@ -343,4 +392,34 @@ test('the shell fallback also reports a rewritten file instead of tailing it', {
   });
   const done = out.split('\n').filter((l) => l.startsWith('\u001eN'));
   assert.deepEqual(done, ['\u001eN\t-1', '\u001eN\t5']);
+});
+
+test('a Pi session reads on a host without python3', { skip: isWin }, async (t) => {
+  const { readScript } = await import('../src/node/ssh-script.mjs');
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ssh-pi-fallback-'));
+  t.after(() => fsp.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'p.jsonl');
+  const text = [
+    JSON.stringify({ type: 'session', version: 3, id: 'fb-session', timestamp: TS, cwd: '/srv/pi' }),
+    JSON.stringify({ type: 'message', id: 'u1', timestamp: TS, message: { role: 'user', content: 'hi' } }),
+    piLine('a1', { input: 21, output: 4 }),
+  ].join('\n') + '\n';
+  await fsp.writeFile(file, text);
+  const size = Buffer.byteLength(text);
+  // The shell fallback keeps raw lines: grep picks the markers, awk leaves Pi lines untouched.
+  const script = readScript([{ path: file, kind: 'pi', offset: 0, size }]).replace('if command -v python3 >/dev/null 2>&1; then', 'if false; then');
+  const out = await new Promise((resolve, reject) => {
+    const child = spawn('sh', ['-s']);
+    let text = '';
+    child.stdout.on('data', (d) => (text += d));
+    child.on('error', reject);
+    child.on('close', () => resolve(text));
+    child.stdin.end(script);
+  });
+  const kept = [];
+  const reader = createReadParser({ onLines: (p, lines) => kept.push(lines), onDone: () => {} });
+  reader.push(out);
+  const records = parsePiTranscript(kept.join(''), { sessionId: 'file-name' });
+  assert.equal(records.length, 1, 'one assistant line, not the user line');
+  assert.deepEqual([records[0].model, records[0].input, records[0].output, records[0].sessionId], ['zai-glm-5-3', 21, 4, 'fb-session']);
 });
