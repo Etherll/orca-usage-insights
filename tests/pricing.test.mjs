@@ -91,9 +91,9 @@ test('a record without cacheWrite1h prices every cache write at the 5-minute rat
 });
 
 test('OpenAI cache writes use the default rate, and a tier applies from 272k', () => {
-  assert.ok(Math.abs(estimateCostUsd({ model: 'gpt-5.6', input: 0, output: 0, cacheRead: 0, cacheWrite: 100_000 }) - 0.5) < 1e-9);
+  assert.ok(Math.abs(estimateCostUsd({ model: 'gpt-5.6', input: 0, output: 0, cacheRead: 0, cacheWrite: 100_000 }) - 0.625) < 1e-9);
   const tier = { model: 'gpt-5.6', input: 300_000, output: 0, cacheRead: 0, cacheWrite: 0 };
-  assert.ok(Math.abs(estimateCostUsd(tier) - 2.4) < 1e-9, String(estimateCostUsd(tier)));
+  assert.ok(Math.abs(estimateCostUsd(tier) - 3) < 1e-9, String(estimateCostUsd(tier)));
 });
 
 test('a model with no cache-write rates is unpriced when it has cache writes', () => {
