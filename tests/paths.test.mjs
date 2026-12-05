@@ -21,17 +21,18 @@ test('win32 roots use backslash paths for the default Claude and Codex locations
   assert.deepEqual(roots, {
     claude: ['C:\\Users\\me\\.claude', 'C:\\Users\\me\\.config\\claude'],
     codex: ['C:\\Users\\me\\.codex'],
+    pi: ['C:\\Users\\me\\.pi\\agent'],
   });
 });
 
 test('darwin and linux roots use HOME, and XDG_CONFIG_HOME moves the claude config root', async () => {
   assert.deepEqual(
     await resolveRoots({ platform: 'darwin', env: { HOME: '/Users/me' }, readdir: noAccounts, realpath: identity }),
-    { claude: ['/Users/me/.claude', '/Users/me/.config/claude'], codex: ['/Users/me/.codex'] },
+    { claude: ['/Users/me/.claude', '/Users/me/.config/claude'], codex: ['/Users/me/.codex'], pi: ['/Users/me/.pi/agent'] },
   );
   assert.deepEqual(
     await resolveRoots({ platform: 'linux', env: { HOME: '/home/me', XDG_CONFIG_HOME: '/srv/cfg' }, readdir: noAccounts, realpath: identity }),
-    { claude: ['/home/me/.claude', '/srv/cfg/claude'], codex: ['/home/me/.codex'] },
+    { claude: ['/home/me/.claude', '/srv/cfg/claude'], codex: ['/home/me/.codex'], pi: ['/home/me/.pi/agent'] },
   );
 });
 
@@ -41,8 +42,7 @@ test('CLAUDE_CONFIG_DIR supplements the default Claude roots, split on commas an
     env: { HOME: '/home/me', CLAUDE_CONFIG_DIR: ' /a/one , ,/b/two ', CODEX_HOME: ' /c/codex ' },
     readdir: noAccounts, realpath: identity,
   });
-  assert.deepEqual(roots, { claude: ['/home/me/.claude', '/home/me/.config/claude', '/a/one', '/b/two'], codex: ['/home/me/.codex', '/c/codex'] });
-
+  assert.deepEqual(roots, { claude: ['/home/me/.claude', '/home/me/.config/claude', '/a/one', '/b/two'], codex: ['/home/me/.codex', '/c/codex'], pi: ['/home/me/.pi/agent'] });
   const blank = await resolveRoots({ platform: 'linux', env: { HOME: '/home/me', CLAUDE_CONFIG_DIR: ' , ' }, readdir: noAccounts, realpath: identity });
   assert.deepEqual(blank.claude, ['/home/me/.claude', '/home/me/.config/claude']);
 });
@@ -58,7 +58,7 @@ test('roots that cannot be resolved are dropped', async () => {
     readdir: noAccounts,
     realpath,
   });
-  assert.deepEqual(roots, { claude: ['/x/here'], codex: [] });
+  assert.deepEqual(roots, { claude: ['/x/here'], codex: [], pi: [] });
 });
 
 test('roots are deduped by realpath, case-insensitively only on win32', async () => {
@@ -172,4 +172,9 @@ test('Linux discovers real accounts under the lowercase Electron application nam
 test('CODEX_HOME is one directory even when its name includes a comma', async () => {
   const roots = await resolveRoots({ platform: 'linux', home: '/fixture', env: { CODEX_HOME: ' /homes/with,comma ' }, readdir: noAccounts, realpath: identity });
   assert.deepEqual(roots.codex, ['/fixture/.codex', '/homes/with,comma']);
+});
+
+test('PI_CODING_AGENT_DIR names the Pi agent dir and supplements the default root', async () => {
+  const roots = await resolveRoots({ platform: 'linux', home: '/fixture', env: { PI_CODING_AGENT_DIR: ' /pi/dir ' }, readdir: noAccounts, realpath: identity });
+  assert.deepEqual(roots.pi, ['/fixture/.pi/agent', '/pi/dir']);
 });

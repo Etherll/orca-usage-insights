@@ -2,10 +2,11 @@
 // offsets in the (decompressed) file. State is plain JSON: { adapter, fold, offset }.
 import { createClaudeEvents } from '../core/breakdown/claude-events.mjs';
 import { createCodexEvents } from '../core/breakdown/codex-events.mjs';
+import { createPiEvents } from '../core/breakdown/pi-events.mjs';
 import { createFold } from '../core/breakdown/fold.mjs';
 
 const LF = 0x0a;
-const ADAPTERS = { claude: createClaudeEvents, codex: createCodexEvents };
+const ADAPTERS = { claude: createClaudeEvents, codex: createCodexEvents, pi: createPiEvents };
 
 // `adopt`: state() returns live objects (see createFold), for a caller that drops the consumer after reading it.
 export function createDigestConsumer(file, state = null, { adopt = false } = {}) {

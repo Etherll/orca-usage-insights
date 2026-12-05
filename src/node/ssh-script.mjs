@@ -24,6 +24,9 @@ export const LIST_SCRIPT = [
   '  c="${CODEX_HOME:-$HOME/.codex}"',
   "  printf '%s/sessions\\n%s/archived_sessions\\n' \"$c\" \"$c\"",
   '}',
+  'roots_pi() {',
+  '  printf \'%s/sessions\\n\' "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"',
+  '}',
   "if find / -maxdepth 0 -printf '' >/dev/null 2>&1; then GNU=1; else GNU=0; fi",
   'seen=""',
   'list() {',
@@ -42,6 +45,7 @@ export const LIST_SCRIPT = [
   '}',
   'roots_claude | list claude',
   'roots_codex | list codex',
+  'roots_pi | list pi',
   "printf '%sE\\n' \"$RS\"",
   '',
 ].join('\n');
@@ -70,6 +74,11 @@ import json, os, sys
 RS = '\x1e'
 w = sys.stdout.buffer.write
 KEEP = ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'cache_creation')
+MARKS = {
+    'claude': (b'"usage"',),
+    'codex': (b'token_count', b'turn_context', b'session_meta'),
+    'pi': (b'"role":"assistant"', b'"type":"session"'),
+}
 def usage(u):
     r = {k: u[k] for k in KEEP if k in u}
     c = r.get('cache_creation')
@@ -93,6 +102,18 @@ def codex(o):
     if t == 'event_msg' and p.get('type') == 'token_count':
         return {'type': t, 'id': o.get('id'), 'timestamp': o.get('timestamp'), 'payload': {'id': p.get('id'), 'type': 'token_count', 'info': p.get('info')}}
     return None
+def pi(o):
+    t = o.get('type')
+    if t == 'session':
+        return {'type': t, 'id': o.get('id'), 'cwd': o.get('cwd')}
+    m = o.get('message')
+    if t != 'message' or not isinstance(m, dict) or m.get('role') != 'assistant' or not isinstance(m.get('usage'), dict):
+        return None
+    u = m['usage']
+    return {'type': t, 'id': o.get('id'), 'timestamp': o.get('timestamp'),
+            'message': {'role': 'assistant', 'id': o.get('id'), 'timestamp': m.get('timestamp'), 'model': m.get('model'),
+                        'usage': {k: u[k] for k in ('input', 'output', 'cacheRead', 'cacheWrite') if k in u}}}
+PICK = {'claude': claude, 'codex': codex, 'pi': pi}
 for job in sys.stdin.read().split('\n'):
     if not job:
         continue
@@ -116,8 +137,8 @@ for job in sys.stdin.read().split('\n'):
         w((RS + 'N\t-1\n').encode())
         continue
     cut = data.rfind(b'\n') + 1
-    marks = (b'"usage"',) if kind == 'claude' else (b'token_count', b'turn_context', b'session_meta')
-    pick = claude if kind == 'claude' else codex
+    marks = MARKS.get(kind, MARKS['claude'])
+    pick = PICK.get(kind, claude)
     for raw in data[:cut].split(b'\n'):
         if not any(m in raw for m in marks):
             continue
@@ -159,7 +180,7 @@ export function readScript(jobs) {
     '    n=$((n - plen))',
     '  fi',
     "  if [ \"$n\" -gt 0 ]; then",
-    "    if [ \"$4\" = codex ]; then pick() { grep -F -e token_count -e turn_context -e session_meta; }; else pick() { grep -F -e '\"usage\"'; }; fi",
+    "    if [ \"$4\" = codex ]; then pick() { grep -F -e token_count -e turn_context -e session_meta; }; elif [ \"$4\" = pi ]; then pick() { grep -F -e '\"role\":\"assistant\"' -e '\"type\":\"session\"'; }; else pick() { grep -F -e '\"usage\"'; }; fi",
     "    tail -c +\"$((off + 1))\" \"$p\" 2>/dev/null | head -c \"$n\" | pick | awk \"$AWKP\"",
     '  fi',
     "  printf '\\036N\\t%d\\n' \"$n\"",
@@ -168,7 +189,8 @@ export function readScript(jobs) {
   const calls = jobs.map((job) => {
     const off = Math.max(0, Math.floor(job.offset) || 0);
     const size = Math.max(0, Math.floor(job.size) || 0);
-    return { kind: job.kind === 'codex' ? 'codex' : 'claude', path: String(job.path), off, size };
+    const kind = job.kind === 'codex' || job.kind === 'pi' ? job.kind : 'claude';
+    return { kind, path: String(job.path), off, size };
   });
   // Paths with a newline can't be framed; they never come out of the listing either.
   const safe = calls.filter((c) => !c.path.includes('\n'));
@@ -198,7 +220,7 @@ export function parseListing(text) {
     if (!raw.startsWith(`${RS}F\t`)) continue;
     const [, kind, size, mtime, ...rest] = raw.slice(1).split('\t');
     const path = rest.join('\t');
-    if ((kind !== 'claude' && kind !== 'codex') || !path || !/^\d+$/.test(size)) continue;
+    if ((kind !== 'claude' && kind !== 'codex' && kind !== 'pi') || !path || !/^\d+$/.test(size)) continue;
     files.push({ kind, path, size: Number(size), key: `${size}:${mtime}` });
   }
   return complete ? files : null;
