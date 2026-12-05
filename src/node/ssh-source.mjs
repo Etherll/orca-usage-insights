@@ -4,7 +4,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { createClaudeParser, createCodexParser } from '../core/records.mjs';
+import { createClaudeParser, createCodexParser, createPiParser } from '../core/records.mjs';
 import { createRecordStore } from '../core/record-store.mjs';
 import { NameDict } from '../core/table.mjs';
 import { LIST_SCRIPT, createReadParser, parseListing, readScript } from './ssh-script.mjs';
@@ -241,7 +241,7 @@ export function createSshSource({
 
   // Every row's host is this source's id; an older cache's state may name another, so restores are relabelled.
   function makeParser(kind, ctx, state) {
-    const parser = kind === 'claude' ? createClaudeParser(ctx, state, { names }) : createCodexParser(ctx, state, { names });
+    const parser = kind === 'pi' ? createPiParser(ctx, state, { names }) : kind === 'claude' ? createClaudeParser(ctx, state, { names }) : createCodexParser(ctx, state, { names });
     if (state) {
       const table = parser.table();
       table.host.fill(names.id(id), 0, table.length);
@@ -279,7 +279,7 @@ export function createSshSource({
       const legacy = LEGACY_CACHE_VERSIONS.has(raw?.version);
       if ((raw?.version !== CACHE_VERSION && !legacy) || raw.host !== host || typeof raw.files !== 'object' || raw.files === null) return;
       for (const [p, e] of Object.entries(raw.files)) {
-        if (!e || (e.kind !== 'claude' && e.kind !== 'codex') || !Number.isSafeInteger(e.offset) || e.offset < 0 || !e.state || typeof e.state !== 'object') continue;
+        if (!e || (e.kind !== 'claude' && e.kind !== 'codex' && e.kind !== 'pi') || !Number.isSafeInteger(e.offset) || e.offset < 0 || !e.state || typeof e.state !== 'object') continue;
         if (legacy && e.kind === 'codex') continue;
         files.set(p, { key: typeof e.key === 'string' ? e.key : null, offset: e.offset, kind: e.kind, ctx: { ...e.ctx, host: id }, state: e.state, parser: null });
       }

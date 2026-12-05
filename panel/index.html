@@ -684,7 +684,7 @@ function trim(x) {
 // Display names per provider (the `provider` column of a usage record), for the panel, the worker and
 // Explain prompts. Pure, and bundled into the panel by scripts/build.mjs. A provider added to the
 // scanner gets its name here.
-const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' })
+const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', pi: 'Pi', opencode: 'OpenCode' })
 
 function providerLabel(provider, fallback = provider) {
   return Object.hasOwn(PROVIDER_LABELS, provider) ? PROVIDER_LABELS[provider] : fallback
@@ -922,7 +922,7 @@ function sparkline(values, { width = 96, height = 26 } = {}) {
   return svg(width, height, `<polyline points="${d}" fill="none" class="spark" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="2.5" class="spark-dot"/>`, 'Trend')
 }
 
-const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', opencode: 'var(--s3)' }
+const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', pi: 'var(--s5)', opencode: 'var(--s3)' }
 const providerColor = (p, i = 0) => PROVIDER_COLORS[p] ?? ['var(--s3)', 'var(--s4)', 'var(--s5)'][i % 3]
 
 // Monotone cubic (Fritsch–Carlson) path through points, so smoothing never overshoots below 0.
