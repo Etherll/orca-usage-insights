@@ -1,8 +1,9 @@
 // Panel controller: asks the worker for a Report and renders it. Knows nothing about transcripts.
-import { stackedBars, calendarHeatmap, punchCard, donut, hBars, sparkline, areaTrend, segmentBar, providerColor, compact, esc, TOKEN_KEYS, TOKEN_LABELS, TOKEN_COLORS, PROVIDER_LABELS } from './charts.mjs'
+import { stackedBars, calendarHeatmap, punchCard, donut, hBars, sparkline, areaTrend, segmentBar, providerColor, compact, esc, TOKEN_KEYS, tokenLabel, TOKEN_COLORS, PROVIDER_LABELS } from './charts.mjs'
 import { pixelBanner } from './art.mjs'
 import { headline, tree, findings, notAnalysed, legend, priceLine, syncBody, changedSyncRows } from './breakdown.js'
 import { normalizeQuery, localDay, dayKey, MIN_USAGE_DATE, RANGE_DAYS } from '../core/query.mjs'
+import { t, getLocale, toggleLocale, applyI18n } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 const host = globalThis.orca
@@ -23,13 +24,13 @@ function pct(x) {
   return `${Math.round((Number(x) || 0) * 100)}%`
 }
 function prettyDay(day) {
-  return new Date(day + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return new Date(day + 'T00:00:00').toLocaleDateString(getLocale() === 'zh-CN' ? 'zh-CN' : undefined, { month: 'short', day: 'numeric' })
 }
 
 async function request(name, input) {
   if (host?.plugin?.request) return host.plugin.request(name, input, { timeoutMs: 120000 })
   if (globalThis.__USAGE_PREVIEW__) return globalThis.__USAGE_PREVIEW__(name, input)
-  throw new Error('Orca host is not available.')
+  throw new Error(t('err.noOrca'))
 }
 
 // Breakdown splits cost, so it takes the dates but not the model or cache-token options.
@@ -62,9 +63,9 @@ async function load(kind = 'usage.report') {
     state.report = await request(kind, filterInput({ usage: true }))
     render()
     if (state.view === 'breakdown') setTimeout(() => loadBreakdown(), 0)
-    $('live').textContent = kind === 'usage.refresh' ? `Refreshed. ${compact(state.report.totals.total)} tokens in range.` : ''
+    $('live').textContent = kind === 'usage.refresh' ? t('live.refreshed', { total: compact(state.report.totals.total) }) : ''
   } catch (err) {
-    showStatus(`Couldn't load usage: ${err?.message || err}`, true)
+    showStatus(t('err.loadUsage', { err: err?.message || err }), true)
   } finally {
     state.busy = false
     $('refresh').classList.remove('spin')
@@ -93,43 +94,43 @@ function tile(label, value, sub = '', extra = '') {
 
 // One tile for both cache measures: hit rate as the headline (cache writes count as misses),
 // reuse underneath (Orca's built-in measure), and a bar of where input tokens came from.
-function cacheTile(t) {
-  const hit = t.cacheHitRate ?? t.cacheReuseRate
+function cacheTile(tStats) {
+  const hit = tStats.cacheHitRate ?? tStats.cacheReuseRate
   const parts = [
-    { label: 'Cache read', value: t.cacheRead || 0, color: TOKEN_COLORS.cacheRead },
-    { label: 'Cache write', value: t.cacheWrite || 0, color: TOKEN_COLORS.cacheWrite },
-    { label: 'Uncached input', value: t.input || 0, color: TOKEN_COLORS.input },
+    { label: t('token.cacheRead'), value: tStats.cacheRead || 0, color: TOKEN_COLORS.cacheRead },
+    { label: t('token.cacheWrite'), value: tStats.cacheWrite || 0, color: TOKEN_COLORS.cacheWrite },
+    { label: t('token.uncachedInput'), value: tStats.input || 0, color: TOKEN_COLORS.input },
   ]
   const tip = esc(JSON.stringify({
-    title: 'Cache',
+    title: t('cache.title'),
     rows: [
-      ['', 'As recorded, whether or not totals include cache tokens'],
-      ['Hit rate', pct1(hit)],
-      ['', 'read ÷ (read + write + uncached)'],
-      ['Reuse', pct1(t.cacheReuseRate)],
-      ['', 'read ÷ (read + uncached)'],
+      ['', t('cache.note')],
+      [t('cache.hitRate'), pct1(hit)],
+      ['', t('cache.hitFormula')],
+      [t('cache.reuse'), pct1(tStats.cacheReuseRate)],
+      ['', t('cache.reuseFormula')],
       ...parts.map((p) => [p.label, p.value]),
     ],
   }))
-  return `<div class="tile tile-cache" data-tip="${tip}" tabindex="0" aria-label="Cache hit rate ${pct1(hit)}, reuse ${pct1(t.cacheReuseRate)}">
-    <span class="label">Cache hit rate</span>
+  return `<div class="tile tile-cache" data-tip="${tip}" tabindex="0" aria-label="${esc(t('cache.ariaLabel', { hit: pct1(hit), reuse: pct1(tStats.cacheReuseRate) }))}">
+    <span class="label">${esc(t('cache.label'))}</span>
     <span class="value">${pct1(hit)}</span>
     <div class="meter">${segmentBar(parts, { width: 200, height: 6, id: 'cache-meter' })}</div>
-    <span class="sub">${pct1(t.cacheReuseRate)} reuse · ${compact(t.cacheWrite)} written</span>
+    <span class="sub">${esc(t('cache.sub', { reuse: pct1(tStats.cacheReuseRate), written: compact(tStats.cacheWrite) }))}</span>
   </div>`
 }
 
 // Non-default filters, shown as removable chips beside the Filters button and counted on it.
 function activeFilters() {
   const out = []
-  if (state.scope !== 'all') out.push({ key: 'scope', label: 'Worktrees only' })
+  if (state.scope !== 'all') out.push({ key: 'scope', label: t('chip.worktrees') })
   if (state.provider !== 'all') out.push({ key: 'provider', label: PROVIDER_LABELS[state.provider] || state.provider })
   if (state.host !== 'all') out.push({ key: 'host', label: hostLabel(state.host) })
   if (state.range === 'custom') out.push({ key: 'range', label: state.startDate === state.endDate ? state.startDate : `${state.startDate} – ${state.endDate}` })
   // Breakdown splits cost by what it went on, so the model and cache-token options don't apply there.
   if (state.view !== 'breakdown') {
-    if (state.models !== null) out.push({ key: 'models', label: state.models.length ? `Models: ${state.models.join(', ')}` : 'No models selected' })
-    if (!state.cache) out.push({ key: 'cache', label: 'No cache tokens' })
+    if (state.models !== null) out.push({ key: 'models', label: state.models.length ? t('chip.models', { models: state.models.join(', ') }) : t('chip.noModels') })
+    if (!state.cache) out.push({ key: 'cache', label: t('chip.noCache') })
   }
   return out
 }
@@ -137,10 +138,10 @@ function activeFilters() {
 function renderChips() {
   const list = activeFilters()
   const x = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
-  $('chips').innerHTML = list.map((f) => `<button class="chip" data-clear="${f.key}" aria-label="Remove filter: ${esc(f.label)}">${esc(f.label)}${x}</button>`).join('')
+  $('chips').innerHTML = list.map((f) => `<button class="chip" data-clear="${f.key}" aria-label="${esc(t('chip.remove', { label: f.label }))}">${esc(f.label)}${x}</button>`).join('')
   $('filters-count').hidden = !list.length
   $('filters-count').textContent = String(list.length)
-  $('filters-btn').setAttribute('aria-label', list.length ? `Filters, ${list.length} active` : 'Filters')
+  $('filters-btn').setAttribute('aria-label', list.length ? t('filters.activeCount', { count: list.length }) : t('filters.btn'))
 }
 
 // Clears one filter (or all). Every filter is part of the worker query, the cache-token option included.
@@ -195,16 +196,16 @@ function setMenu(open) {
 }
 
 function hostLabel(h) {
-  return h === 'local' ? 'This machine' : String(h).replace(/^ssh:/, '')
+  return h === 'local' ? t('host.thisMachine') : String(h).replace(/^ssh:/, '')
 }
 
 function ago(iso) {
-  if (!iso) return 'never'
+  if (!iso) return t('ago.never')
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.round(s / 60)} min ago`
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`
-  return `${Math.round(s / 86400)} d ago`
+  if (s < 60) return t('ago.justNow')
+  if (s < 3600) return t('ago.min', { n: Math.round(s / 60) })
+  if (s < 86400) return t('ago.hour', { n: Math.round(s / 3600) })
+  return t('ago.day', { n: Math.round(s / 86400) })
 }
 
 const SOURCE_ICONS = {
@@ -212,15 +213,17 @@ const SOURCE_ICONS = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   ssh: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
 }
-const STATE_WORDS = { empty: 'No transcripts', off: 'Turned off', ok: 'Up to date', warning: 'Warning', error: 'Error', loading: 'Loading…' }
+const STATE_KEYS = new Set(['empty', 'off', 'ok', 'warning', 'error', 'loading'])
+const stateWord = (s) => t(`state.${s}`)
+const SOURCE_TYPE_KEYS = new Set(['orca', 'default', 'environment', 'extra'])
 
 // Labels name the transcript root; they never claim which subscription or account a history belongs to.
 function sourceLabel(source) {
-  if (source.kind !== 'folder') return source.label
-  const provider = source.provider === 'claude' ? 'Claude' : PROVIDER_LABELS[source.provider] || source.provider || 'Transcripts'
+  if (source.kind !== 'folder') return source.label === 'This machine' ? t('host.thisMachine') : source.label
+  const provider = source.provider === 'claude' ? 'Claude' : PROVIDER_LABELS[source.provider] || source.provider || t('src.transcripts')
   const parts = String(source.path || source.label || '').split(/[\\/]+/).filter(Boolean)
-  const name = parts.at(-1) || 'root'
-  const type = { orca: 'Orca root', default: 'Default', environment: 'Env root', extra: 'Folder' }[source.source] || 'Folder'
+  const name = parts.at(-1) || t('src.root')
+  const type = SOURCE_TYPE_KEYS.has(source.source) ? t(`src.type.${source.source}`) : t('src.type.extra')
   let id = name
   if (source.source === 'orca') id = (name === 'home' ? parts.at(-2) || name : name).slice(0, 8)
   else if (name === 'home' || name === 'claude' || name === 'codex') id = parts.slice(-2).join('/')
@@ -238,17 +241,19 @@ function renderSources(r) {
   const wasOpen = el.querySelector('details')?.open || false
   el.hidden = !list.length
   if (!list.length) return
+  const locale = getLocale() === 'zh-CN' ? 'zh-CN' : undefined
   const pill = (s) => {
-    const state = STATE_WORDS[s.state] ? s.state : 'ok'
-    const empty = s.provider === 'opencode' ? 'no database' : 'no transcripts'
-    const meta = state === 'off' ? 'turned off' : state === 'empty' ? empty : state === 'loading' ? 'connecting…' : state === 'error' ? 'failed' : state === 'warning' ? (s.message || 'check settings').toLowerCase().replace(/\.$/, '') : `${compact(s.records || 0)} turns · ${ago(s.lastScanAt)}`
-    const detail = [s.path || '', s.source ? `Source: ${s.source}` : '', state === 'empty' ? empty.replace(/^no /, 'No ') : STATE_WORDS[state], s.message, s.files !== undefined ? `${s.files} files` : '', s.ms ? `scanned in ${s.ms} ms` : '', s.latestRecordAt ? `Latest recorded usage: ${new Date(s.latestRecordAt).toLocaleString()}` : ''].filter(Boolean).join(' · ')
+    const state = STATE_KEYS.has(s.state) ? s.state : 'ok'
+    const empty = s.provider === 'opencode' ? t('src.noDb') : t('src.noTranscripts')
+    const emptyCap = s.provider === 'opencode' ? t('src.noDbCap') : t('src.noTranscriptsCap')
+    const meta = state === 'off' ? t('src.turnedOff') : state === 'empty' ? empty : state === 'loading' ? t('src.connecting') : state === 'error' ? t('src.failed') : state === 'warning' ? (s.message || t('src.checkSettings')).toLowerCase().replace(/\.$/, '') : t('src.turnsAgo', { turns: compact(s.records || 0), ago: ago(s.lastScanAt) })
+    const detail = [s.path || '', s.source ? t('src.sourcePrefix', { source: s.source }) : '', state === 'empty' ? emptyCap : stateWord(state), s.message, s.files !== undefined ? t('src.filesCount', { count: s.files }) : '', s.ms ? t('src.scannedIn', { ms: s.ms }) : '', s.latestRecordAt ? t('src.latestUsage', { time: new Date(s.latestRecordAt).toLocaleString(locale) }) : ''].filter(Boolean).join(' · ')
     const icon = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SOURCE_ICONS[s.kind] || SOURCE_ICONS.local}</svg>`
     const label = sourceLabel(s)
     const inner = `${icon}<span class="state" aria-hidden="true"></span><span class="name">${esc(label)}</span><span class="meta">${esc(meta)}</span>`
     if (s.kind === 'folder' && s.path) {
       const on = state !== 'off'
-      const action = on ? 'Click to leave this folder out' : 'Click to count this folder again'
+      const action = on ? t('src.clickOff') : t('src.clickOn')
       return `<button type="button" class="src ${state}" data-source-path="${esc(s.path)}" aria-pressed="${on}" title="${esc(`${detail} · ${action}`)}" aria-label="${esc(`${label}: ${detail}. ${action}`)}">${inner}</button>`
     }
     return `<span class="src ${state}" title="${esc(detail)}" aria-label="${esc(`${label}: ${detail}`)}">${inner}</span>`
@@ -257,13 +262,19 @@ function renderSources(r) {
   const prominent = list.filter((s) => !healthy.includes(s))
   const warnings = folders.length - healthy.length
   const off = folders.filter((s) => s.state === 'off').length
-  const roots = healthy.length ? `<details class="source-details"${wasOpen ? ' open' : ''}><summary>${folders.length} local ${folders.length === 1 ? 'source' : 'sources'}${off ? ` · ${off} off` : ''}${warnings ? ` · ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : ''}</summary><div class="source-roots">${healthy.map(pill).join('')}</div></details>` : ''
-  const hint = multi ? '' : '<span class="hint">Click a folder to leave it out. Add folders or SSH hosts in Settings → Plugins → Usage Insights.</span>'
+  const summary = t('src.localSummary', {
+    count: folders.length,
+    unit: t(folders.length === 1 ? 'src.sourceOne' : 'src.sourceMany'),
+    off: off ? t('src.summaryOff', { count: off }) : '',
+    warn: warnings ? t('src.summaryWarn', { count: warnings, unit: t(warnings === 1 ? 'src.warnOne' : 'src.warnMany') }) : '',
+  })
+  const roots = healthy.length ? `<details class="source-details"${wasOpen ? ' open' : ''}><summary>${esc(summary)}</summary><div class="source-roots">${healthy.map(pill).join('')}</div></details>` : ''
+  const hint = multi ? '' : `<span class="hint">${esc(t('src.hint'))}</span>`
   el.innerHTML = prominent.map(pill).join('') + roots + hint
   const problems = list.filter((s) => s.state === 'error' || s.state === 'warning')
   const notes = []
-  if (r.scopeError) notes.push(`${r.scopeError.replace(/\.?$/, '.')} Showing all usage instead.`)
-  for (const s of problems) notes.push(`${sourceLabel(s)}: ${s.message || STATE_WORDS[s.state]}`)
+  if (r.scopeError) notes.push(t('src.scopeFallback', { err: r.scopeError.replace(/\.?$/, '.') }))
+  for (const s of problems) notes.push(`${sourceLabel(s)}: ${s.message || stateWord(s.state)}`)
   $('notice').hidden = !notes.length
   $('notice').textContent = notes.join('  ·  ')
 }
@@ -275,7 +286,7 @@ function renderModels(r) {
   const shown = choices.filter((model) => model.toLowerCase().includes(query))
   const focusedModel = document.activeElement?.dataset?.model
   $('models-all').setAttribute('aria-pressed', String(state.models === null))
-  $('models').innerHTML = shown.length ? shown.map((model) => `<label class="model-option"><input type="checkbox" data-model="${esc(model)}"${state.models === null || state.models.includes(model) ? ' checked' : ''}><span>${esc(model)}</span></label>`).join('') : '<p class="muted model-empty">No matching models.</p>'
+  $('models').innerHTML = shown.length ? shown.map((model) => `<label class="model-option"><input type="checkbox" data-model="${esc(model)}"${state.models === null || state.models.includes(model) ? ' checked' : ''}><span>${esc(model)}</span></label>`).join('') : `<p class="muted model-empty">${esc(t('models.empty'))}</p>`
   if (focusedModel) [...$('models').querySelectorAll('input')].find((el) => el.dataset.model === focusedModel)?.focus()
 }
 
@@ -285,7 +296,7 @@ function applyDates() {
   try {
     normalizeQuery({ range: 'custom', startDate, endDate })
   } catch (err) {
-    $('date-error').textContent = `Pick a start date on or after ${MIN_USAGE_DATE} and an end date no later than today, with the start on or before the end (${err.message}).`
+    $('date-error').textContent = t('err.dateRange', { min: MIN_USAGE_DATE, err: err.message })
     $('date-error').hidden = false
     $('start-date').setAttribute('aria-invalid', 'true')
     $('end-date').setAttribute('aria-invalid', 'true')
@@ -302,7 +313,7 @@ function applyDates() {
 }
 
 function timeZoneName() {
-  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time' } catch { return 'local time' }
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || t('time.local') } catch { return t('time.local') }
 }
 
 // The worker keeps the turned-off list in its settings; the report is then reloaded without the folder.
@@ -313,11 +324,11 @@ async function toggleSource(button) {
   button.disabled = true
   try {
     await request('sources.toggle', { path, enabled })
-    $('live').textContent = enabled ? 'Folder counted again.' : 'Folder left out.'
+    $('live').textContent = enabled ? t('live.folderOn') : t('live.folderOff')
     await load()
     if (state.view === 'breakdown') loadBreakdown()
   } catch (err) {
-    showStatus(`Couldn't change the folder: ${err?.message || err}`, true)
+    showStatus(t('err.toggleFolder', { err: err?.message || err }), true)
     button.disabled = false
   }
 }
@@ -333,22 +344,22 @@ export function render() {
   renderNote()
   const includeCache = r.includeCache ?? state.cache
   const keys = includeCache ? TOKEN_KEYS : ['input', 'output']
-  const t = r.totals
-  const shownTotal = keys.reduce((s, k) => s + (t[k] || 0), 0)
+  const tot = r.totals
+  const shownTotal = keys.reduce((s, k) => s + (tot[k] || 0), 0)
   const widthOf = (id, min = 280) => Math.max(min, Math.round($(id).clientWidth || 0))
   const hero = $('banner')
   const bw = hero.clientWidth || 360
   const bh = hero.clientHeight || 112
   // One art pixel ≈ 3.3 screen px, so the scene fills any panel width without cropping.
   $('banner').innerHTML = pixelBanner(r, { h: 34, w: Math.max(80, Math.min(400, Math.round((34 * bw) / bh))) })
-  $('updated').textContent = `Updated ${new Date(r.generatedAt).toLocaleString()}`
+  $('updated').textContent = t('hero.updated', { time: new Date(r.generatedAt).toLocaleString(getLocale() === 'zh-CN' ? 'zh-CN' : undefined) })
   $('hero-total').textContent = compact(shownTotal)
-  $('hero-total').title = `${shownTotal.toLocaleString('en-US')} tokens`
+  $('hero-total').title = t('hero.tokensTitle', { count: shownTotal.toLocaleString('en-US') })
   const zone = timeZoneName()
-  const span = r.startDate && r.endDate ? (r.startDate === r.endDate ? r.startDate : `${r.startDate} – ${r.endDate}`) : 'All history'
-  $('selection-summary').textContent = `${span} · ${zone} · ${includeCache ? 'Includes cache tokens' : 'Excludes cache tokens'} · all accounts combined`
-  $('date-hint').textContent = `Inclusive local dates (${zone}). Use the same date for one day.`
-  $('hero-sub').textContent = `tokens · ${money(t.costUsd)}${t.hasUnpriced ? '+' : ''} est.`
+  const span = r.startDate && r.endDate ? (r.startDate === r.endDate ? r.startDate : `${r.startDate} – ${r.endDate}`) : t('hero.allHistory')
+  $('selection-summary').textContent = t('hero.selectionSummary', { span, zone, cache: includeCache ? t('hero.includesCache') : t('hero.excludesCache') })
+  $('date-hint').textContent = t('customRange.hintZone', { zone })
+  $('hero-sub').textContent = t('hero.sub', { cost: money(tot.costUsd), plus: tot.hasUnpriced ? '+' : '' })
 
   // Controls reflect state.
   for (const b of $('ranges').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.range === state.range))
@@ -362,43 +373,43 @@ export function render() {
   const opt = (attr, value, label, checked) => `<button role="radio" data-${attr}="${esc(value)}" aria-checked="${checked}"><span class="dot" aria-hidden="true"></span><span><b>${esc(label)}</b></span></button>`
   const showHosts = hosts.length > 1 || state.host !== 'all'
   $('sec-hosts').hidden = !showHosts
-  $('hosts').innerHTML = showHosts ? ['all', ...hosts].map((h) => opt('host', h, h === 'all' ? 'All machines' : hostLabel(h), h === state.host)).join('') : ''
+  $('hosts').innerHTML = showHosts ? ['all', ...hosts].map((h) => opt('host', h, h === 'all' ? t('filters.allMachines') : hostLabel(h), h === state.host)).join('') : ''
   const showProviders = providers.length > 1 || state.provider !== 'all'
   $('sec-providers').hidden = !showProviders
-  $('providers').innerHTML = showProviders ? ['all', ...providers].map((p) => opt('provider', p, p === 'all' ? 'All providers' : PROVIDER_LABELS[p] || p, p === state.provider)).join('') : ''
+  $('providers').innerHTML = showProviders ? ['all', ...providers].map((p) => opt('provider', p, p === 'all' ? t('filters.allProviders') : PROVIDER_LABELS[p] || p, p === state.provider)).join('') : ''
   for (const b of $('scope').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.scope === state.scope))
   $('cache').checked = state.cache
   renderModels(r)
   renderChips()
   if (focusGroup && !$('filters-pop').hidden) $(focusGroup)?.querySelector('[aria-checked="true"]')?.focus()
 
-  const empty = t.turns === 0
+  const empty = tot.turns === 0
   $('status').hidden = !empty || state.view === 'breakdown'
   if (empty) {
-    $('status').textContent = 'No recorded usage matches these dates and filters. Try another range, choose All models, or reset the filters.'
+    $('status').textContent = t('status.noUsageMatch')
     $('status').classList.remove('error')
   }
   $('content').hidden = state.view === 'breakdown'
 
   const daySpark = sparkline(r.daily.map((d) => keys.reduce((s, k) => s + (d[k] || 0), 0)))
   $('tiles').innerHTML = [
-    tile('Tokens', compact(shownTotal), `${compact(t.input)} in · ${compact(t.output)} out`, `<div class="spark-wrap">${daySpark}</div>`),
-    tile('Est. cost', money(t.costUsd) + (t.hasUnpriced ? '+' : ''), t.hasUnpriced ? 'some models unpriced' : 'at API list prices'),
-    tile('Today', compact(r.today.total), r.today.costUsd == null ? '—' : money(r.today.costUsd)),
-    cacheTile(t),
-    tile('Sessions / turns', `${t.sessions.toLocaleString()} / ${t.turns.toLocaleString()}`),
-    tile('Streak', `${r.streak.current} day${r.streak.current === 1 ? '' : 's'}`, `longest ${r.streak.longest}`),
+    tile(t('tile.tokens'), compact(shownTotal), t('tile.tokensSub', { in: compact(tot.input), out: compact(tot.output) }), `<div class="spark-wrap">${daySpark}</div>`),
+    tile(t('tile.estCost'), money(tot.costUsd) + (tot.hasUnpriced ? '+' : ''), tot.hasUnpriced ? t('tile.someUnpriced') : t('tile.apiPrices')),
+    tile(t('tile.today'), compact(r.today.total), r.today.costUsd == null ? '—' : money(r.today.costUsd)),
+    cacheTile(tot),
+    tile(t('tile.sessionsTurns'), `${tot.sessions.toLocaleString()} / ${tot.turns.toLocaleString()}`),
+    tile(t('tile.streak'), t(r.streak.current === 1 ? 'tile.streakOne' : 'tile.streakMany', { count: r.streak.current }), t('tile.streakLongest', { count: r.streak.longest })),
   ].join('')
 
   const isCost = state.metric === 'cost'
   if (isCost) {
-    $('daily-sub').textContent = 'Estimated cost by day, at API list prices.'
-    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: money, width: widthOf('daily'), height: 190 })
-    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(t.costUsd))
+    $('daily-sub').textContent = t('daily.subCost')
+    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: t('token.cost') }, fmt: money, width: widthOf('daily'), height: 190 })
+    $('daily-legend').innerHTML = legendItem('var(--s1)', t('token.cost'), money(tot.costUsd))
   } else {
-    $('daily-sub').textContent = includeCache ? 'Input, output, cache read and cache write by day.' : 'Input and output by day (cache tokens left out of every total).'
+    $('daily-sub').textContent = includeCache ? t('daily.subWithCache') : t('daily.subNoCache')
     $('daily').innerHTML = stackedBars(r.daily, { keys, width: widthOf('daily'), height: 190 })
-    $('daily-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], TOKEN_LABELS[k], compact(t[k]))).join('')
+    $('daily-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], tokenLabel(k), compact(tot[k]))).join('')
   }
   renderOverview(r, keys, widthOf)
   renderBreakdown(r)
@@ -406,11 +417,11 @@ export function render() {
   syncRadioTabs()
   positionMenu()
 
-  $('peak').textContent = r.peakDay ? `Best: ${prettyDay(r.peakDay.day)} · ${compact(r.peakDay.total)}` : ''
+  $('peak').textContent = r.peakDay ? t('activity.best', { day: prettyDay(r.peakDay.day), total: compact(r.peakDay.total) }) : ''
   $('calendar').innerHTML = calendarHeatmap(r.calendar)
   $('punch').innerHTML = punchCard(r.punchCard)
 
-  const segs = keys.map((k) => ({ label: TOKEN_LABELS[k], value: t[k] || 0, color: TOKEN_COLORS[k] }))
+  const segs = keys.map((k) => ({ label: tokenLabel(k), value: tot[k] || 0, color: TOKEN_COLORS[k] }))
   $('donut').innerHTML = donut(segs)
   $('mix-legend').innerHTML = segs.map((s) => legendItem(s.color, s.label, `${compact(s.value)} · ${shownTotal ? ((s.value / shownTotal) * 100).toFixed(1) : '0.0'}%`)).join('')
 
@@ -419,37 +430,37 @@ export function render() {
 
 // Provider split, smoothed trend, totals strip and the one-line token-type bar.
 function renderOverview(r, keys, widthOf) {
-  const t = r.totals
+  const tStats = r.totals
   const isCost = state.metric === 'cost'
   const fmt = isCost ? money : compact
-  $('ov-total').textContent = isCost ? money(t.costUsd) + (t.hasUnpriced ? '+' : '') : compact(keys.reduce((a, k) => a + (t[k] || 0), 0))
-  $('ov-sessions').textContent = `${t.sessions.toLocaleString()} sessions · ${t.turns.toLocaleString()} turns`
+  $('ov-total').textContent = isCost ? money(tStats.costUsd) + (tStats.hasUnpriced ? '+' : '') : compact(keys.reduce((a, k) => a + (tStats[k] || 0), 0))
+  $('ov-sessions').textContent = t('ov.sessionsTurns', { sessions: tStats.sessions.toLocaleString(), turns: tStats.turns.toLocaleString() })
   $('ov-providers').innerHTML = (r.byProvider || []).map((p, i) => {
-    const sessions = p.sessions !== undefined ? `<small>${p.sessions.toLocaleString()} sessions</small>` : ''
-    const amount = isCost ? (p.costUsd == null ? 'unpriced' : money(p.costUsd)) : compact(p.total)
-    const other = isCost ? `${compact(p.total)} tokens` : p.costUsd == null ? 'cost unpriced' : money(p.costUsd)
-    return `<li><span class="sw" style="background:${providerColor(p.provider, i)}"></span><span class="name">${esc(PROVIDER_LABELS[p.provider] || p.provider)}${sessions}</span><span class="amt">${esc(amount)}</span><span class="meta">${pct(p.share)} of tokens · ${esc(other)}</span></li>`
+    const sessions = p.sessions !== undefined ? `<small>${esc(t('ov.sessions', { count: p.sessions.toLocaleString() }))}</small>` : ''
+    const amount = isCost ? (p.costUsd == null ? t('ov.unpriced') : money(p.costUsd)) : compact(p.total)
+    const other = isCost ? t('ov.tokensUnit', { count: compact(p.total) }) : p.costUsd == null ? t('ov.costUnpriced') : money(p.costUsd)
+    return `<li><span class="sw" style="background:${providerColor(p.provider, i)}"></span><span class="name">${esc(PROVIDER_LABELS[p.provider] || p.provider)}${sessions}</span><span class="amt">${esc(amount)}</span><span class="meta">${esc(t('ov.ofTokens', { pct: pct(p.share) }))} · ${esc(other)}</span></li>`
   }).join('')
   const byHost = r.byHost || []
   $('ov-hosts').hidden = byHost.length < 2
   $('ov-hosts').innerHTML = byHost.length < 2 ? '' : byHost.map((h) => {
-    const amount = isCost ? (h.costUsd == null ? 'unpriced' : money(h.costUsd)) : compact(h.total)
-    return `<li><span class="sw" style="background:var(--muted-fg)"></span><span class="name">${esc(hostLabel(h.host))}<small>${(h.sessions ?? 0).toLocaleString()} sessions</small></span><span class="amt">${esc(amount)}</span><span class="meta">${pct(h.share)} of tokens</span></li>`
+    const amount = isCost ? (h.costUsd == null ? t('ov.unpriced') : money(h.costUsd)) : compact(h.total)
+    return `<li><span class="sw" style="background:var(--muted-fg)"></span><span class="name">${esc(hostLabel(h.host))}<small>${esc(t('ov.sessions', { count: (h.sessions ?? 0).toLocaleString() }))}</small></span><span class="amt">${esc(amount)}</span><span class="meta">${esc(t('ov.ofTokens', { pct: pct(h.share) }))}</span></li>`
   }).join('')
-  $('trend-title').textContent = isCost ? 'Daily cost by provider' : 'Daily tokens by provider'
+  $('trend-title').textContent = isCost ? t('ov.trendCost') : t('ov.trendTokens')
   const all = r.seriesByProvider || [{ provider: r.byProvider?.[0]?.provider || 'claude', daily: r.daily }]
   const live = all.filter((s) => s.daily.some((d) => d.total > 0))
   const series = live.length ? live : all
   $('trend').innerHTML = areaTrend(series, { metric: isCost ? 'costUsd' : 'total', fmt, axisFmt: isCost ? (v) => '$' + compact(v) : compact, width: widthOf('trend'), height: 210 })
   const cells = [
-    ['Processed tokens', compact(t.total)],
-    ...(keys.includes('cacheRead') ? [['Cache read', compact(t.cacheRead)], ['Cache write', compact(t.cacheWrite)]] : []),
-    ['Uncached input', compact(t.input)],
-    ['Output', compact(t.output)],
-    ['Cache savings', t.cacheSavingsUsd === undefined ? '—' : money(t.cacheSavingsUsd)],
+    [t('ov.processedTokens'), compact(tStats.total)],
+    ...(keys.includes('cacheRead') ? [[t('token.cacheRead'), compact(tStats.cacheRead)], [t('token.cacheWrite'), compact(tStats.cacheWrite)]] : []),
+    [t('token.uncachedInput'), compact(tStats.input)],
+    [t('token.output'), compact(tStats.output)],
+    [t('ov.cacheSavings'), tStats.cacheSavingsUsd === undefined ? '—' : money(tStats.cacheSavingsUsd)],
   ]
   $('totals').innerHTML = cells.map(([k, v]) => `<div><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')
-  const segs = keys.map((k) => ({ label: TOKEN_LABELS[k], value: t[k] || 0, color: TOKEN_COLORS[k] }))
+  const segs = keys.map((k) => ({ label: tokenLabel(k), value: tStats[k] || 0, color: TOKEN_COLORS[k] }))
   $('typebar').innerHTML = segmentBar(segs, { width: widthOf('typebar'), id: 'typebar' })
   $('type-legend').innerHTML = segs.map((s) => legendItem(s.color, s.label, compact(s.value))).join('')
 }
@@ -477,16 +488,16 @@ function renderBreakdown(r) {
   }
   $('rank-sort').value = state.sort
   $('rank-note').textContent = detailed
-    ? `Exact token counts as recorded. Total ${includeCache ? 'includes' : 'excludes'} cache tokens.`
-    : `Totals ${includeCache ? 'include' : 'exclude'} cache tokens. Hover a token count for its exact value.`
+    ? t('rank.noteDetailed', { cache: includeCache ? t('rank.includes') : t('rank.excludes') })
+    : t('rank.noteSummary', { cache: includeCache ? t('rank.include') : t('rank.exclude') })
   $('breakdown').classList.toggle('detail', detailed)
   if (detailed) {
     const rows = sortRows((r.byDayModel || []).map((row) => ({ ...row, tokens: row.total })))
-    const columns = ['Date', 'Provider', 'Model', 'Input', 'Output', 'Cache read', 'Cache write', 'Total', 'Cost']
-    const head = `<thead><tr>${columns.map((label) => `<th scope="col">${label}</th>`).join('')}</tr></thead>`
+    const columns = [t('rank.colDate'), t('rank.colProvider'), t('rank.colModel'), t('rank.colInput'), t('rank.colOutput'), t('rank.colCacheRead'), t('rank.colCacheWrite'), t('rank.colTotal'), t('rank.colCost')]
+    const head = `<thead><tr>${columns.map((label) => `<th scope="col">${esc(label)}</th>`).join('')}</tr></thead>`
     const body = rows.length
       ? rows.map((row) => `<tr><td>${esc(row.day)}</td><td>${esc(PROVIDER_LABELS[row.provider] || row.provider)}</td><td>${esc(row.model)}</td>${['input', 'output', 'cacheRead', 'cacheWrite', 'total'].map((key) => `<td>${esc(exact(row[key]))}</td>`).join('')}<td${row.costUsd == null ? ' class="muted"' : ''}>${row.costUsd == null ? '—' : money(row.costUsd)}</td></tr>`).join('')
-      : `<tr><td colspan="${columns.length}" class="muted">No recorded usage matches these dates and filters.</td></tr>`
+      : `<tr><td colspan="${columns.length}" class="muted">${esc(t('rank.noRows'))}</td></tr>`
     $('breakdown').innerHTML = head + `<tbody>${body}</tbody>`
     return
   }
@@ -502,15 +513,15 @@ function renderBreakdown(r) {
   sortRows(rows)
   const key = (x) => (isCost ? x.cost ?? 0 : x.tokens)
   const top = Math.max(0, ...rows.map(key))
-  const head = `<thead><tr><th scope="col">#</th><th scope="col">${byModel ? 'Model' : 'Day'}</th><th scope="col">Cost</th><th scope="col">Share</th><th scope="col">Tokens</th></tr></thead>`
+  const head = `<thead><tr><th scope="col">#</th><th scope="col">${esc(byModel ? t('rank.colModel') : t('rank.colDay'))}</th><th scope="col">${esc(t('rank.colCost'))}</th><th scope="col">${esc(t('rank.colShare'))}</th><th scope="col">${esc(t('rank.colTokens'))}</th></tr></thead>`
   const body = rows.length
     ? rows.map((x, i) => {
         const color = byModel ? colorOf(x.provider) : 'var(--s1)'
         const width = top > 0 ? Math.max(2, (key(x) / top) * 100) : 0
         const dot = byModel && x.provider ? `<span class="sw" style="background:${color}"></span>` : ''
-        return `<tr><td class="rank">${i + 1}</td><td class="name"><span class="nm">${dot}${esc(x.name)}</span><span class="share-line" style="width:${width.toFixed(1)}%;background:${color}"></span></td><td${x.cost == null ? ' class="muted"' : ''}>${x.cost == null ? '—' : money(x.cost)}</td><td class="muted">${x.share < 0.001 && x.share > 0 ? '&lt;0.1%' : (x.share * 100).toFixed(1) + '%'}</td><td title="${esc(exact(x.tokens))} tokens">${esc(compact(x.tokens))}</td></tr>`
+        return `<tr><td class="rank">${i + 1}</td><td class="name"><span class="nm">${dot}${esc(x.name)}</span><span class="share-line" style="width:${width.toFixed(1)}%;background:${color}"></span></td><td${x.cost == null ? ' class="muted"' : ''}>${x.cost == null ? '—' : money(x.cost)}</td><td class="muted">${x.share < 0.001 && x.share > 0 ? '&lt;0.1%' : (x.share * 100).toFixed(1) + '%'}</td><td title="${esc(t('hero.tokensTitle', { count: exact(x.tokens) }))}">${esc(compact(x.tokens))}</td></tr>`
       }).join('')
-    : `<tr><td colspan="5" class="muted" style="text-align:center">No recorded usage matches these dates and filters.</td></tr>`
+    : `<tr><td colspan="5" class="muted" style="text-align:center">${esc(t('rank.noRows'))}</td></tr>`
   $('breakdown').innerHTML = head + `<tbody>${body}</tbody>`
 }
 
@@ -535,7 +546,7 @@ function renderNote() {
   try { seen = globalThis.localStorage?.getItem(NOTE_KEY) === '1' } catch {}
   const el = $('note')
   if (seen || !el.hidden) return
-  el.innerHTML = 'Prices now come from a per-model catalog with tiers and 1-hour cache writes, so some costs differ from earlier versions. <button class="link-btn" id="note-ok">Got it</button>'
+  el.innerHTML = `${esc(t('note.pricing120'))} <button class="link-btn" id="note-ok">${esc(t('note.gotIt'))}</button>`
   el.hidden = false
 }
 
@@ -544,7 +555,7 @@ async function loadBreakdown() {
   state.bdBusy = true
   $('bd-stale').hidden = true
   if (!state.bd) {
-    $('bd-status').textContent = 'Splitting your usage by file, command and tool… The first run reads the transcripts in this range and takes a few seconds.'
+    $('bd-status').textContent = t('bd.splitting')
     $('bd-status').classList.remove('error')
     $('bd-status').hidden = false
   }
@@ -552,7 +563,7 @@ async function loadBreakdown() {
     const view = await request('usage.breakdown', { ...filterInput(), ...(state.bdPath.length ? { path: state.bdPath } : {}) })
     if (view?.loading) {
       const { done = 0, total = 0 } = view.loading
-      $('bd-status').textContent = `Reading transcripts… ${done.toLocaleString()} of ${total.toLocaleString()} files. This view updates when it's done.`
+      $('bd-status').textContent = t('bd.readingFiles', { done: done.toLocaleString(), total: total.toLocaleString() })
       $('bd-status').classList.remove('error')
       $('bd-status').hidden = false
       state.bdLoading = true
@@ -563,7 +574,7 @@ async function loadBreakdown() {
     state.bdPath = view.path || []
     renderBreakdownView()
   } catch (err) {
-    $('bd-status').textContent = `Couldn't build the breakdown: ${err?.message || err}`
+    $('bd-status').textContent = t('err.buildBreakdown', { err: err?.message || err })
     $('bd-status').classList.add('error')
     $('bd-status').hidden = false
   } finally {
@@ -651,16 +662,16 @@ async function priceAction(action) {
   if (action === 'sync') return openSync()
   try {
     await request(action === 'undo' ? 'prices.undo' : 'prices.reset')
-    $('live').textContent = action === 'undo' ? 'Previous prices restored.' : 'Bundled prices restored.'
+    $('live').textContent = action === 'undo' ? t('live.pricesUndo') : t('live.pricesReset')
   } catch (err) {
-    showStatus(`Couldn't change prices: ${err?.message || err}`, true)
+    showStatus(t('err.changePrices', { err: err?.message || err }), true)
   }
   await loadPrices()
 }
 
 async function openSync() {
   const dlg = $('sync-dlg')
-  $('sync-body').innerHTML = '<p class="muted">Fetching LiteLLM and models.dev…</p>'
+  $('sync-body').innerHTML = `<p class="muted">${esc(t('sync.fetching'))}</p>`
   $('sync-apply').disabled = true
   state.sync = null
   if (!dlg.open) dlg.showModal?.()
@@ -669,7 +680,7 @@ async function openSync() {
     $('sync-body').innerHTML = syncBody(state.sync)
     $('sync-apply').disabled = !changedSyncRows(state.sync.rows).some((r) => r.status !== 'overridden')
   } catch (err) {
-    $('sync-body').innerHTML = `<p class="status error">Couldn't fetch prices: ${esc(err?.message || err)}</p>`
+    $('sync-body').innerHTML = `<p class="status error">${esc(t('err.fetchPrices', { err: err?.message || err }))}</p>`
   }
 }
 
@@ -680,26 +691,26 @@ async function applySync() {
   try {
     await request('prices.apply', { diffId: state.sync.diffId, keys })
     $('sync-dlg').close?.()
-    $('live').textContent = `${keys.length} price${keys.length === 1 ? '' : 's'} applied.`
+    $('live').textContent = t(keys.length === 1 ? 'live.pricesAppliedOne' : 'live.pricesAppliedMany', { count: keys.length })
     await loadPrices()
   } catch (err) {
     const stale = err?.code === 'stale_diff' || /stale_diff|out of date/.test(String(err?.message))
-    $('sync-body').insertAdjacentHTML('afterbegin', `<p class="status error">${esc(stale ? 'Prices changed since this sync. Sync again.' : `Couldn't apply: ${err?.message || err}`)}</p>`)
+    $('sync-body').insertAdjacentHTML('afterbegin', `<p class="status error">${esc(stale ? t('err.stalePrices') : t('err.applyPrices', { err: err?.message || err }))}</p>`)
     $('sync-apply').disabled = false
   }
 }
 
 async function openExplain(findingId) {
   const dlg = $('explain-dlg')
-  $('explain-text').value = 'Building the prompt…'
+  $('explain-text').value = t('explain.building')
   $('explain-size').textContent = ''
   if (!dlg.open) dlg.showModal?.()
   try {
     const res = await request('usage.explain', { ...filterInput(), findingId })
     $('explain-text').value = res.prompt
-    $('explain-size').textContent = `≈ ${compact(res.estTokens)} tokens for your agent to read it`
+    $('explain-size').textContent = t('explain.estTokens', { tokens: compact(res.estTokens) })
   } catch (err) {
-    $('explain-text').value = `Couldn't build the prompt: ${err?.message || err}`
+    $('explain-text').value = t('err.buildPrompt', { err: err?.message || err })
   }
 }
 
@@ -715,8 +726,8 @@ async function copyExplain() {
   } catch {
     try { ok = document.execCommand('copy') } catch {}
   }
-  $('explain-copy').textContent = ok ? 'Copied' : 'Press Ctrl+C to copy'
-  setTimeout(() => { $('explain-copy').textContent = 'Copy prompt' }, 2000)
+  $('explain-copy').textContent = ok ? t('explain.copied') : t('explain.copyFallback')
+  setTimeout(() => { $('explain-copy').textContent = t('explain.copy') }, 2000)
 }
 
 function bindBreakdown() {
@@ -781,7 +792,7 @@ function bindTooltip() {
     let data
     try { data = JSON.parse(el.getAttribute('data-tip')) } catch { return }
     const fmt = (v) => (typeof v === 'number' ? `${compact(v)}${v >= 1000 ? ` (${v.toLocaleString()})` : ''}` : v)
-    tip.innerHTML = `<b>${esc(data.title)}</b>` + data.rows.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span>${esc(fmt(v))}</span></div>`).join('') + (data.total !== undefined ? `<div class="row"><span>Total</span><span>${esc(fmt(data.total))}</span></div>` : '')
+    tip.innerHTML = `<b>${esc(data.title)}</b>` + data.rows.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span>${esc(fmt(v))}</span></div>`).join('') + (data.total !== undefined ? `<div class="row"><span>${esc(t('token.total'))}</span><span>${esc(fmt(data.total))}</span></div>` : '')
     tip.hidden = false
     const pad = 12
     const edge = 4
@@ -932,6 +943,18 @@ function bindControls() {
     load()
   })
   $('refresh').addEventListener('click', () => load('usage.refresh'))
+  $('lang-toggle')?.addEventListener('click', () => {
+    toggleLocale()
+    applyI18n()
+    if (!$('note').hidden) {
+      $('note').hidden = true
+      renderNote()
+    }
+    if (state.report) render()
+    else renderView()
+    if (state.bd && state.view === 'breakdown') renderBreakdownView()
+    if (state.sync && $('sync-dlg')?.open) $('sync-body').innerHTML = syncBody(state.sync)
+  })
   $('sources').addEventListener('click', (e) => toggleSource(e.target.closest?.('button[data-source-path]')))
   host?.plugin?.on?.('usage.changed', onChanged)
   host?.on?.('theme', () => state.report && render())
@@ -949,6 +972,7 @@ function bindControls() {
 }
 
 if (typeof document !== 'undefined' && document.getElementById('app')) {
+  applyI18n()
   bindControls()
   bindBreakdown()
   bindTooltip()
