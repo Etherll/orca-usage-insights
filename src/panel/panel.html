@@ -9,10 +9,19 @@
 </head>
 <body>
 <main id="app" aria-busy="true">
-  <section class="hero">
+  <h1 class="sr-only" data-i18n="hero.title">Usage Insights</h1>
+  <section class="card session-card" aria-labelledby="session-title">
+    <header>
+      <div class="session-heading"><h2 id="session-title" data-i18n="session.title">Selected session</h2><span class="pill" data-i18n="session.lifetime">Lifetime</span></div>
+      <button type="button" class="filter-btn" id="session-choose" aria-haspopup="dialog" aria-controls="session-picker" data-i18n="session.choose">Choose session</button>
+    </header>
+    <p id="session-status" class="muted" role="status" data-i18n="session.hint">Choose a session to see its cumulative usage.</p>
+    <div id="session-summary" class="session-summary" aria-live="polite" hidden></div>
+  </section>
+  <section class="hero" aria-labelledby="global-title">
     <div id="banner" class="banner-wrap"></div>
     <div class="hero-text">
-      <h1 data-i18n="hero.title">Usage Insights</h1>
+      <h2 id="global-title" class="global-title" data-i18n="hero.global">Global usage</h2>
       <p id="updated" class="muted" data-i18n="hero.reading">Reading your Claude Code, Codex and OpenCode usage…</p>
     </div>
     <div class="hero-stat"><strong id="hero-total"></strong><span id="hero-sub" class="muted"></span></div>
@@ -175,6 +184,22 @@
   </section>
 
   <section id="prices" class="prices" aria-label="Prices" data-i18n-aria-label="prices.label" hidden></section>
+
+  <dialog id="session-picker" aria-labelledby="session-picker-title">
+    <header>
+      <h2 id="session-picker-title" data-i18n="session.choose">Choose session</h2>
+      <form method="dialog"><button class="icon-btn" aria-label="Close" data-i18n-aria-label="sync.close">✕</button></form>
+    </header>
+    <label for="session-search" class="sr-only" data-i18n="session.searchLabel">Search sessions</label>
+    <input type="search" id="session-search" class="session-search" maxlength="300" autocomplete="off" autofocus placeholder="Title, project, model or session ID" data-i18n-placeholder="session.search">
+    <p id="session-picker-status" class="muted" role="status"></p>
+    <div id="session-results" class="session-results"></div>
+    <footer>
+      <button type="button" id="session-clear" class="link-btn" data-i18n="session.clear">Clear selection</button>
+      <button type="button" id="session-prev" class="filter-btn" data-i18n="session.previous">Previous</button>
+      <button type="button" id="session-next" class="filter-btn" data-i18n="session.next">Next</button>
+    </footer>
+  </dialog>
 
   <dialog id="sync-dlg" aria-labelledby="sync-title">
     <header><h2 id="sync-title" data-i18n="sync.title">Sync prices</h2><button class="icon-btn" data-close aria-label="Close" data-i18n-aria-label="sync.close">✕</button></header>

@@ -9,6 +9,7 @@ import { compact } from './core/format.mjs';
 import { buildReport } from './core/report.mjs';
 import { normalizeQuery, parseDateDay } from './core/query.mjs';
 import { createRecordStore } from './core/record-store.mjs';
+import { createSessionIndex, searchSessionChoices, sessionKey } from './core/sessions.mjs';
 import { asTable, distinctNames } from './core/table.mjs';
 import { analyzeBreakdown } from './core/breakdown/analyze.mjs';
 import { buildExplainPrompt } from './core/breakdown/explain.mjs';
@@ -103,6 +104,9 @@ export function startWorker(orca, scanner, {
   let lastPollDay = localDayKey(now());
   let store = null; // local files and SSH files together, once an SSH host has records
   let workspaces = null; // { at, roots } from workspace.list
+  let sessionFiles = null; // enabled local source tables, before global dedupe
+  let sessionIndex;
+  let openSessions = null;
   let settingsFailing = false;
   let lastSettings = {};
   const warned = new Set();
@@ -132,6 +136,7 @@ export function startWorker(orca, scanner, {
 
   // Refresh rescans every source now. Each keeps its per-file cache, so only changed files are read.
   orca.panels.handle('usage.refresh', (input) => track(async () => answer(parseReportInput(input, now()), { force: true })));
+  orca.panels.handle('usage.sessions', (input) => track(async () => selectedSessions(parseSessionsInput(input))));
 
   // Sync is not tracked: it may wait on the network, and stop() must not. Its own scan is tracked.
   orca.panels.handle('usage.breakdown', (input) => track(async () => breakdown(parseBreakdownInput(input, now()))));
@@ -301,6 +306,39 @@ export function startWorker(orca, scanner, {
     });
     // Sources are attached per request, not cached with the report, because their state changes.
     return { ...report, sources: gathered.statuses, ...(scope.scopeError ? { scopeError: scope.scopeError } : {}) };
+  }
+
+  async function selectedSessions({ query, offset, selected }) {
+    if (sessionFiles === null) await gather({ force: false, detach: false });
+    const [annotations, catalog] = await Promise.all([openSessionTitles(query === '' && offset === 0), selected ? priceBook.catalog() : null]);
+    sessionIndex ??= createSessionIndex();
+    const tables = sessionFiles.map(({ table }) => table);
+    for (const entry of sources.values()) for (const { table } of entry.files) tables.push(table);
+    sessionIndex.update(tables);
+    const summary = selected ? sessionIndex.summarize(selected, catalog) : null;
+    return {
+      ...(query === undefined ? {} : searchSessionChoices(sessionIndex.recent(), annotations, query, offset)),
+      selected: summary ? { ...summary, title: annotations.get(summary.key)?.title || '' } : null,
+    };
+  }
+
+  // Orca can name open agents in the focused workspace. Historical records stay searchable by
+  // metadata from the source tables, even on hosts where the agent roster is unavailable.
+  function openSessionTitles(refresh) {
+    const at = now().getTime();
+    if (!refresh && openSessions && at - openSessions.at < 10_000) return openSessions.titles;
+    const titles = Promise.resolve().then(() => orca.host.call('agents.list')).then((reply) => {
+      const labels = new Map();
+      for (const row of Array.isArray(reply?.agents) ? reply.agents : []) {
+        if (typeof row?.agent !== 'string' || typeof row.sessionId !== 'string' || !row.sessionId) continue;
+        labels.set(sessionKey(row.agent, 'local', row.sessionId), {
+          title: typeof row.title === 'string' ? row.title.trim().slice(0, 200) : '',
+        });
+      }
+      return labels;
+    }).catch(() => new Map());
+    openSessions = { at, titles };
+    return titles;
   }
 
   // Reports are kept per request shape for as long as the records they came from are current and the
@@ -513,6 +551,7 @@ export function startWorker(orca, scanner, {
   async function scanLocal(force) {
     const started = now();
     const result = await scanner.scan({ force });
+    sessionFiles = filesOf(result);
     const finished = now();
     if (finished - started >= HEAVY_MS) settleSoon();
     const stamp = { lastScanAt: finished.toISOString(), ms: finished - started };
@@ -549,7 +588,7 @@ export function startWorker(orca, scanner, {
       ...stamp,
       ...(folder.message ? { message: folder.message } : {}),
     }));
-    return { records: result.records, files: filesOf(result), names: result.names, changed: result.changed === true, statuses: [local, ...folders] };
+    return { records: result.records, files: sessionFiles, names: result.names, changed: result.changed === true, statuses: [local, ...folders] };
   }
 
   // Every local and SSH file goes to one store, which merges only what changed and returns the same table
@@ -599,6 +638,7 @@ export function startWorker(orca, scanner, {
   let agentRun = null;
   let agentAgain = false;
   function onAgentStatus(event) {
+    openSessions = null;
     const done = event?.state === 'done' || event?.mainAgent?.state === 'done';
     if (!done || stopped) return;
     clearTimeout(agentTimer);
@@ -770,6 +810,18 @@ function parseToggleInput(input) {
   if (typeof input.path !== 'string' || input.path.trim() === '' || /[\r\n]/.test(input.path)) throw invalidParams('path must be a folder path');
   if (typeof input.enabled !== 'boolean') throw invalidParams('enabled must be a boolean');
   return { path: input.path, enabled: input.enabled };
+}
+
+function parseSessionsInput(input) {
+  const body = input === undefined ? {} : input;
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) throw invalidParams('usage.sessions input must be an object');
+  const { query, offset = 0, selected } = body;
+  if (query !== undefined && (typeof query !== 'string' || query.length > 300)) throw invalidParams('query must be a string of at most 300 characters');
+  if (!Number.isSafeInteger(offset) || offset < 0) throw invalidParams('offset must be a non-negative integer');
+  if (selected !== undefined && (typeof selected !== 'string' || !selected || selected.length > 1500)) {
+    throw invalidParams('selected must be a non-empty session key of at most 1500 characters');
+  }
+  return { query, offset, selected };
 }
 
 function parsePricesInput(input) {

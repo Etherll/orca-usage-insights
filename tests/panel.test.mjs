@@ -49,6 +49,7 @@ function fakeDom() {
     classList: { add() {}, remove() {}, toggle() {} },
     attrs: {}, setAttribute(k, v) { this.attrs[k] = v }, getAttribute(k) { return this.attrs[k] },
     listeners: {}, addEventListener(t, f) { this.listeners[t] = f },
+    showModal() { this.open = true }, close() { this.open = false; this.listeners.close?.() },
     querySelector() { return null }, querySelectorAll() { return [] }, getBoundingClientRect: () => ({ width: 100, height: 40 }),
   })
   return {
@@ -128,14 +129,14 @@ test('panel shows an error state when the worker fails', async () => {
   assert.equal(els.get('status').hidden, false)
 })
 
-async function mountPanel(makeReport = (input) => sampleReport(input.range, input.includeCache), settings) {
+async function mountPanel(makeReport = (input) => sampleReport(input.range, input.includeCache), settings, makeSessions) {
   const html = readFileSync(new URL('../panel/index.html', import.meta.url), 'utf8')
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
   const { els, document } = fakeDom()
   const calls = []
   const pluginEvents = {}
   // Price requests (the footer line) are not part of what these tests check.
-  const orca = { plugin: { request: async (name, input) => { if (name.startsWith('prices.')) return null; calls.push(JSON.parse(JSON.stringify({ name, input }))); return makeReport(input) }, on(name, handler) { pluginEvents[name] = handler } }, on() {}, settings }
+  const orca = { plugin: { request: async (name, input) => { if (name.startsWith('prices.')) return null; calls.push(JSON.parse(JSON.stringify({ name, input }))); return name === 'usage.sessions' ? makeSessions(input) : makeReport(input) }, on(name, handler) { pluginEvents[name] = handler } }, on() {}, settings }
   const viewport = { innerWidth: 320, innerHeight: 600 }
   const events = {}
   vm.runInContext(script, vm.createContext({ document, orca, window: viewport, addEventListener: (name, handler) => { events[name] = handler }, console, Date, Intl, JSON, Math, setTimeout, clearTimeout }))
@@ -145,6 +146,26 @@ async function mountPanel(makeReport = (input) => sampleReport(input.range, inpu
   const click = (id, dataset) => get(id).listeners.click({ target: { closest: () => ({ dataset }) } })
   return { calls, get, click, settle, viewport, events, pluginEvents }
 }
+
+test('picker safely renders titles and the selected session stays independent of global filters', async () => {
+  const session = { key: 'session-key', id: 'ses_123', provider: 'opencode', host: 'local', latestAt: Date.now(), title: '<Refactor>', open: true }
+  const { get, click, calls, settle } = await mountPanel(undefined, undefined, ({ query, selected }) => ({
+    choices: query === undefined ? undefined : [session],
+    selected: selected ? { ...session, input: 300, output: 200, cacheRead: 1000, cacheWrite: 0, total: 1500, costUsd: 0.12 } : null,
+  }))
+  get('session-choose').listeners.click()
+  await settle()
+  assert.match(get('session-results').innerHTML, /&lt;Refactor&gt;/)
+  assert.match(get('session-results').innerHTML, /Open in this workspace/)
+  click('session-results', { sessionKey: session.key })
+  await settle()
+  assert.equal(get('session-picker').open, false)
+  assert.match(get('session-summary').innerHTML, /1\.5k/)
+  click('ranges', { range: '1d' })
+  await settle()
+  assert.deepEqual(calls.at(-1), { name: 'usage.sessions', input: { selected: session.key } })
+  assert.match(get('session-summary').innerHTML, /1\.5k/)
+})
 
 test('custom dates validate before requesting, allow one local day, and presets discard dates', async () => {
   const { calls, get, click, settle } = await mountPanel()

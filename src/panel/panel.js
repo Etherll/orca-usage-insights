@@ -77,6 +77,7 @@ async function load(kind = 'usage.report') {
     }
     if ($('skeleton')) $('skeleton').hidden = true
     $('app').setAttribute('aria-busy', 'false')
+    loadSessions()
   }
 }
 
@@ -779,6 +780,7 @@ function bindBreakdown() {
 function onChanged() {
   loadPrices()
   if (state.view !== 'breakdown') return load()
+  loadSessions()
   if (state.bdLoading || !state.bd) return loadBreakdown()
   $('bd-stale').hidden = false
   state.report = null
@@ -946,6 +948,8 @@ function bindControls() {
   $('lang-toggle')?.addEventListener('click', () => {
     toggleLocale()
     applyI18n()
+    renderSessionUsage()
+    renderSessionPicker()
     if (!$('note').hidden) {
       $('note').hidden = true
       renderNote()
@@ -974,6 +978,7 @@ function bindControls() {
 if (typeof document !== 'undefined' && document.getElementById('app')) {
   applyI18n()
   bindControls()
+  bindSessions()
   bindBreakdown()
   bindTooltip()
   firstLoad()

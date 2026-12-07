@@ -48,6 +48,7 @@ p { margin: 0; }
 .hero-text .muted, .hero-stat .muted { color: rgba(255,255,255,.82); }
 .hero-stat { position: absolute; left: 12px; bottom: 10px; display: flex; align-items: baseline; gap: 8px; }
 .hero-stat strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.global-title { font-size: 16px; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--card); }
@@ -73,6 +74,16 @@ p { margin: 0; }
 
 .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.card.session-card { padding: 12px; }
+.session-heading, .session-totals { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.session-summary { min-width: 0; }
+.session-totals { margin-top: 4px; font-variant-numeric: tabular-nums; }
+.session-totals strong { font-size: 25px; line-height: 1.2; }
+.session-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; margin: 9px 0 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.session-detail dt, .session-identity { font-size: 11px; }
+.session-detail dt { color: var(--muted-fg); }
+.session-detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+.session-name, .session-identity { overflow-wrap: anywhere; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 .scroll-x { overflow-x: auto; }
 .pill { font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--muted-fg); }
@@ -349,6 +360,17 @@ dialog > header { justify-content: space-between; }
 dialog > footer { justify-content: flex-end; flex-wrap: wrap; }
 dialog > footer .muted { margin-right: auto; }
 dialog .icon-btn { margin-left: 0; }
+#session-picker { width: min(520px, calc(100vw - 24px)); }
+#session-picker footer { justify-content: flex-end; }
+#session-picker footer .link-btn { margin-right: auto; }
+#session-picker footer .filter-btn { min-height: 30px; }
+#session-picker button:disabled { opacity: .5; cursor: default; }
+.session-search { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; }
+.session-results { min-height: 0; overflow: auto; display: grid; gap: 4px; }
+.session-choice { display: grid; gap: 2px; min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); text-align: start; font: inherit; cursor: pointer; }
+.session-choice:hover, .session-choice[aria-pressed="true"] { background: var(--accent); }
+.session-choice:focus-visible, .session-search:focus-visible { outline: 2px solid var(--s1); outline-offset: -2px; }
+.session-choice b { font-weight: 600; }
 .dlg-body { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 60px; }
 .impact { font-size: 14px; }
 .src-list { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }

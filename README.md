@@ -37,6 +37,7 @@ Needs Orca 1.4.248 or newer.
 The panel reads your Claude Code and Codex transcripts, plus the local OpenCode database, and turns them into:
 
 * **Totals** for today, 7 days, 30 days, 90 days, everything or dates you pick: tokens, estimated cost, today, cache hit rate, sessions and your streak.
+* **Selected session** at the top of the sidebar: search and choose a session to see its lifetime tokens, estimated cost and cache usage. Recognized open sessions in the current workspace come first, followed by recent usage. Global dates and filters do not affect the selected session.
 * **Daily charts** of tokens or cost, per token type and per provider.
 * **A 26-week activity calendar** and a weekday by hour chart of when you work.
 * **Rankings** by model, project and machine, and a sortable **Date × model** table with exact input, output and cache token counts.
