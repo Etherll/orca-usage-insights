@@ -7,22 +7,21 @@ let sessionRead = 0
 let sessionSearchTimer
 
 function sessionName(session) {
-  return session.title || session.project || PROVIDER_LABELS[session.provider] || session.provider
+  return session.title || t('session.untitled')
 }
 
-function sessionMeta(session, { date = false } = {}) {
-  const { provider, host, model, id, latestAt, open, project, title } = session
-  return [
-    open ? t('session.open') : '',
-    PROVIDER_LABELS[provider] || provider, title && project !== title ? project : '', model,
-    hostLabel(host), date ? new Date(latestAt).toLocaleString(getLocale()) : '',
-    id.length > 16 ? `…${id.slice(-8)}` : id,
-  ].filter(Boolean).join(' · ')
+function sessionContext({ provider, project }) {
+  const agent = PROVIDER_LABELS[provider] || provider
+  return `<span class="session-agent">${esc(agent)}</span>${project ? `<span class="muted">${esc(project)}</span>` : ''}`
 }
 
 function renderSessionUsage() {
   const { key, summary, busy, error } = sessionPicker
   $('session-choose').textContent = t(key ? 'session.change' : 'session.choose')
+  $('session-title').textContent = summary ? sessionName(summary) : t('session.title')
+  const context = $('session-context')
+  context.hidden = !summary
+  context.innerHTML = summary ? sessionContext(summary) : ''
   $('session-status').hidden = Boolean(summary) && !error
   $('session-status').textContent = t(error ? 'session.error' : !key ? 'session.hint' : busy ? 'session.loading' : 'session.unavailable')
   const el = $('session-summary')
@@ -31,24 +30,20 @@ function renderSessionUsage() {
     el.innerHTML = ''
     return
   }
-  const estimate = summary.costUsd === null ? t('session.unpriced') : t('session.estimate', { cost: sessionCost(summary) })
+  const estimate = summary.costUsd === null ? '—' : sessionCost(summary)
+  const costHint = summary.costUsd === null ? ` title="${esc(t('session.unpriced'))}" aria-label="${esc(t('session.unpriced'))}"` : ''
   const exact = (n) => n.toLocaleString(getLocale())
   const activity = summary.activity ? renderSessionActivity(summary.activity) : ''
-  const meta = summary.activity ? t('session.stats', {
-    first: new Date(summary.firstAt).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' }),
-    last: new Date(summary.latestAt).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' }),
-    records: exact(summary.records),
-  }) : ''
   const modelsOpen = $('session-models')?.open
   const tokensOpen = $('session-tokens')?.open
   const focused = ['session-model-toggle', 'session-token-toggle'].includes(document.activeElement?.id) ? document.activeElement.id : null
   const models = (summary.byModel ?? []).map((row) => `<div class="session-model"><dt>${esc(row.model || t('chart.unknown'))}</dt><dd>${esc(compact(row.total))} · ${esc(sessionCost(row))}</dd></div>`).join('')
-  el.innerHTML = `<p class="session-name"><b>${esc(sessionName(summary))}</b></p>
-    <p class="muted session-identity" title="${esc(summary.id)}">${esc(sessionMeta(summary))}</p>
-    <p class="session-totals"><strong title="${esc(exact(summary.total))}">${esc(compact(summary.total))}</strong><span class="muted">${esc(t('session.tokensCost', { estimate }))}</span></p>
-    ${meta ? `<p class="muted session-identity">${esc(meta)}</p>` : ''}
-    ${activity}
+  el.innerHTML = `<dl class="session-kpis">
+      <div><dt>${esc(t('session.totalTokens'))}</dt><dd title="${esc(exact(summary.total))}">${esc(compact(summary.total))}</dd></div>
+      <div><dt>${esc(t('tile.estCost'))}</dt><dd${costHint}>${esc(estimate)}</dd></div>
+    </dl>
     ${renderSessionPerformance(summary.performance)}
+    ${activity}
     ${models ? `<details class="session-section" id="session-models"${modelsOpen ? ' open' : ''}><summary id="session-model-toggle">${esc(t('session.byModel'))}</summary><dl class="session-models">${models}</dl></details>` : ''}
     <details class="session-section" id="session-tokens"${tokensOpen ? ' open' : ''}>
       <summary id="session-token-toggle">${esc(t('overview.tokensByType'))}</summary>
@@ -63,18 +58,18 @@ function sessionCost({ costUsd, hasUnpriced }) {
 
 function renderSessionPerformance(performance) {
   const heading = `<h3 id="session-performance">${esc(t('session.performance'))}</h3>`
-  if (!performance) return `<section class="session-section" aria-labelledby="session-performance">${heading}<p class="muted session-identity">${esc(t('session.noPerformance'))}</p></section>`
-  const { first, duration, speed, kind } = performance
+  const { first, duration, speed, kind, sampleCount } = performance ?? {}
   const number = (value, decimals) => value.toLocaleString(getLocale(), { maximumFractionDigits: decimals })
   const time = (ms) => ms >= 1000 ? t('session.seconds', { n: number(ms / 1000, 2) }) : t('session.millis', { n: number(ms, 0) })
-  const item = (label, metric, format) => `<div><dt>${esc(t(label))}</dt><dd>${metric ? `${esc(format(metric.value))}<span class="muted session-identity">${esc(t('session.samples', { n: number(metric.samples, 0) }))}</span>` : '—'}</dd></div>`
-  return `<section class="session-section" aria-labelledby="session-performance">${heading}
-    <dl class="session-detail session-performance-grid">
+  const item = (label, metric, format, hint = '') => `<div${hint ? ` title="${esc(hint)}"` : ''}><dt>${esc(t(label))}</dt><dd>${metric ? esc(format(metric.value)) : '—'}</dd></div>`
+  const label = performance ? t('session.samples', { n: number(sampleCount, 0) }) : t('session.noPerformance')
+  return `<section class="session-section" aria-labelledby="session-performance">
+    <div class="session-section-header">${heading}<span class="muted">${esc(label)}</span></div>
+    ${performance ? `<dl class="session-detail session-performance-grid">
       ${item('session.ttft', first, time)}
-      ${item(kind === 'turn' ? 'session.turnTps' : 'session.generationTps', speed, (value) => t('session.tokPerSecond', { n: number(value, 1) }))}
+      ${item(kind === 'turn' ? 'session.turnTps' : 'session.generationTps', speed, (value) => t('session.tokPerSecond', { n: number(value, 1) }), kind === 'turn' ? t('session.turnTpsNote') : '')}
       ${item(kind === 'turn' ? 'session.turnDuration' : 'session.requestDuration', duration, time)}
-    </dl>
-    ${kind === 'turn' && speed ? `<p class="muted session-identity">${esc(t('session.turnTpsNote'))}</p>` : ''}
+    </dl>` : ''}
   </section>`
 }
 
@@ -89,10 +84,13 @@ function renderSessionActivity({ unit, width, buckets }) {
   const label = (bucket) => `${time(bucket.at)} · ${t('hero.tokensTitle', { count: bucket.total.toLocaleString(getLocale()) })}`
   const bars = buckets.map((bucket) => `<i${bucket === latest ? ' class="recent"' : ''} style="--height:${peak.total ? (100 * bucket.total / peak.total).toFixed(1) : 0}%" title="${esc(label(bucket))}"></i>`).join('')
   return `<section class="session-section" aria-labelledby="session-activity">
-    <div class="session-activity-row"><h3 id="session-activity">${esc(t('session.activity'))}</h3><span class="muted">${esc(group)}</span></div>
-    <div class="session-activity-bars" aria-hidden="true" style="--bars:${buckets.length}">${bars}</div>
+    <div class="session-section-header"><h3 id="session-activity">${esc(t('session.activity'))}</h3></div>
+    <div class="session-activity-bars" aria-hidden="true" title="${esc(group)}" style="--bars:${buckets.length}">${bars}</div>
     <div class="session-activity-row muted" aria-hidden="true"><span>${esc(time(buckets[0].at))}</span>${buckets.length > 1 ? `<span>${esc(time(latest.at))}</span>` : ''}</div>
-    <p class="session-activity-reading">${esc(t('session.recent', { total: compact(latest.total) }))} <span class="muted">· ${esc(t('session.peak', { time: time(peak.at), total: compact(peak.total) }))}</span></p>
+    <dl class="session-activity-reading">
+      <div><dt>${esc(t('session.latestBucket'))}</dt><dd>${esc(compact(latest.total))}</dd></div>
+      <div title="${esc(t('session.peak', { time: time(peak.at), total: compact(peak.total) }))}"><dt>${esc(t('session.peakBucket'))}</dt><dd>${esc(compact(peak.total))}</dd></div>
+    </dl>
   </section>`
 }
 
@@ -109,7 +107,7 @@ function renderSessionPicker() {
   const focused = document.activeElement?.dataset?.sessionKey
   results.innerHTML = choices.map((choice) => `<button type="button" class="session-choice" data-session-key="${esc(choice.key)}" aria-pressed="${choice.key === key}">
     <b class="session-name">${esc(sessionName(choice))}</b>
-    <span class="muted session-identity" title="${esc(choice.id)}">${esc(sessionMeta(choice, { date: true }))}</span>
+    <span class="session-context">${sessionContext(choice)}</span>
   </button>`).join('')
   if (focused) {
     const button = [...results.querySelectorAll('button')].find((el) => el.dataset.sessionKey === focused)

@@ -21,9 +21,10 @@
     </div>
   </header>
   <section id="session-panel" class="card session-card" aria-labelledby="session-title">
-    <header>
-      <div class="session-heading"><h2 id="session-title" data-i18n="session.title">Selected session</h2><span class="pill" data-i18n="session.lifetime">Lifetime</span></div>
+    <header class="session-header">
+      <h2 id="session-title" class="session-name" data-i18n="session.title">Selected session</h2>
       <button type="button" class="filter-btn" id="session-choose" aria-haspopup="dialog" aria-controls="session-picker" data-i18n="session.choose">Choose session</button>
+      <p id="session-context" class="session-context" hidden></p>
     </header>
     <p id="session-status" class="muted" role="status" data-i18n="session.hint">Choose a session to see its cumulative usage.</p>
     <div id="session-summary" class="session-summary" aria-live="polite" hidden></div>
@@ -199,7 +200,7 @@
       <form method="dialog"><button class="icon-btn" aria-label="Close" data-i18n-aria-label="sync.close">✕</button></form>
     </header>
     <label for="session-search" class="sr-only" data-i18n="session.searchLabel">Search sessions</label>
-    <input type="search" id="session-search" class="session-search" maxlength="300" autocomplete="off" autofocus placeholder="Title, project, model or session ID" data-i18n-placeholder="session.search">
+    <input type="search" id="session-search" class="session-search" maxlength="300" autocomplete="off" autofocus placeholder="Search titles or projects" data-i18n-placeholder="session.search">
     <p id="session-picker-status" class="muted" role="status"></p>
     <div id="session-results" class="session-results"></div>
     <footer>

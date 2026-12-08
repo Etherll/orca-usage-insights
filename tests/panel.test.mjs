@@ -148,7 +148,7 @@ async function mountPanel(makeReport = (input) => sampleReport(input.range, inpu
 }
 
 test('picker safely renders titles and the selected session stays independent of global filters', async () => {
-  const session = { key: 'session-key', id: 'ses_123', provider: 'opencode', host: 'local', latestAt: Date.now(), title: '<Refactor>', open: true }
+  const session = { key: 'session-key', id: 'ses_123', provider: 'opencode', project: 'Console UI', model: 'gpt-5.4', host: 'ssh:devbox', latestAt: Date.now(), title: '<Refactor>', open: true }
   const { get, click, calls, settle } = await mountPanel(undefined, undefined, ({ query, selected }) => ({
     choices: query === undefined ? undefined : [session],
     selected: selected ? {
@@ -156,22 +156,27 @@ test('picker safely renders titles and the selected session stays independent of
       firstAt: session.latestAt - 300_000, records: 2,
       activity: { unit: 'minute', width: 5, buckets: [{ at: session.latestAt - 300_000, total: 1000 }, { at: session.latestAt, total: 500 }] },
       byModel: [{ model: 'opencode/gpt-5.4', total: 1500, costUsd: 0.12 }],
-      performance: { kind: 'generation', first: { value: 650, samples: 2 }, speed: { value: 125, samples: 1 }, duration: null },
+      performance: { kind: 'generation', sampleCount: 2, first: { value: 650, samples: 2 }, speed: { value: 125, samples: 1 }, duration: null },
     } : null,
   }))
   assert.equal(get('global-panel').hidden, true, 'session view is the default')
   get('session-choose').listeners.click()
   await settle()
   assert.match(get('session-results').innerHTML, /&lt;Refactor&gt;/)
-  assert.match(get('session-results').innerHTML, /Open in this workspace/)
+  assert.match(get('session-results').innerHTML, /OpenCode.*Console UI/)
+  assert.doesNotMatch(get('session-results').innerHTML, /Open in this workspace|devbox|ses_123|gpt-5\.4/)
   click('session-results', { sessionKey: session.key })
   await settle()
   assert.equal(get('session-picker').open, false)
+  assert.equal(get('session-title').textContent, '<Refactor>')
+  assert.match(get('session-context').innerHTML, /OpenCode.*Console UI/)
+  assert.doesNotMatch(get('session-context').innerHTML, /devbox|ses_123|gpt-5\.4/)
   assert.match(get('session-summary').innerHTML, /1\.5k/)
-  assert.match(get('session-summary').innerHTML, /Latest 500 tokens/)
+  assert.match(get('session-summary').innerHTML, /<dt>Latest<\/dt><dd>500<\/dd>/)
   assert.match(get('session-summary').innerHTML, /opencode\/gpt-5\.4/)
   assert.match(get('session-summary').innerHTML, /650 ms/)
   assert.match(get('session-summary').innerHTML, /125 tok\/s/)
+  assert.deepEqual(get('session-summary').innerHTML.match(/\d+ samples/g), ['2 samples'])
   click('dashboard-mode', { dashboardMode: 'global' })
   assert.equal(get('session-panel').hidden, true)
   assert.equal(get('global-panel').hidden, false)

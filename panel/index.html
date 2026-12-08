@@ -85,29 +85,47 @@ p { margin: 0; }
 
 .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.card.session-card { padding: 12px; }
-.session-heading, .session-totals { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
-.session-summary { min-width: 0; }
-.session-totals { margin-top: 4px; font-variant-numeric: tabular-nums; }
-.session-totals strong { font-size: 25px; line-height: 1.2; }
-.session-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; margin: 7px 0 0; }
-.session-detail dt, .session-identity { font-size: 11px; }
-.session-detail dt { color: var(--muted-fg); }
-.session-detail dd { margin: 0; font-variant-numeric: tabular-nums; }
-.session-performance-grid { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
-.session-performance-grid dd { font-weight: 600; }
-.session-performance-grid dd span { display: block; font-weight: 400; }
-.session-performance-grid + p { margin-top: 5px; }
-.session-name, .session-identity { overflow-wrap: anywhere; }
-.session-section { border-top: 1px solid var(--border); margin-top: 9px; padding-top: 8px; }
-.session-section h3 { font-size: 12px; margin: 0; }
-.session-section summary { cursor: pointer; font-weight: 600; font-size: 12px; }
+.card.session-card { padding: 14px; gap: 14px; }
+.card .session-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.session-summary { min-width: 0; container-type: inline-size; }
+.session-name { overflow-wrap: anywhere; }
+.session-header .session-name { font-size: 17px; font-weight: 650; line-height: 1.3; }
+.session-context { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; font-size: 12px; overflow-wrap: anywhere; }
+#session-context { grid-column: 1 / -1; margin-top: 0; }
+.session-context[hidden] { display: none; }
+.session-agent { padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--fg); font-weight: 550; }
+.session-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; border-radius: 8px; background: var(--muted); }
+.session-kpis > div { padding: 10px 12px; min-width: 0; }
+.session-kpis > div + div { border-inline-start: 1px solid var(--border); }
+.session-kpis dt, .session-detail dt, .session-activity-reading dt { color: var(--muted-fg); font-size: 12px; }
+.session-kpis dd, .session-detail dd, .session-activity-reading dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.session-kpis dd { margin-top: 3px; font-size: clamp(19px, 6vw, 24px); font-weight: 700; line-height: 1.2; }
+.session-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; margin: 8px 0 0; }
+.session-performance-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding-block: 8px; border-block: 1px solid var(--border); }
+.session-performance-grid > div { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding-inline: 8px; }
+.session-performance-grid > div:first-child { padding-inline-start: 0; }
+.session-performance-grid > div + div { border-inline-start: 1px solid var(--border); }
+.session-performance-grid dd { font-size: 16px; font-weight: 650; line-height: 1.2; }
+@container (max-width: 240px) {
+  .session-performance-grid { grid-template-columns: minmax(0, 1fr); padding-block: 0; }
+  .session-performance-grid > div { flex-direction: row; align-items: baseline; padding: 6px 0; }
+  .session-performance-grid > div + div { border-inline-start: 0; border-top: 1px solid var(--border); }
+  .session-performance-grid dd { text-align: end; }
+}
+.session-section { margin-top: 14px; }
+.session-section h3 { font-size: 13px; font-weight: 650; margin: 0; }
+.session-section-header { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; font-size: 12px; }
+details.session-section { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+.session-section summary { cursor: pointer; font-weight: 600; padding-block: 2px; }
+.session-section summary:hover { color: var(--fg); background: var(--accent); }
 .session-section summary:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
-.session-activity-row, .session-model { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; font-size: 11px; }
-.session-activity-bars { display: grid; grid-template-columns: repeat(var(--bars), minmax(0, 1fr)); align-items: end; gap: 4px; height: 36px; margin-top: 5px; }
+.session-activity-row, .session-model { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; font-size: 12px; }
+.session-activity-bars { display: grid; grid-template-columns: repeat(var(--bars), minmax(0, 1fr)); align-items: end; gap: 4px; height: 42px; margin-top: 6px; }
 .session-activity-bars i { height: max(1px, var(--height)); background: var(--s1); border-radius: 2px 2px 0 0; opacity: .55; }
 .session-activity-bars .recent { opacity: 1; }
-.session-activity-reading { font-size: 11px; margin-top: 4px; }
+.session-activity-reading { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; }
+.session-activity-reading > div { display: flex; align-items: baseline; gap: 5px; }
+.session-activity-reading dd { font-weight: 650; }
 .session-models { margin: 6px 0 0; }
 .session-model { padding: 3px 0; }
 .session-model dt { overflow-wrap: anywhere; }
@@ -395,10 +413,12 @@ dialog .icon-btn { margin-left: 0; }
 #session-picker button:disabled { opacity: .5; cursor: default; }
 .session-search { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; }
 .session-results { min-height: 0; overflow: auto; display: grid; gap: 4px; }
-.session-choice { display: grid; gap: 2px; min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); text-align: start; font: inherit; cursor: pointer; }
+.session-choice { display: grid; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); text-align: start; font: inherit; cursor: pointer; }
 .session-choice:hover, .session-choice[aria-pressed="true"] { background: var(--accent); }
+.session-choice[aria-pressed="true"] { border-color: var(--s1); }
 .session-choice:focus-visible, .session-search:focus-visible { outline: 2px solid var(--s1); outline-offset: -2px; }
-.session-choice b { font-weight: 600; }
+.session-choice b { font-weight: 650; }
+.session-choice .session-context { margin-top: 3px; }
 .dlg-body { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 60px; }
 .impact { font-size: 14px; }
 .src-list { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }
@@ -495,9 +515,10 @@ button.src:disabled { cursor: progress; opacity: .7; }
     </div>
   </header>
   <section id="session-panel" class="card session-card" aria-labelledby="session-title">
-    <header>
-      <div class="session-heading"><h2 id="session-title" data-i18n="session.title">Selected session</h2><span class="pill" data-i18n="session.lifetime">Lifetime</span></div>
+    <header class="session-header">
+      <h2 id="session-title" class="session-name" data-i18n="session.title">Selected session</h2>
       <button type="button" class="filter-btn" id="session-choose" aria-haspopup="dialog" aria-controls="session-picker" data-i18n="session.choose">Choose session</button>
+      <p id="session-context" class="session-context" hidden></p>
     </header>
     <p id="session-status" class="muted" role="status" data-i18n="session.hint">Choose a session to see its cumulative usage.</p>
     <div id="session-summary" class="session-summary" aria-live="polite" hidden></div>
@@ -673,7 +694,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
       <form method="dialog"><button class="icon-btn" aria-label="Close" data-i18n-aria-label="sync.close">✕</button></form>
     </header>
     <label for="session-search" class="sr-only" data-i18n="session.searchLabel">Search sessions</label>
-    <input type="search" id="session-search" class="session-search" maxlength="300" autocomplete="off" autofocus placeholder="Title, project, model or session ID" data-i18n-placeholder="session.search">
+    <input type="search" id="session-search" class="session-search" maxlength="300" autocomplete="off" autofocus placeholder="Search titles or projects" data-i18n-placeholder="session.search">
     <p id="session-picker-status" class="muted" role="status"></p>
     <div id="session-results" class="session-results"></div>
     <footer>
@@ -821,34 +842,32 @@ const MESSAGES = {
     'hero.sub': 'tokens · {cost}{plus} est.',
 
     'session.title': 'Selected session',
-    'session.lifetime': 'Lifetime',
+    'session.untitled': 'Untitled session',
     'session.choose': 'Choose session',
     'session.change': 'Change session',
     'session.hint': 'Choose a session to see its cumulative usage.',
     'session.searchLabel': 'Search sessions',
-    'session.search': 'Title, project, model or session ID',
+    'session.search': 'Search titles or projects',
     'session.loading': 'Loading session usage…',
     'session.empty': 'No sessions with recorded usage.',
     'session.noMatches': 'No sessions match your search.',
     'session.unavailable': 'No recorded usage for this selection in the enabled sources.',
     'session.error': 'Could not load session usage.',
-    'session.open': 'Open in this workspace',
-    'session.tokensCost': 'tokens · {estimate}',
-    'session.estimate': '{cost} est.',
+    'session.totalTokens': 'Total tokens',
     'session.unpriced': 'Cost unavailable',
     'session.clear': 'Clear selection',
     'session.previous': 'Previous',
     'session.next': 'Next',
-    'session.stats': '{first} – {last} · {records} usage records',
     'session.byModel': 'Usage and estimated cost by model',
     'session.activity': 'Session activity',
     'session.byMinute': '{n}-minute intervals',
     'session.byDay': '{n}-day intervals',
-    'session.recent': 'Latest {total} tokens',
+    'session.latestBucket': 'Latest',
+    'session.peakBucket': 'Peak',
     'session.peak': 'Peak {total} at {time}',
     'session.performance': 'Performance',
-    'session.noPerformance': 'No timing data saved for this session.',
-    'session.ttft': 'Avg. time to first token',
+    'session.noPerformance': 'No timings',
+    'session.ttft': 'Avg. first token',
     'session.generationTps': 'Avg. generation TPS',
     'session.turnTps': 'Avg. end-to-end TPS',
     'session.turnDuration': 'Avg. turn duration',
@@ -1268,33 +1287,31 @@ const MESSAGES = {
     'hero.sub': 'tokens · 估算 {cost}{plus}',
 
     'session.title': '所选会话',
-    'session.lifetime': '累计',
+    'session.untitled': '未命名会话',
     'session.choose': '选择会话',
     'session.change': '切换会话',
     'session.hint': '选择会话后，即可查看它的累计用量。',
     'session.searchLabel': '搜索会话',
-    'session.search': '标题、项目、模型或会话 ID',
+    'session.search': '搜索标题或项目',
     'session.loading': '正在读取会话用量…',
     'session.empty': '没有已记录用量的会话。',
     'session.noMatches': '没有符合搜索条件的会话。',
     'session.unavailable': '已启用的数据来源中没有这条会话的用量记录。',
     'session.error': '无法加载会话用量。',
-    'session.open': '已在此工作区打开',
-    'session.tokensCost': 'tokens · {estimate}',
-    'session.estimate': '估算 {cost}',
+    'session.totalTokens': '累计 Tokens',
     'session.unpriced': '暂无费用估算',
     'session.clear': '清除选择',
     'session.previous': '上一页',
     'session.next': '下一页',
-    'session.stats': '{first} 至 {last} · {records} 条用量记录',
     'session.byModel': '按模型查看用量和估算费用',
     'session.activity': '会话活动',
     'session.byMinute': '每 {n} 分钟',
     'session.byDay': '每 {n} 天',
-    'session.recent': '最近时段 {total} tokens',
+    'session.latestBucket': '最近用量',
+    'session.peakBucket': '峰值',
     'session.peak': '峰值 {total} · {time}',
     'session.performance': '性能',
-    'session.noPerformance': '这条会话没有保存可用的计时数据。',
+    'session.noPerformance': '暂无计时',
     'session.ttft': '平均首 Token 延时',
     'session.generationTps': '平均生成 TPS',
     'session.turnTps': '平均端到端 TPS',
@@ -2503,22 +2520,21 @@ let sessionRead = 0
 let sessionSearchTimer
 
 function sessionName(session) {
-  return session.title || session.project || PROVIDER_LABELS[session.provider] || session.provider
+  return session.title || t('session.untitled')
 }
 
-function sessionMeta(session, { date = false } = {}) {
-  const { provider, host, model, id, latestAt, open, project, title } = session
-  return [
-    open ? t('session.open') : '',
-    PROVIDER_LABELS[provider] || provider, title && project !== title ? project : '', model,
-    hostLabel(host), date ? new Date(latestAt).toLocaleString(getLocale()) : '',
-    id.length > 16 ? `…${id.slice(-8)}` : id,
-  ].filter(Boolean).join(' · ')
+function sessionContext({ provider, project }) {
+  const agent = PROVIDER_LABELS[provider] || provider
+  return `<span class="session-agent">${esc(agent)}</span>${project ? `<span class="muted">${esc(project)}</span>` : ''}`
 }
 
 function renderSessionUsage() {
   const { key, summary, busy, error } = sessionPicker
   $('session-choose').textContent = t(key ? 'session.change' : 'session.choose')
+  $('session-title').textContent = summary ? sessionName(summary) : t('session.title')
+  const context = $('session-context')
+  context.hidden = !summary
+  context.innerHTML = summary ? sessionContext(summary) : ''
   $('session-status').hidden = Boolean(summary) && !error
   $('session-status').textContent = t(error ? 'session.error' : !key ? 'session.hint' : busy ? 'session.loading' : 'session.unavailable')
   const el = $('session-summary')
@@ -2527,24 +2543,20 @@ function renderSessionUsage() {
     el.innerHTML = ''
     return
   }
-  const estimate = summary.costUsd === null ? t('session.unpriced') : t('session.estimate', { cost: sessionCost(summary) })
+  const estimate = summary.costUsd === null ? '—' : sessionCost(summary)
+  const costHint = summary.costUsd === null ? ` title="${esc(t('session.unpriced'))}" aria-label="${esc(t('session.unpriced'))}"` : ''
   const exact = (n) => n.toLocaleString(getLocale())
   const activity = summary.activity ? renderSessionActivity(summary.activity) : ''
-  const meta = summary.activity ? t('session.stats', {
-    first: new Date(summary.firstAt).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' }),
-    last: new Date(summary.latestAt).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' }),
-    records: exact(summary.records),
-  }) : ''
   const modelsOpen = $('session-models')?.open
   const tokensOpen = $('session-tokens')?.open
   const focused = ['session-model-toggle', 'session-token-toggle'].includes(document.activeElement?.id) ? document.activeElement.id : null
   const models = (summary.byModel ?? []).map((row) => `<div class="session-model"><dt>${esc(row.model || t('chart.unknown'))}</dt><dd>${esc(compact(row.total))} · ${esc(sessionCost(row))}</dd></div>`).join('')
-  el.innerHTML = `<p class="session-name"><b>${esc(sessionName(summary))}</b></p>
-    <p class="muted session-identity" title="${esc(summary.id)}">${esc(sessionMeta(summary))}</p>
-    <p class="session-totals"><strong title="${esc(exact(summary.total))}">${esc(compact(summary.total))}</strong><span class="muted">${esc(t('session.tokensCost', { estimate }))}</span></p>
-    ${meta ? `<p class="muted session-identity">${esc(meta)}</p>` : ''}
-    ${activity}
+  el.innerHTML = `<dl class="session-kpis">
+      <div><dt>${esc(t('session.totalTokens'))}</dt><dd title="${esc(exact(summary.total))}">${esc(compact(summary.total))}</dd></div>
+      <div><dt>${esc(t('tile.estCost'))}</dt><dd${costHint}>${esc(estimate)}</dd></div>
+    </dl>
     ${renderSessionPerformance(summary.performance)}
+    ${activity}
     ${models ? `<details class="session-section" id="session-models"${modelsOpen ? ' open' : ''}><summary id="session-model-toggle">${esc(t('session.byModel'))}</summary><dl class="session-models">${models}</dl></details>` : ''}
     <details class="session-section" id="session-tokens"${tokensOpen ? ' open' : ''}>
       <summary id="session-token-toggle">${esc(t('overview.tokensByType'))}</summary>
@@ -2559,18 +2571,18 @@ function sessionCost({ costUsd, hasUnpriced }) {
 
 function renderSessionPerformance(performance) {
   const heading = `<h3 id="session-performance">${esc(t('session.performance'))}</h3>`
-  if (!performance) return `<section class="session-section" aria-labelledby="session-performance">${heading}<p class="muted session-identity">${esc(t('session.noPerformance'))}</p></section>`
-  const { first, duration, speed, kind } = performance
+  const { first, duration, speed, kind, sampleCount } = performance ?? {}
   const number = (value, decimals) => value.toLocaleString(getLocale(), { maximumFractionDigits: decimals })
   const time = (ms) => ms >= 1000 ? t('session.seconds', { n: number(ms / 1000, 2) }) : t('session.millis', { n: number(ms, 0) })
-  const item = (label, metric, format) => `<div><dt>${esc(t(label))}</dt><dd>${metric ? `${esc(format(metric.value))}<span class="muted session-identity">${esc(t('session.samples', { n: number(metric.samples, 0) }))}</span>` : '—'}</dd></div>`
-  return `<section class="session-section" aria-labelledby="session-performance">${heading}
-    <dl class="session-detail session-performance-grid">
+  const item = (label, metric, format, hint = '') => `<div${hint ? ` title="${esc(hint)}"` : ''}><dt>${esc(t(label))}</dt><dd>${metric ? esc(format(metric.value)) : '—'}</dd></div>`
+  const label = performance ? t('session.samples', { n: number(sampleCount, 0) }) : t('session.noPerformance')
+  return `<section class="session-section" aria-labelledby="session-performance">
+    <div class="session-section-header">${heading}<span class="muted">${esc(label)}</span></div>
+    ${performance ? `<dl class="session-detail session-performance-grid">
       ${item('session.ttft', first, time)}
-      ${item(kind === 'turn' ? 'session.turnTps' : 'session.generationTps', speed, (value) => t('session.tokPerSecond', { n: number(value, 1) }))}
+      ${item(kind === 'turn' ? 'session.turnTps' : 'session.generationTps', speed, (value) => t('session.tokPerSecond', { n: number(value, 1) }), kind === 'turn' ? t('session.turnTpsNote') : '')}
       ${item(kind === 'turn' ? 'session.turnDuration' : 'session.requestDuration', duration, time)}
-    </dl>
-    ${kind === 'turn' && speed ? `<p class="muted session-identity">${esc(t('session.turnTpsNote'))}</p>` : ''}
+    </dl>` : ''}
   </section>`
 }
 
@@ -2585,10 +2597,13 @@ function renderSessionActivity({ unit, width, buckets }) {
   const label = (bucket) => `${time(bucket.at)} · ${t('hero.tokensTitle', { count: bucket.total.toLocaleString(getLocale()) })}`
   const bars = buckets.map((bucket) => `<i${bucket === latest ? ' class="recent"' : ''} style="--height:${peak.total ? (100 * bucket.total / peak.total).toFixed(1) : 0}%" title="${esc(label(bucket))}"></i>`).join('')
   return `<section class="session-section" aria-labelledby="session-activity">
-    <div class="session-activity-row"><h3 id="session-activity">${esc(t('session.activity'))}</h3><span class="muted">${esc(group)}</span></div>
-    <div class="session-activity-bars" aria-hidden="true" style="--bars:${buckets.length}">${bars}</div>
+    <div class="session-section-header"><h3 id="session-activity">${esc(t('session.activity'))}</h3></div>
+    <div class="session-activity-bars" aria-hidden="true" title="${esc(group)}" style="--bars:${buckets.length}">${bars}</div>
     <div class="session-activity-row muted" aria-hidden="true"><span>${esc(time(buckets[0].at))}</span>${buckets.length > 1 ? `<span>${esc(time(latest.at))}</span>` : ''}</div>
-    <p class="session-activity-reading">${esc(t('session.recent', { total: compact(latest.total) }))} <span class="muted">· ${esc(t('session.peak', { time: time(peak.at), total: compact(peak.total) }))}</span></p>
+    <dl class="session-activity-reading">
+      <div><dt>${esc(t('session.latestBucket'))}</dt><dd>${esc(compact(latest.total))}</dd></div>
+      <div title="${esc(t('session.peak', { time: time(peak.at), total: compact(peak.total) }))}"><dt>${esc(t('session.peakBucket'))}</dt><dd>${esc(compact(peak.total))}</dd></div>
+    </dl>
   </section>`
 }
 
@@ -2605,7 +2620,7 @@ function renderSessionPicker() {
   const focused = document.activeElement?.dataset?.sessionKey
   results.innerHTML = choices.map((choice) => `<button type="button" class="session-choice" data-session-key="${esc(choice.key)}" aria-pressed="${choice.key === key}">
     <b class="session-name">${esc(sessionName(choice))}</b>
-    <span class="muted session-identity" title="${esc(choice.id)}">${esc(sessionMeta(choice, { date: true }))}</span>
+    <span class="session-context">${sessionContext(choice)}</span>
   </button>`).join('')
   if (focused) {
     const button = [...results.querySelectorAll('button')].find((el) => el.dataset.sessionKey === focused)

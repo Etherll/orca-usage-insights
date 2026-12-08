@@ -36,6 +36,7 @@ test('Codex indexes its historical titles and only uses completed turns for end-
   const metrics = await details.performance(choices[0], index.parts(key), new Map([[table, file]]));
   assert.deepEqual(metrics, {
     kind: 'turn',
+    sampleCount: 2,
     first: { value: 600, samples: 1 },
     speed: { value: 20, samples: 1 },
     duration: { value: 3_000, samples: 2 },
@@ -65,6 +66,7 @@ test('OpenCode reads titles and distinguishes first output, stream end and compl
   const metrics = await details.performance({ id: 'ses_1', provider: 'opencode', host: 'local' }, [{ table, rows: [0] }], new Map([[table, source]]));
   assert.deepEqual(metrics, {
     kind: 'generation',
+    sampleCount: 2,
     first: { value: 500, samples: 1 },
     speed: { value: 50, samples: 1 },
     duration: { value: 2_000, samples: 2 },
