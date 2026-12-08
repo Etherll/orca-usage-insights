@@ -156,6 +156,7 @@ test('picker safely renders titles and the selected session stays independent of
       firstAt: session.latestAt - 300_000, records: 2,
       activity: { unit: 'minute', width: 5, buckets: [{ at: session.latestAt - 300_000, total: 1000 }, { at: session.latestAt, total: 500 }] },
       byModel: [{ model: 'opencode/gpt-5.4', total: 1500, costUsd: 0.12 }],
+      performance: { kind: 'generation', first: { value: 650, samples: 2 }, speed: { value: 125, samples: 1 }, duration: null },
     } : null,
   }))
   assert.equal(get('global-panel').hidden, true, 'session view is the default')
@@ -169,6 +170,8 @@ test('picker safely renders titles and the selected session stays independent of
   assert.match(get('session-summary').innerHTML, /1\.5k/)
   assert.match(get('session-summary').innerHTML, /Latest 500 tokens/)
   assert.match(get('session-summary').innerHTML, /opencode\/gpt-5\.4/)
+  assert.match(get('session-summary').innerHTML, /650 ms/)
+  assert.match(get('session-summary').innerHTML, /125 tok\/s/)
   click('dashboard-mode', { dashboardMode: 'global' })
   assert.equal(get('session-panel').hidden, true)
   assert.equal(get('global-panel').hidden, false)

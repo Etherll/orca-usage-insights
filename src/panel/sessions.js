@@ -48,6 +48,7 @@ function renderSessionUsage() {
     <p class="session-totals"><strong title="${esc(exact(summary.total))}">${esc(compact(summary.total))}</strong><span class="muted">${esc(t('session.tokensCost', { estimate }))}</span></p>
     ${meta ? `<p class="muted session-identity">${esc(meta)}</p>` : ''}
     ${activity}
+    ${renderSessionPerformance(summary.performance)}
     ${models ? `<details class="session-section" id="session-models"${modelsOpen ? ' open' : ''}><summary id="session-model-toggle">${esc(t('session.byModel'))}</summary><dl class="session-models">${models}</dl></details>` : ''}
     <details class="session-section" id="session-tokens"${tokensOpen ? ' open' : ''}>
       <summary id="session-token-toggle">${esc(t('overview.tokensByType'))}</summary>
@@ -58,6 +59,23 @@ function renderSessionUsage() {
 
 function sessionCost({ costUsd, hasUnpriced }) {
   return costUsd === null ? t('session.unpriced') : money(costUsd) + (hasUnpriced ? '+' : '')
+}
+
+function renderSessionPerformance(performance) {
+  const heading = `<h3 id="session-performance">${esc(t('session.performance'))}</h3>`
+  if (!performance) return `<section class="session-section" aria-labelledby="session-performance">${heading}<p class="muted session-identity">${esc(t('session.noPerformance'))}</p></section>`
+  const { first, duration, speed, kind } = performance
+  const number = (value, decimals) => value.toLocaleString(getLocale(), { maximumFractionDigits: decimals })
+  const time = (ms) => ms >= 1000 ? t('session.seconds', { n: number(ms / 1000, 2) }) : t('session.millis', { n: number(ms, 0) })
+  const item = (label, metric, format) => `<div><dt>${esc(t(label))}</dt><dd>${metric ? `${esc(format(metric.value))}<span class="muted session-identity">${esc(t('session.samples', { n: number(metric.samples, 0) }))}</span>` : '—'}</dd></div>`
+  return `<section class="session-section" aria-labelledby="session-performance">${heading}
+    <dl class="session-detail session-performance-grid">
+      ${item('session.ttft', first, time)}
+      ${item(kind === 'turn' ? 'session.turnTps' : 'session.generationTps', speed, (value) => t('session.tokPerSecond', { n: number(value, 1) }))}
+      ${item(kind === 'turn' ? 'session.turnDuration' : 'session.requestDuration', duration, time)}
+    </dl>
+    ${kind === 'turn' && speed ? `<p class="muted session-identity">${esc(t('session.turnTpsNote'))}</p>` : ''}
+  </section>`
 }
 
 function renderSessionActivity({ unit, width, buckets }) {

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createScanner } from '../src/node/scan.mjs';
 import { createSessionIndex, sessionKey } from '../src/core/sessions.mjs';
+import { createSessionDetails } from '../src/node/session-details.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 
@@ -34,7 +35,7 @@ test('Antigravity CLI reads usage metadata, skips invalid counts, and updates a 
   const generation = (usage, { id = 'gemini-4-hydrogen', at } = {}) => wire([1, wire(
     [4, usage],
     [19, id],
-    ...(at ? [[9, wire([4, stamp(at)])]] : []),
+    ...(at ? [[9, wire([4, stamp(at)])], [11, wire([1, 5])], [12, wire([1, 1])]] : []),
   )]);
   const insert = db.prepare('INSERT INTO gen_metadata VALUES (?, ?)');
   insert.run(1, generation(usage('one'), { at: first }));
@@ -50,7 +51,7 @@ test('Antigravity CLI reads usage metadata, skips invalid counts, and updates a 
   });
 
   insert.run(3, generation(usage('two'), { id: 'gemini-4-neon' }));
-  db.prepare('INSERT INTO steps VALUES (?, ?, ?)').run(1, wire([1, stamp(next)], [9, usage('two')]), Buffer.from('not read'));
+  db.prepare('INSERT INTO steps VALUES (?, ?, ?)').run(1, wire([1, stamp(next)], [6, stamp(next + 2_000)], [7, stamp(next + 4_000)], [9, usage('two')]), Buffer.from('not read'));
   await fs.utimes(file, new Date(), new Date(Date.now() + 1000));
   const refreshed = await scanner.scan({ force: true });
   assert.equal(refreshed.records.length, 2);
@@ -63,6 +64,11 @@ test('Antigravity CLI reads usage metadata, skips invalid counts, and updates a 
   assert.equal(summary.activity.unit, 'day');
   assert.deepEqual(summary.activity.buckets.map(({ total }) => total), [177, 177]);
   assert.deepEqual(summary.byModel.map(({ model }) => model), ['gemini-4-hydrogen', 'gemini-4-neon']);
+  const details = createSessionDetails();
+  const samples = await details.performance(summary, index.parts(summary.key), new Map(refreshed.sources.map((file) => [file.table, file])));
+  assert.deepEqual(samples.first, { value: 1_500, samples: 2 });
+  assert.deepEqual(samples.duration, { value: 4_500, samples: 2 });
+  assert.equal(samples.speed.value, 40 / 6);
 
   scanner.setExtraRoots({ disabled: [dir] });
   const disabled = await scanner.scan();

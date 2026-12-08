@@ -75,7 +75,7 @@ export function createAntigravitySource({ platform, env, home, fs, names }) {
       approximate += entry.approximate;
       latestAt = Math.max(latestAt, entry.latestAt);
       records += entry.table.length;
-      sources.push({ id: path, table: entry.table });
+      sources.push({ id: path, table: entry.table, performance: entry.performance });
     }
     const messages = [];
     if (unreadable) messages.push(`${unreadable} Antigravity CLI databases could not be read`);
@@ -126,9 +126,10 @@ function readConversation(DatabaseSync, path, names, platform, mtime, sessionId)
       generations.push({
         idx: row.idx, response: text(usage.get(11)), at: timestamp(fields(model.get(9))?.get(4)),
         model: modelName(text(model.get(21)), text(model.get(19))), input, output, cacheRead, cacheWrite,
+        durationMs: duration(model.get(11)), firstMs: duration(model.get(12)),
       });
     }
-    const needed = new Set(generations.filter((row) => !row.at && row.response).map(({ response }) => response));
+    const needed = new Set(generations.filter((row) => row.response && (!row.at || !row.firstMs || !row.durationMs)).map(({ response }) => response));
     const stepTimes = new Map();
     if (needed.size && tables.has('steps')) {
       for (const { metadata } of db.prepare('SELECT metadata FROM steps WHERE length(metadata) <= ? ORDER BY idx').iterate(BLOB_LIMIT)) {
@@ -136,17 +137,21 @@ function readConversation(DatabaseSync, path, names, platform, mtime, sessionId)
         const response = text(fields(step?.get(9))?.get(11));
         if (!needed.has(response)) continue;
         const at = timestamp(step.get(1));
-        if (at) {
-          stepTimes.set(response, at);
-          needed.delete(response);
-          if (!needed.size) break;
+        if (at === null) continue;
+        const first = timestamp(step.get(6));
+        const ended = timestamp(step.get(7));
+        const prior = stepTimes.get(response);
+        if (!prior || (ended !== null && ended - at > (prior.durationMs ?? 0))) {
+          stepTimes.set(response, { at, firstMs: first > at ? first - at : null, durationMs: ended > at ? ended - at : null });
         }
       }
     }
     let latestAt = 0;
     let approximate = 0;
+    const performance = new Map();
     for (const row of generations) {
-      const recordedAt = row.at ?? stepTimes.get(row.response);
+      const step = stepTimes.get(row.response);
+      const recordedAt = row.at ?? step?.at;
       const at = recordedAt ?? createdAt ?? (validTime(mtime) ? mtime : null);
       if (at === null) {
         skipped++;
@@ -156,9 +161,13 @@ function readConversation(DatabaseSync, path, names, platform, mtime, sessionId)
       latestAt = Math.max(latestAt, at);
       const key = JSON.stringify(['antigravity', sessionId, row.response || row.idx]);
       table.push(key, at, 'antigravity', row.model, project, sessionId, cwd, 'local', row.input, row.output, row.cacheRead, row.cacheWrite, 0);
+      const durationMs = row.durationMs ?? step?.durationMs;
+      const firstMs = row.firstMs ?? step?.firstMs;
+      const streamMs = firstMs > 0 && durationMs > firstMs ? durationMs - firstMs : null;
+      if (!performance.has(key)) performance.set(key, { durationMs, firstMs, streamMs, tokens: row.output });
     }
     table.frozen = true;
-    return { table, skipped, approximate, latestAt };
+    return { table, performance, skipped, approximate, latestAt };
   } finally {
     db.close();
   }
@@ -224,6 +233,14 @@ function timestamp(value) {
   const nanos = count(stamp, 2);
   const at = seconds * 1000 + Math.floor(nanos / 1e6);
   return nanos < 1e9 && validTime(at) ? at : null;
+}
+
+function duration(value) {
+  const stamp = fields(value);
+  const seconds = count(stamp, 1);
+  const nanos = count(stamp, 2);
+  const ms = seconds * 1000 + nanos / 1e6;
+  return nanos < 1e9 && ms > 0 && ms < 86_400_000 ? ms : null;
 }
 
 function validTime(at) {

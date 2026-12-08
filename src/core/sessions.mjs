@@ -76,7 +76,7 @@ export function createSessionIndex() {
     return { ...session.meta, ...session.totals };
   }
 
-  return { update, recent: () => recent, summarize };
+  return { update, recent: () => recent, summarize, parts: (key) => sessions.get(key)?.parts ?? [] };
 }
 
 export function searchSessionChoices(recent, annotations, query = '', offset = 0) {
@@ -89,7 +89,7 @@ export function searchSessionChoices(recent, annotations, query = '', offset = 0
     for (const meta of recent) {
       const label = annotations.get(meta.key);
       if (Boolean(label) !== open) continue;
-      const title = label?.title || '';
+      const title = meta.title || label?.title || '';
       if (words.length) {
         const haystack = [title, meta.id, meta.project, meta.model, meta.host, meta.provider, providerLabel(meta.provider)].join(' ').toLowerCase();
         if (!words.every((word) => haystack.includes(word))) continue;

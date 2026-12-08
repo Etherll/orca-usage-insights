@@ -87,6 +87,10 @@ p { margin: 0; }
 .session-detail dt, .session-identity { font-size: 11px; }
 .session-detail dt { color: var(--muted-fg); }
 .session-detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+.session-performance-grid { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+.session-performance-grid dd { font-weight: 600; }
+.session-performance-grid dd span { display: block; font-weight: 400; }
+.session-performance-grid + p { margin-top: 5px; }
 .session-name, .session-identity { overflow-wrap: anywhere; }
 .session-section { border-top: 1px solid var(--border); margin-top: 9px; padding-top: 8px; }
 .session-section h3 { font-size: 12px; margin: 0; }

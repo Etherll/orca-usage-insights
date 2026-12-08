@@ -94,6 +94,10 @@ p { margin: 0; }
 .session-detail dt, .session-identity { font-size: 11px; }
 .session-detail dt { color: var(--muted-fg); }
 .session-detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+.session-performance-grid { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+.session-performance-grid dd { font-weight: 600; }
+.session-performance-grid dd span { display: block; font-weight: 400; }
+.session-performance-grid + p { margin-top: 5px; }
 .session-name, .session-identity { overflow-wrap: anywhere; }
 .session-section { border-top: 1px solid var(--border); margin-top: 9px; padding-top: 8px; }
 .session-section h3 { font-size: 12px; margin: 0; }
@@ -842,6 +846,18 @@ const MESSAGES = {
     'session.byDay': '{n}-day intervals',
     'session.recent': 'Latest {total} tokens',
     'session.peak': 'Peak {total} at {time}',
+    'session.performance': 'Performance',
+    'session.noPerformance': 'No timing data saved for this session.',
+    'session.ttft': 'Avg. time to first token',
+    'session.generationTps': 'Avg. generation TPS',
+    'session.turnTps': 'Avg. end-to-end TPS',
+    'session.turnDuration': 'Avg. turn duration',
+    'session.requestDuration': 'Avg. request duration',
+    'session.samples': '{n} samples',
+    'session.seconds': '{n} s',
+    'session.millis': '{n} ms',
+    'session.tokPerSecond': '{n} tok/s',
+    'session.turnTpsNote': 'End-to-end rate includes time spent on tools and waits within the turn.',
 
     'view.label': 'View',
     'view.usage': 'Usage',
@@ -1277,6 +1293,18 @@ const MESSAGES = {
     'session.byDay': '每 {n} 天',
     'session.recent': '最近时段 {total} tokens',
     'session.peak': '峰值 {total} · {time}',
+    'session.performance': '性能',
+    'session.noPerformance': '这条会话没有保存可用的计时数据。',
+    'session.ttft': '平均首 Token 延时',
+    'session.generationTps': '平均生成 TPS',
+    'session.turnTps': '平均端到端 TPS',
+    'session.turnDuration': '平均轮次耗时',
+    'session.requestDuration': '平均请求耗时',
+    'session.samples': '{n} 个样本',
+    'session.seconds': '{n} 秒',
+    'session.millis': '{n} 毫秒',
+    'session.tokPerSecond': '{n} tok/s',
+    'session.turnTpsNote': '端到端速率包含同一轮里的工具执行与等待时间。',
 
     'view.label': '视图',
     'view.usage': '用量',
@@ -2516,6 +2544,7 @@ function renderSessionUsage() {
     <p class="session-totals"><strong title="${esc(exact(summary.total))}">${esc(compact(summary.total))}</strong><span class="muted">${esc(t('session.tokensCost', { estimate }))}</span></p>
     ${meta ? `<p class="muted session-identity">${esc(meta)}</p>` : ''}
     ${activity}
+    ${renderSessionPerformance(summary.performance)}
     ${models ? `<details class="session-section" id="session-models"${modelsOpen ? ' open' : ''}><summary id="session-model-toggle">${esc(t('session.byModel'))}</summary><dl class="session-models">${models}</dl></details>` : ''}
     <details class="session-section" id="session-tokens"${tokensOpen ? ' open' : ''}>
       <summary id="session-token-toggle">${esc(t('overview.tokensByType'))}</summary>
@@ -2526,6 +2555,23 @@ function renderSessionUsage() {
 
 function sessionCost({ costUsd, hasUnpriced }) {
   return costUsd === null ? t('session.unpriced') : money(costUsd) + (hasUnpriced ? '+' : '')
+}
+
+function renderSessionPerformance(performance) {
+  const heading = `<h3 id="session-performance">${esc(t('session.performance'))}</h3>`
+  if (!performance) return `<section class="session-section" aria-labelledby="session-performance">${heading}<p class="muted session-identity">${esc(t('session.noPerformance'))}</p></section>`
+  const { first, duration, speed, kind } = performance
+  const number = (value, decimals) => value.toLocaleString(getLocale(), { maximumFractionDigits: decimals })
+  const time = (ms) => ms >= 1000 ? t('session.seconds', { n: number(ms / 1000, 2) }) : t('session.millis', { n: number(ms, 0) })
+  const item = (label, metric, format) => `<div><dt>${esc(t(label))}</dt><dd>${metric ? `${esc(format(metric.value))}<span class="muted session-identity">${esc(t('session.samples', { n: number(metric.samples, 0) }))}</span>` : '—'}</dd></div>`
+  return `<section class="session-section" aria-labelledby="session-performance">${heading}
+    <dl class="session-detail session-performance-grid">
+      ${item('session.ttft', first, time)}
+      ${item(kind === 'turn' ? 'session.turnTps' : 'session.generationTps', speed, (value) => t('session.tokPerSecond', { n: number(value, 1) }))}
+      ${item(kind === 'turn' ? 'session.turnDuration' : 'session.requestDuration', duration, time)}
+    </dl>
+    ${kind === 'turn' && speed ? `<p class="muted session-identity">${esc(t('session.turnTpsNote'))}</p>` : ''}
+  </section>`
 }
 
 function renderSessionActivity({ unit, width, buckets }) {

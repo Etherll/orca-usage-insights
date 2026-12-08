@@ -38,6 +38,7 @@ The panel reads your Claude Code and Codex transcripts, plus local OpenCode and 
 
 * **Totals** for today, 7 days, 30 days, 90 days, everything or dates you pick: tokens, estimated cost, today, cache hit rate, sessions and your streak.
 * **Selected session** opens by default: search and choose a session to see its lifetime tokens, activity timeline, per-model usage, estimated cost and cache usage. Recognized open sessions in the current workspace come first. The sidebar switch opens **Global usage** as a separate view.
+  * The picker shows and searches agent-saved titles when available. OpenCode and Antigravity CLI show measured first-token latency, generation TPS and request duration. Codex shows turn timing where recorded; its end-to-end TPS includes tool calls and waits.
 * **Daily charts** of tokens or cost, per token type and per provider.
 * **A 26-week activity calendar** and a weekday by hour chart of when you work.
 * **Rankings** by model, project and machine, and a sortable **Date × model** table with exact input, output and cache token counts.
@@ -171,7 +172,7 @@ Your transcripts stay on your machines. The plugin makes no network requests of 
 * token counts, times, model names and project folders (for OpenCode, in a file of its own);
 * for Breakdown, a small file per transcript (plus one with where to read on from, for transcripts that can grow) with token counts per bucket, file paths (relative to the project or under `~`; any other absolute path keeps at most its first five folders, such as `/usr/lib/node_modules/typescript/lib`, with a user name under `home` or `Users` replaced by `*`), and command families. A command family is the program and, for a few tools like `git` or `npm`, the subcommand (`$ git status`). Arguments are dropped.
 
-It never stores message text, tool output, command arguments or file contents. The Explain prompt only contains numbers, paths and read commands; it is shown for you to copy, and nothing is sent anywhere until you paste it into an agent.
+It never stores message text, tool output, command arguments or file contents. Session titles and timings are shown locally and are not written to the plugin cache. The Explain prompt only contains numbers, paths and read commands; it is shown for you to copy, and nothing is sent anywhere until you paste it into an agent.
 
 It needs Orca's "full access" because a panel can't read files on its own. The worker does the reading and sends the panel only the finished numbers. It also asks to read your workspace list (for the worktrees filter), its own settings, and when agents finish (to refresh right after a turn).
 

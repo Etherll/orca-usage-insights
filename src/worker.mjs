@@ -19,6 +19,7 @@ import { zstdAvailable } from './node/zstd.mjs';
 import { cacheDir, homeDir, pathFor } from './node/paths.mjs';
 import { createPriceBook } from './node/price-book.mjs';
 import { createScanner } from './node/scan.mjs';
+import { createSessionDetails } from './node/session-details.mjs';
 import { createSshSource } from './node/ssh-source.mjs';
 
 const SCOPES = new Set(['all', 'worktrees']);
@@ -105,7 +106,10 @@ export function startWorker(orca, scanner, {
   let store = null; // local files and SSH files together, once an SSH host has records
   let workspaces = null; // { at, roots } from workspace.list
   let sessionFiles = null; // enabled local source tables, before global dedupe
+  let sessionFolders = [];
   let sessionIndex;
+  let nativeTitles = null;
+  const sessionDetails = createSessionDetails(platform);
   let openSessions = null;
   let settingsFailing = false;
   let lastSettings = {};
@@ -310,15 +314,23 @@ export function startWorker(orca, scanner, {
 
   async function selectedSessions({ query, offset, selected }) {
     if (sessionFiles === null) await gather({ force: false, detach: false });
-    const [annotations, catalog] = await Promise.all([openSessionTitles(query === '' && offset === 0), selected ? priceBook.catalog() : null]);
+    const localFiles = sessionFiles;
+    const refresh = query === '' && offset === 0;
+    const nowMs = now().getTime();
+    if (refresh || nativeTitles?.files !== localFiles || nowMs - nativeTitles.at >= 10_000) {
+      nativeTitles = { files: localFiles, at: nowMs, titles: sessionDetails.titles(localFiles, sessionFolders) };
+    }
+    const [annotations, catalog, titles] = await Promise.all([openSessionTitles(refresh), selected ? priceBook.catalog() : null, nativeTitles.titles]);
     sessionIndex ??= createSessionIndex();
-    const tables = sessionFiles.map(({ table }) => table);
+    const tables = localFiles.map(({ table }) => table);
     for (const entry of sources.values()) for (const { table } of entry.files) tables.push(table);
     sessionIndex.update(tables);
     const summary = selected ? sessionIndex.summarize(selected, catalog) : null;
+    const recent = query === undefined ? [] : sessionIndex.recent().map((meta) => ({ ...meta, title: titles.get(meta.key) }));
+    const performance = summary ? await sessionDetails.performance(summary, sessionIndex.parts(selected), new Map(localFiles.map((file) => [file.table, file]))) : null;
     return {
-      ...(query === undefined ? {} : searchSessionChoices(sessionIndex.recent(), annotations, query, offset)),
-      selected: summary ? { ...summary, title: annotations.get(summary.key)?.title || '' } : null,
+      ...(query === undefined ? {} : searchSessionChoices(recent, annotations, query, offset)),
+      selected: summary ? { ...summary, title: titles.get(summary.key) || annotations.get(summary.key)?.title || '', performance } : null,
     };
   }
 
@@ -553,6 +565,7 @@ export function startWorker(orca, scanner, {
     const started = now();
     const result = await scanner.scan({ force });
     sessionFiles = filesOf(result);
+    sessionFolders = result.folders ?? [];
     const finished = now();
     if (finished - started >= HEAVY_MS) settleSoon();
     const stamp = { lastScanAt: finished.toISOString(), ms: finished - started };
