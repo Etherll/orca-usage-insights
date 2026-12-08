@@ -1,5 +1,6 @@
 import { DEFAULT_CATALOG, estimateCostUsd } from './pricing.mjs';
 import { providerLabel } from './provider-names.mjs';
+import { dayKey, localDay } from './query.mjs';
 
 const SESSION_PAGE_SIZE = 12;
 
@@ -107,6 +108,10 @@ export function searchSessionChoices(recent, annotations, query = '', offset = 0
 function totalsFor(parts, catalog) {
   const totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, costUsd: null, hasUnpriced: false };
   const unique = new Map();
+  const models = new Map();
+  const activity = [];
+  let firstAt = Infinity;
+  let latestAt = -Infinity;
   for (const { table, rows } of parts) {
     for (const i of rows) {
       const key = table.keys[i];
@@ -119,8 +124,8 @@ function totalsFor(parts, catalog) {
     }
   }
   for (const { table, i } of unique.values()) add(table, i);
-  totals.total = totals.input + totals.output + totals.cacheRead + totals.cacheWrite;
-  return totals;
+  const byModel = [...models.values()].sort((a, b) => b.total - a.total || a.model.localeCompare(b.model));
+  return { ...totals, firstAt, latestAt, records: activity.length, byModel, activity: activityBuckets(activity, firstAt, latestAt) };
 
   function add(table, i) {
     const record = table.recordAt(i);
@@ -128,8 +133,48 @@ function totalsFor(parts, catalog) {
     totals.output += record.output || 0;
     totals.cacheRead += record.cacheRead || 0;
     totals.cacheWrite += record.cacheWrite || 0;
+    const tokens = (record.input || 0) + (record.output || 0) + (record.cacheRead || 0) + (record.cacheWrite || 0);
+    totals.total += tokens;
+    const at = table.ms[i];
+    firstAt = Math.min(firstAt, at);
+    latestAt = Math.max(latestAt, at);
+    activity.push([at, tokens]);
+    const model = record.model || '';
+    if (!models.has(model)) models.set(model, { model, total: 0, costUsd: null, hasUnpriced: false });
+    const bucket = models.get(model);
+    bucket.total += tokens;
     const cost = estimateCostUsd(record, catalog);
-    if (cost === null) totals.hasUnpriced = true;
-    else totals.costUsd = (totals.costUsd ?? 0) + cost;
+    for (const target of [totals, bucket]) {
+      if (cost === null) target.hasUnpriced = true;
+      else target.costUsd = (target.costUsd ?? 0) + cost;
+    }
   }
+}
+
+function activityBuckets(records, firstAt, latestAt) {
+  const firstDay = localDay(new Date(firstAt));
+  const latestDay = localDay(new Date(latestAt));
+  const sameDay = firstDay === latestDay;
+  const unit = sameDay ? 'minute' : 'day';
+  let width = 1;
+  let first;
+  let last;
+  if (sameDay) {
+    const span = (latestAt - firstAt) / 60_000;
+    width = [5, 15, 30, 60, 120].find((minutes) => span < minutes * 17) ?? 120;
+    // Align to the local clock, including time zones whose offset is not a whole hour.
+    const offset = new Date(firstAt).getTimezoneOffset();
+    const minuteSlot = (at) => Math.floor((at / 60_000 - offset) / width);
+    first = minuteSlot(firstAt);
+    last = minuteSlot(latestAt);
+    const counts = new Array(last - first + 1).fill(0);
+    for (const [at, tokens] of records) counts[minuteSlot(at) - first] += tokens;
+    return { unit, width, buckets: counts.map((total, i) => ({ at: ((first + i) * width + offset) * 60_000, total })) };
+  }
+  width = Math.ceil((latestDay - firstDay + 1) / 18);
+  const buckets = Array.from({ length: Math.floor((latestDay - firstDay) / width) + 1 }, (_, i) => ({
+    at: dayKey(firstDay + i * width), total: 0,
+  }));
+  for (const [at, tokens] of records) buckets[Math.floor((localDay(new Date(at)) - firstDay) / width)].total += tokens;
+  return { unit, width, buckets };
 }

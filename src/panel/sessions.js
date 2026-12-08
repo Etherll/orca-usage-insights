@@ -31,12 +31,51 @@ function renderSessionUsage() {
     el.innerHTML = ''
     return
   }
-  const estimate = summary.costUsd === null ? t('session.unpriced') : t('session.estimate', { cost: money(summary.costUsd) + (summary.hasUnpriced ? '+' : '') })
+  const estimate = summary.costUsd === null ? t('session.unpriced') : t('session.estimate', { cost: sessionCost(summary) })
   const exact = (n) => n.toLocaleString(getLocale())
+  const activity = summary.activity ? renderSessionActivity(summary.activity) : ''
+  const meta = summary.activity ? t('session.stats', {
+    first: new Date(summary.firstAt).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' }),
+    last: new Date(summary.latestAt).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' }),
+    records: exact(summary.records),
+  }) : ''
+  const modelsOpen = $('session-models')?.open
+  const tokensOpen = $('session-tokens')?.open
+  const focused = ['session-model-toggle', 'session-token-toggle'].includes(document.activeElement?.id) ? document.activeElement.id : null
+  const models = (summary.byModel ?? []).map((row) => `<div class="session-model"><dt>${esc(row.model || t('chart.unknown'))}</dt><dd>${esc(compact(row.total))} · ${esc(sessionCost(row))}</dd></div>`).join('')
   el.innerHTML = `<p class="session-name"><b>${esc(sessionName(summary))}</b></p>
     <p class="muted session-identity" title="${esc(summary.id)}">${esc(sessionMeta(summary))}</p>
     <p class="session-totals"><strong title="${esc(exact(summary.total))}">${esc(compact(summary.total))}</strong><span class="muted">${esc(t('session.tokensCost', { estimate }))}</span></p>
-    <dl class="session-detail">${TOKEN_KEYS.map((field) => `<div><dt>${esc(tokenLabel(field))}</dt><dd title="${esc(exact(summary[field]))}">${esc(compact(summary[field]))}</dd></div>`).join('')}</dl>`
+    ${meta ? `<p class="muted session-identity">${esc(meta)}</p>` : ''}
+    ${activity}
+    ${models ? `<details class="session-section" id="session-models"${modelsOpen ? ' open' : ''}><summary id="session-model-toggle">${esc(t('session.byModel'))}</summary><dl class="session-models">${models}</dl></details>` : ''}
+    <details class="session-section" id="session-tokens"${tokensOpen ? ' open' : ''}>
+      <summary id="session-token-toggle">${esc(t('overview.tokensByType'))}</summary>
+      <dl class="session-detail">${TOKEN_KEYS.map((field) => `<div><dt>${esc(tokenLabel(field))}</dt><dd title="${esc(exact(summary[field]))}">${esc(compact(summary[field]))}</dd></div>`).join('')}</dl>
+    </details>`
+  if (focused) $(focused)?.focus()
+}
+
+function sessionCost({ costUsd, hasUnpriced }) {
+  return costUsd === null ? t('session.unpriced') : money(costUsd) + (hasUnpriced ? '+' : '')
+}
+
+function renderSessionActivity({ unit, width, buckets }) {
+  if (!buckets.length) return ''
+  const latest = buckets.at(-1)
+  const peak = buckets.reduce((highest, bucket) => bucket.total > highest.total ? bucket : highest, latest)
+  const time = (at) => unit === 'minute'
+    ? new Date(at).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })
+    : prettyDay(at)
+  const group = t(unit === 'minute' ? 'session.byMinute' : 'session.byDay', { n: width })
+  const label = (bucket) => `${time(bucket.at)} · ${t('hero.tokensTitle', { count: bucket.total.toLocaleString(getLocale()) })}`
+  const bars = buckets.map((bucket) => `<i${bucket === latest ? ' class="recent"' : ''} style="--height:${peak.total ? (100 * bucket.total / peak.total).toFixed(1) : 0}%" title="${esc(label(bucket))}"></i>`).join('')
+  return `<section class="session-section" aria-labelledby="session-activity">
+    <div class="session-activity-row"><h3 id="session-activity">${esc(t('session.activity'))}</h3><span class="muted">${esc(group)}</span></div>
+    <div class="session-activity-bars" aria-hidden="true" style="--bars:${buckets.length}">${bars}</div>
+    <div class="session-activity-row muted" aria-hidden="true"><span>${esc(time(buckets[0].at))}</span>${buckets.length > 1 ? `<span>${esc(time(latest.at))}</span>` : ''}</div>
+    <p class="session-activity-reading">${esc(t('session.recent', { total: compact(latest.total) }))} <span class="muted">· ${esc(t('session.peak', { time: time(peak.at), total: compact(peak.total) }))}</span></p>
+  </section>`
 }
 
 function renderSessionPicker() {

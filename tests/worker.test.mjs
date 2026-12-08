@@ -98,6 +98,9 @@ test('session picker uses source rows before global deduplication and labels exa
   assert.equal(initial.selected.total, 100, 'a copied turn remains visible in its own session, exactly once');
   assert.equal(initial.selected.cacheRead, 50);
   assert.ok(initial.selected.costUsd > 0);
+  assert.equal(initial.selected.records, 1);
+  assert.deepEqual(initial.selected.byModel.map(({ model, total }) => [model, total]), [['gpt-6-sol', 100]]);
+  assert.equal(initial.selected.activity.buckets[0].total, 100);
   assert.equal((await sessions({ query: 'devbox', selected: sessionKey('codex', 'ssh:devbox', id) })).selected.total, 130);
   assert.equal((await sessions({ selected: 'missing' })).selected, null);
   assert.equal(scanner.calls.scan, 1, 'typing or choosing does not start another disk scan');

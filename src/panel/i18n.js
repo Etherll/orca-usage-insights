@@ -33,7 +33,8 @@ export const MESSAGES = {
 
     'hero.title': 'Usage Insights',
     'hero.global': 'Global usage',
-    'hero.reading': 'Reading your Claude Code, Codex and OpenCode usage…',
+    'dashboard.scope': 'Usage scope',
+    'hero.reading': 'Reading local agent usage…',
     'hero.updated': 'Updated {time}',
     'hero.tokensTitle': '{count} tokens',
     'hero.allHistory': 'All history',
@@ -61,6 +62,13 @@ export const MESSAGES = {
     'session.clear': 'Clear selection',
     'session.previous': 'Previous',
     'session.next': 'Next',
+    'session.stats': '{first} – {last} · {records} usage records',
+    'session.byModel': 'Usage and estimated cost by model',
+    'session.activity': 'Session activity',
+    'session.byMinute': '{n}-minute intervals',
+    'session.byDay': '{n}-day intervals',
+    'session.recent': 'Latest {total} tokens',
+    'session.peak': 'Peak {total} at {time}',
 
     'view.label': 'View',
     'view.usage': 'Usage',
@@ -137,7 +145,7 @@ export const MESSAGES = {
 
     'mix.title': 'Token mix',
     'projects.title': 'Projects',
-    'footnote.usage': 'Read from Claude Code and Codex transcripts and the local OpenCode database on this machine, including Orca\'s account homes, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.',
+    'footnote.usage': 'Read from Claude Code and Codex transcripts, local OpenCode and Antigravity CLI databases, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.',
 
     'bd.label': 'Breakdown',
     'bd.stale': 'New usage since this view · Update',
@@ -190,6 +198,8 @@ export const MESSAGES = {
     'reason.ssh.next': 'Breakdown reads transcripts on this machine only. SSH usage still counts in the total.',
     'reason.opencode.label': 'OpenCode sessions',
     'reason.opencode.next': 'Breakdown reads Claude Code and Codex transcripts. OpenCode usage still counts in the total.',
+    'reason.antigravity.label': 'Antigravity CLI sessions',
+    'reason.antigravity.next': 'Antigravity CLI usage is included in totals. Breakdown currently reads Claude Code and Codex transcripts.',
     'reason.zstd.label': 'Compressed Codex files',
     'reason.zstd.next': 'This Orca\'s Node.js can\'t read .zst files. Updating Orca fixes it.',
     'reason.too-large.label': 'Files too large',
@@ -458,7 +468,8 @@ export const MESSAGES = {
 
     'hero.title': 'Usage Insights',
     'hero.global': '全局用量',
-    'hero.reading': '正在读取 Claude Code、Codex 与 OpenCode 的用量…',
+    'dashboard.scope': '用量范围',
+    'hero.reading': '正在读取本地 Agent 用量…',
     'hero.updated': '更新于 {time}',
     'hero.tokensTitle': '{count} tokens',
     'hero.allHistory': '全部历史',
@@ -486,6 +497,13 @@ export const MESSAGES = {
     'session.clear': '清除选择',
     'session.previous': '上一页',
     'session.next': '下一页',
+    'session.stats': '{first} 至 {last} · {records} 条用量记录',
+    'session.byModel': '按模型查看用量和估算费用',
+    'session.activity': '会话活动',
+    'session.byMinute': '每 {n} 分钟',
+    'session.byDay': '每 {n} 天',
+    'session.recent': '最近时段 {total} tokens',
+    'session.peak': '峰值 {total} · {time}',
 
     'view.label': '视图',
     'view.usage': '用量',
@@ -562,7 +580,7 @@ export const MESSAGES = {
 
     'mix.title': 'Token 构成',
     'projects.title': '项目',
-    'footnote.usage': '数据读取自本机的 Claude Code 与 Codex 会话记录、本地 OpenCode 数据库（包含 Orca 管理的账户目录）以及设置中添加的文件夹和 SSH 主机。多账户历史已合并统计，不会上传任何用量数据。费用按 API 公开价格估算。',
+    'footnote.usage': '数据读取自 Claude Code 与 Codex 会话记录、本地 OpenCode 和 Antigravity CLI 数据库，以及设置中添加的文件夹和 SSH 主机。多账户历史已合并统计，不会上传任何用量数据。费用按 API 公开价格估算。',
 
     'bd.label': '费用拆解',
     'bd.stale': '此视图之后有新用量 · 点击更新',
@@ -615,6 +633,8 @@ export const MESSAGES = {
     'reason.ssh.next': '费用拆解仅读取本机会话记录，SSH 用量仍计入总览。',
     'reason.opencode.label': 'OpenCode 会话',
     'reason.opencode.next': '费用拆解目前仅支持 Claude Code 与 Codex 记录，OpenCode 用量仍计入总览。',
+    'reason.antigravity.label': 'Antigravity CLI 会话',
+    'reason.antigravity.next': 'Antigravity CLI 用量计入总览。费用拆解目前仅支持 Claude Code 与 Codex 记录。',
     'reason.zstd.label': '压缩的 Codex 文件',
     'reason.zstd.next': '当前 Orca 内置的 Node.js 无法读取 .zst 文件，升级 Orca 即可解决。',
     'reason.too-large.label': '文件过大',

@@ -34,10 +34,10 @@
 
 ## 功能概览
 
-面板会读取本机的 Claude Code 和 Codex 会话记录，以及本地 OpenCode 数据库，并将其转化为：
+面板会读取本机的 Claude Code 和 Codex 会话记录，以及 OpenCode 和 Antigravity CLI 数据库，并将其转化为：
 
 * **总览指标**：支持今天、7天、30天、90天、全部或自定义日期范围，展示 tokens、估算费用、今日用量、缓存命中率、会话数以及连续使用天数。
-* **所选会话**：在侧栏顶部搜索并选择一条会话，查看累计 tokens、估算费用及缓存读写。当前工作区中可识别的开放会话优先显示，其余按最近用量排序。所选会话独立于下方的全局日期与筛选。
+* **所选会话**：默认打开此视图。搜索并选择一条会话，即可查看累计 tokens、活动时间线、按模型用量、估算费用及缓存读写。当前工作区中可识别的开放会话优先显示，其余按最近用量排序。点击侧栏顶部的 **全局用量** 可切换到独立的全局总览。
 * **每日图表**：按 token 类型或按提供商统计的每日 tokens 与费用。
 * **26 周活跃度日历**与按星期 × 小时分布的工作节律图。
 * **排行榜**：按模型、项目和设备统计，并提供可排序的**日期 × 模型**明细表，展示精确的输入、输出与缓存 token 数量。
@@ -121,6 +121,8 @@
 
 OpenCode 2.x 会从 `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db`（Windows 上为 `%USERPROFILE%\.local\share\opencode`，而非 `%APPDATA%`）或 `OPENCODE_DB` 指定的路径读取。`opencode-dev.db` 等渠道版本也会被识别，2.x 之前的旧版本也会从旧表读取。数据库以只读方式打开，仅查询有变更的消息。点击**刷新**还会移除在 OpenCode 中已删除的消息。该功能依赖 `node:sqlite`（Node 22.5 及以上，Orca 已内置）；若不可用，来源处会显示警告，其余功能不受影响。SSH 主机暂不支持读取 OpenCode。
 
+Antigravity CLI（`agy`）会从 `~/.gemini/antigravity-cli/conversations/` 只读读取本地 `.db` 会话的用量元数据。旧 `.pb` 会话、IDE 专用存储和 SSH 主机暂不支持。未匹配到定价的模型仍会统计 tokens。
+
 所有来源的历史记录会合并统计。多个账户共享的记录、硬链接或复制的 Codex 轮次只会计入一次。Codex 轮次通过 turn ID 匹配，因此恢复或复制到新会话 ID 下的会话仍只计一次；更早期的 Codex 日志没有 turn ID，无法跨会话去重。由于记录本身不包含具体订阅归属，总计会合并所有账户。筛选栏下方的来源条会显示各目录的状态、文件数、轮次数与最新记录时间，多个目录共享的记录在各自来源中均会计数。
 
 点击来源条中的文件夹即可将其排除，再次点击即可重新计入。停用的目录在重启后依然保持停用，对应列表保存在设置的 **Turned-off transcript folders** 中；重新启用时无需重新扫描文件。
@@ -162,7 +164,7 @@ aws = ec2-1-2-3-4.compute.amazonaws.com
 
 你的会话记录始终留在你自己的设备上。插件不会主动发起任何网络请求，唯一的两个例外均由你手动触发：你自行添加的 SSH 连接，以及点击**同步价格**时从 `raw.githubusercontent.com`（LiteLLM）和 `models.dev` 下载公开价格表。这些请求不会上传任何与你的用量相关的数据。
 
-**读取的内容**：本机的 Claude Code 与 Codex 会话记录（包含 Codex 的 `.jsonl.zst` 压缩文件），以及本地 OpenCode SQLite 数据库。费用拆解暂不支持 OpenCode，因此其花费会列在**未拆解部分**。
+**读取的内容**：本机的 Claude Code 与 Codex 会话记录（包含 Codex 的 `.jsonl.zst` 压缩文件）、本地 OpenCode SQLite 数据库，以及 Antigravity CLI 会话数据库的用量和时间元数据。OpenCode 和 Antigravity CLI 的费用会列在**未拆解部分**。
 
 **缓存在本地目录的内容**（用于加速后续打开）：
 

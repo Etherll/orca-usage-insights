@@ -151,8 +151,14 @@ test('picker safely renders titles and the selected session stays independent of
   const session = { key: 'session-key', id: 'ses_123', provider: 'opencode', host: 'local', latestAt: Date.now(), title: '<Refactor>', open: true }
   const { get, click, calls, settle } = await mountPanel(undefined, undefined, ({ query, selected }) => ({
     choices: query === undefined ? undefined : [session],
-    selected: selected ? { ...session, input: 300, output: 200, cacheRead: 1000, cacheWrite: 0, total: 1500, costUsd: 0.12 } : null,
+    selected: selected ? {
+      ...session, input: 300, output: 200, cacheRead: 1000, cacheWrite: 0, total: 1500, costUsd: 0.12,
+      firstAt: session.latestAt - 300_000, records: 2,
+      activity: { unit: 'minute', width: 5, buckets: [{ at: session.latestAt - 300_000, total: 1000 }, { at: session.latestAt, total: 500 }] },
+      byModel: [{ model: 'opencode/gpt-5.4', total: 1500, costUsd: 0.12 }],
+    } : null,
   }))
+  assert.equal(get('global-panel').hidden, true, 'session view is the default')
   get('session-choose').listeners.click()
   await settle()
   assert.match(get('session-results').innerHTML, /&lt;Refactor&gt;/)
@@ -161,10 +167,18 @@ test('picker safely renders titles and the selected session stays independent of
   await settle()
   assert.equal(get('session-picker').open, false)
   assert.match(get('session-summary').innerHTML, /1\.5k/)
+  assert.match(get('session-summary').innerHTML, /Latest 500 tokens/)
+  assert.match(get('session-summary').innerHTML, /opencode\/gpt-5\.4/)
+  click('dashboard-mode', { dashboardMode: 'global' })
+  assert.equal(get('session-panel').hidden, true)
+  assert.equal(get('global-panel').hidden, false)
   click('ranges', { range: '1d' })
   await settle()
   assert.deepEqual(calls.at(-1), { name: 'usage.sessions', input: { selected: session.key } })
   assert.match(get('session-summary').innerHTML, /1\.5k/)
+  click('dashboard-mode', { dashboardMode: 'session' })
+  assert.equal(get('session-panel').hidden, false)
+  assert.equal(get('global-panel').hidden, true)
 })
 
 test('custom dates validate before requesting, allow one local day, and presets discard dates', async () => {

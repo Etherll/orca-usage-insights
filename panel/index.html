@@ -58,6 +58,10 @@ p { margin: 0; }
 .global-title { font-size: 16px; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dashboard-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.dashboard-pane:not([hidden]) { display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 480px) { .dashboard-pane:not([hidden]) { gap: 12px; } }
+#session-panel[hidden] { display: none; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--card); }
 .seg:empty { display: none; }
 .seg button { border: 0; background: transparent; color: var(--muted-fg); font: inherit; padding: 3px 9px; border-radius: 6px; cursor: pointer; }
@@ -86,11 +90,24 @@ p { margin: 0; }
 .session-summary { min-width: 0; }
 .session-totals { margin-top: 4px; font-variant-numeric: tabular-nums; }
 .session-totals strong { font-size: 25px; line-height: 1.2; }
-.session-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; margin: 9px 0 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.session-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; margin: 7px 0 0; }
 .session-detail dt, .session-identity { font-size: 11px; }
 .session-detail dt { color: var(--muted-fg); }
 .session-detail dd { margin: 0; font-variant-numeric: tabular-nums; }
 .session-name, .session-identity { overflow-wrap: anywhere; }
+.session-section { border-top: 1px solid var(--border); margin-top: 9px; padding-top: 8px; }
+.session-section h3 { font-size: 12px; margin: 0; }
+.session-section summary { cursor: pointer; font-weight: 600; font-size: 12px; }
+.session-section summary:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.session-activity-row, .session-model { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; font-size: 11px; }
+.session-activity-bars { display: grid; grid-template-columns: repeat(var(--bars), minmax(0, 1fr)); align-items: end; gap: 4px; height: 36px; margin-top: 5px; }
+.session-activity-bars i { height: max(1px, var(--height)); background: var(--s1); border-radius: 2px 2px 0 0; opacity: .55; }
+.session-activity-bars .recent { opacity: 1; }
+.session-activity-reading { font-size: 11px; margin-top: 4px; }
+.session-models { margin: 6px 0 0; }
+.session-model { padding: 3px 0; }
+.session-model dt { overflow-wrap: anywhere; }
+.session-model dd { margin: 0; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 .scroll-x { overflow-x: auto; }
 .pill { font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--muted-fg); }
@@ -463,7 +480,17 @@ button.src:disabled { cursor: progress; opacity: .7; }
 <body>
 <main id="app" aria-busy="true">
   <h1 class="sr-only" data-i18n="hero.title">Usage Insights</h1>
-  <section class="card session-card" aria-labelledby="session-title">
+  <header class="dashboard-controls">
+    <div class="seg" role="radiogroup" id="dashboard-mode" aria-label="Usage scope" data-i18n-aria-label="dashboard.scope">
+      <button type="button" role="radio" data-dashboard-mode="session" aria-controls="session-panel" aria-checked="true" data-i18n="session.title">Selected session</button>
+      <button type="button" role="radio" data-dashboard-mode="global" aria-controls="global-panel" aria-checked="false" tabindex="-1" data-i18n="hero.global">Global usage</button>
+    </div>
+    <div class="ctrl-actions">
+      <button type="button" class="lang-btn" id="lang-toggle" title="Switch language to 简体中文" data-i18n="lang.toggle" data-i18n-title="lang.toggleTitle">中文</button>
+      <button type="button" class="icon-btn" id="refresh" title="Rescan transcripts" aria-label="Rescan transcripts" data-i18n-title="refresh.title" data-i18n-aria-label="refresh.title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
+    </div>
+  </header>
+  <section id="session-panel" class="card session-card" aria-labelledby="session-title">
     <header>
       <div class="session-heading"><h2 id="session-title" data-i18n="session.title">Selected session</h2><span class="pill" data-i18n="session.lifetime">Lifetime</span></div>
       <button type="button" class="filter-btn" id="session-choose" aria-haspopup="dialog" aria-controls="session-picker" data-i18n="session.choose">Choose session</button>
@@ -471,11 +498,12 @@ button.src:disabled { cursor: progress; opacity: .7; }
     <p id="session-status" class="muted" role="status" data-i18n="session.hint">Choose a session to see its cumulative usage.</p>
     <div id="session-summary" class="session-summary" aria-live="polite" hidden></div>
   </section>
+  <div id="global-panel" class="dashboard-pane" hidden>
   <section class="hero" aria-labelledby="global-title">
     <div id="banner" class="banner-wrap"></div>
     <div class="hero-text">
       <h2 id="global-title" class="global-title" data-i18n="hero.global">Global usage</h2>
-      <p id="updated" class="muted" data-i18n="hero.reading">Reading your Claude Code, Codex and OpenCode usage…</p>
+      <p id="updated" class="muted" data-i18n="hero.reading">Reading local agent usage…</p>
     </div>
     <div class="hero-stat"><strong id="hero-total"></strong><span id="hero-sub" class="muted"></span></div>
   </section>
@@ -525,10 +553,6 @@ button.src:disabled { cursor: progress; opacity: .7; }
       </div>
     </div>
     <div class="chips" id="chips" aria-label="Active filters" data-i18n-aria-label="filters.activeLabel"></div>
-    <div class="ctrl-actions">
-      <button type="button" class="lang-btn" id="lang-toggle" title="Switch language to 简体中文" data-i18n="lang.toggle" data-i18n-title="lang.toggleTitle">中文</button>
-      <button class="icon-btn" id="refresh" title="Rescan transcripts" aria-label="Rescan transcripts" data-i18n-title="refresh.title" data-i18n-aria-label="refresh.title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
-    </div>
   </nav>
 
   <section id="custom-range" class="custom-range" aria-label="Custom date range" data-i18n-aria-label="customRange.label" hidden>
@@ -614,7 +638,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
       </article>
     </div>
 
-    <p class="footnote muted" data-i18n="footnote.usage">Read from Claude Code and Codex transcripts and the local OpenCode database on this machine, including Orca's account homes, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
+    <p class="footnote muted" data-i18n="footnote.usage">Read from Claude Code and Codex transcripts, local OpenCode and Antigravity CLI databases, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
   </section>
   <section id="bd" aria-label="Breakdown" data-i18n-aria-label="bd.label" hidden>
     <p id="bd-status" class="status" role="status" hidden></p>
@@ -637,6 +661,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
   </section>
 
   <section id="prices" class="prices" aria-label="Prices" data-i18n-aria-label="prices.label" hidden></section>
+  </div>
 
   <dialog id="session-picker" aria-labelledby="session-picker-title">
     <header>
@@ -739,7 +764,7 @@ function trim(x) {
 // Display names per provider (the `provider` column of a usage record), for the panel, the worker and
 // Explain prompts. Pure, and bundled into the panel by scripts/build.mjs. A provider added to the
 // scanner gets its name here.
-const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' })
+const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity CLI' })
 
 function providerLabel(provider, fallback = provider) {
   return Object.hasOwn(PROVIDER_LABELS, provider) ? PROVIDER_LABELS[provider] : fallback
@@ -781,7 +806,8 @@ const MESSAGES = {
 
     'hero.title': 'Usage Insights',
     'hero.global': 'Global usage',
-    'hero.reading': 'Reading your Claude Code, Codex and OpenCode usage…',
+    'dashboard.scope': 'Usage scope',
+    'hero.reading': 'Reading local agent usage…',
     'hero.updated': 'Updated {time}',
     'hero.tokensTitle': '{count} tokens',
     'hero.allHistory': 'All history',
@@ -809,6 +835,13 @@ const MESSAGES = {
     'session.clear': 'Clear selection',
     'session.previous': 'Previous',
     'session.next': 'Next',
+    'session.stats': '{first} – {last} · {records} usage records',
+    'session.byModel': 'Usage and estimated cost by model',
+    'session.activity': 'Session activity',
+    'session.byMinute': '{n}-minute intervals',
+    'session.byDay': '{n}-day intervals',
+    'session.recent': 'Latest {total} tokens',
+    'session.peak': 'Peak {total} at {time}',
 
     'view.label': 'View',
     'view.usage': 'Usage',
@@ -885,7 +918,7 @@ const MESSAGES = {
 
     'mix.title': 'Token mix',
     'projects.title': 'Projects',
-    'footnote.usage': 'Read from Claude Code and Codex transcripts and the local OpenCode database on this machine, including Orca\'s account homes, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.',
+    'footnote.usage': 'Read from Claude Code and Codex transcripts, local OpenCode and Antigravity CLI databases, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.',
 
     'bd.label': 'Breakdown',
     'bd.stale': 'New usage since this view · Update',
@@ -938,6 +971,8 @@ const MESSAGES = {
     'reason.ssh.next': 'Breakdown reads transcripts on this machine only. SSH usage still counts in the total.',
     'reason.opencode.label': 'OpenCode sessions',
     'reason.opencode.next': 'Breakdown reads Claude Code and Codex transcripts. OpenCode usage still counts in the total.',
+    'reason.antigravity.label': 'Antigravity CLI sessions',
+    'reason.antigravity.next': 'Antigravity CLI usage is included in totals. Breakdown currently reads Claude Code and Codex transcripts.',
     'reason.zstd.label': 'Compressed Codex files',
     'reason.zstd.next': 'This Orca\'s Node.js can\'t read .zst files. Updating Orca fixes it.',
     'reason.too-large.label': 'Files too large',
@@ -1206,7 +1241,8 @@ const MESSAGES = {
 
     'hero.title': 'Usage Insights',
     'hero.global': '全局用量',
-    'hero.reading': '正在读取 Claude Code、Codex 与 OpenCode 的用量…',
+    'dashboard.scope': '用量范围',
+    'hero.reading': '正在读取本地 Agent 用量…',
     'hero.updated': '更新于 {time}',
     'hero.tokensTitle': '{count} tokens',
     'hero.allHistory': '全部历史',
@@ -1234,6 +1270,13 @@ const MESSAGES = {
     'session.clear': '清除选择',
     'session.previous': '上一页',
     'session.next': '下一页',
+    'session.stats': '{first} 至 {last} · {records} 条用量记录',
+    'session.byModel': '按模型查看用量和估算费用',
+    'session.activity': '会话活动',
+    'session.byMinute': '每 {n} 分钟',
+    'session.byDay': '每 {n} 天',
+    'session.recent': '最近时段 {total} tokens',
+    'session.peak': '峰值 {total} · {time}',
 
     'view.label': '视图',
     'view.usage': '用量',
@@ -1310,7 +1353,7 @@ const MESSAGES = {
 
     'mix.title': 'Token 构成',
     'projects.title': '项目',
-    'footnote.usage': '数据读取自本机的 Claude Code 与 Codex 会话记录、本地 OpenCode 数据库（包含 Orca 管理的账户目录）以及设置中添加的文件夹和 SSH 主机。多账户历史已合并统计，不会上传任何用量数据。费用按 API 公开价格估算。',
+    'footnote.usage': '数据读取自 Claude Code 与 Codex 会话记录、本地 OpenCode 和 Antigravity CLI 数据库，以及设置中添加的文件夹和 SSH 主机。多账户历史已合并统计，不会上传任何用量数据。费用按 API 公开价格估算。',
 
     'bd.label': '费用拆解',
     'bd.stale': '此视图之后有新用量 · 点击更新',
@@ -1363,6 +1406,8 @@ const MESSAGES = {
     'reason.ssh.next': '费用拆解仅读取本机会话记录，SSH 用量仍计入总览。',
     'reason.opencode.label': 'OpenCode 会话',
     'reason.opencode.next': '费用拆解目前仅支持 Claude Code 与 Codex 记录，OpenCode 用量仍计入总览。',
+    'reason.antigravity.label': 'Antigravity CLI 会话',
+    'reason.antigravity.next': 'Antigravity CLI 用量计入总览。费用拆解目前仅支持 Claude Code 与 Codex 记录。',
     'reason.zstd.label': '压缩的 Codex 文件',
     'reason.zstd.next': '当前 Orca 内置的 Node.js 无法读取 .zst 文件，升级 Orca 即可解决。',
     'reason.too-large.label': '文件过大',
@@ -1898,7 +1943,7 @@ function sparkline(values, { width = 96, height = 26 } = {}) {
   return svg(width, height, `<polyline points="${d}" fill="none" class="spark" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="2.5" class="spark-dot"/>`, t('chart.trend'))
 }
 
-const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', opencode: 'var(--s3)' }
+const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', opencode: 'var(--s3)', antigravity: 'var(--s4)' }
 const providerColor = (p, i = 0) => PROVIDER_COLORS[p] ?? ['var(--s3)', 'var(--s4)', 'var(--s5)'][i % 3]
 
 // Monotone cubic (Fritsch–Carlson) path through points, so smoothing never overshoots below 0.
@@ -2199,6 +2244,7 @@ function bucketInfo(key) {
 const REASON_INFO = {
   ssh: { label: 'On SSH hosts', next: 'Breakdown reads transcripts on this machine only. SSH usage still counts in the total.' },
   opencode: { label: 'OpenCode sessions', next: 'Breakdown reads Claude Code and Codex transcripts. OpenCode usage still counts in the total.' },
+  antigravity: { label: 'Antigravity CLI sessions', next: 'Antigravity CLI usage still counts in the total.' },
   zstd: { label: 'Compressed Codex files', next: "This Orca's Node.js can't read .zst files. Updating Orca fixes it." },
   'too-large': { label: 'Files too large', next: 'Compressed transcripts over 64 MB are skipped.' },
   parse: { label: "Files that couldn't be read", next: 'See the This machine status above for which files failed.' },
@@ -2453,12 +2499,51 @@ function renderSessionUsage() {
     el.innerHTML = ''
     return
   }
-  const estimate = summary.costUsd === null ? t('session.unpriced') : t('session.estimate', { cost: money(summary.costUsd) + (summary.hasUnpriced ? '+' : '') })
+  const estimate = summary.costUsd === null ? t('session.unpriced') : t('session.estimate', { cost: sessionCost(summary) })
   const exact = (n) => n.toLocaleString(getLocale())
+  const activity = summary.activity ? renderSessionActivity(summary.activity) : ''
+  const meta = summary.activity ? t('session.stats', {
+    first: new Date(summary.firstAt).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' }),
+    last: new Date(summary.latestAt).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' }),
+    records: exact(summary.records),
+  }) : ''
+  const modelsOpen = $('session-models')?.open
+  const tokensOpen = $('session-tokens')?.open
+  const focused = ['session-model-toggle', 'session-token-toggle'].includes(document.activeElement?.id) ? document.activeElement.id : null
+  const models = (summary.byModel ?? []).map((row) => `<div class="session-model"><dt>${esc(row.model || t('chart.unknown'))}</dt><dd>${esc(compact(row.total))} · ${esc(sessionCost(row))}</dd></div>`).join('')
   el.innerHTML = `<p class="session-name"><b>${esc(sessionName(summary))}</b></p>
     <p class="muted session-identity" title="${esc(summary.id)}">${esc(sessionMeta(summary))}</p>
     <p class="session-totals"><strong title="${esc(exact(summary.total))}">${esc(compact(summary.total))}</strong><span class="muted">${esc(t('session.tokensCost', { estimate }))}</span></p>
-    <dl class="session-detail">${TOKEN_KEYS.map((field) => `<div><dt>${esc(tokenLabel(field))}</dt><dd title="${esc(exact(summary[field]))}">${esc(compact(summary[field]))}</dd></div>`).join('')}</dl>`
+    ${meta ? `<p class="muted session-identity">${esc(meta)}</p>` : ''}
+    ${activity}
+    ${models ? `<details class="session-section" id="session-models"${modelsOpen ? ' open' : ''}><summary id="session-model-toggle">${esc(t('session.byModel'))}</summary><dl class="session-models">${models}</dl></details>` : ''}
+    <details class="session-section" id="session-tokens"${tokensOpen ? ' open' : ''}>
+      <summary id="session-token-toggle">${esc(t('overview.tokensByType'))}</summary>
+      <dl class="session-detail">${TOKEN_KEYS.map((field) => `<div><dt>${esc(tokenLabel(field))}</dt><dd title="${esc(exact(summary[field]))}">${esc(compact(summary[field]))}</dd></div>`).join('')}</dl>
+    </details>`
+  if (focused) $(focused)?.focus()
+}
+
+function sessionCost({ costUsd, hasUnpriced }) {
+  return costUsd === null ? t('session.unpriced') : money(costUsd) + (hasUnpriced ? '+' : '')
+}
+
+function renderSessionActivity({ unit, width, buckets }) {
+  if (!buckets.length) return ''
+  const latest = buckets.at(-1)
+  const peak = buckets.reduce((highest, bucket) => bucket.total > highest.total ? bucket : highest, latest)
+  const time = (at) => unit === 'minute'
+    ? new Date(at).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })
+    : prettyDay(at)
+  const group = t(unit === 'minute' ? 'session.byMinute' : 'session.byDay', { n: width })
+  const label = (bucket) => `${time(bucket.at)} · ${t('hero.tokensTitle', { count: bucket.total.toLocaleString(getLocale()) })}`
+  const bars = buckets.map((bucket) => `<i${bucket === latest ? ' class="recent"' : ''} style="--height:${peak.total ? (100 * bucket.total / peak.total).toFixed(1) : 0}%" title="${esc(label(bucket))}"></i>`).join('')
+  return `<section class="session-section" aria-labelledby="session-activity">
+    <div class="session-activity-row"><h3 id="session-activity">${esc(t('session.activity'))}</h3><span class="muted">${esc(group)}</span></div>
+    <div class="session-activity-bars" aria-hidden="true" style="--bars:${buckets.length}">${bars}</div>
+    <div class="session-activity-row muted" aria-hidden="true"><span>${esc(time(buckets[0].at))}</span>${buckets.length > 1 ? `<span>${esc(time(latest.at))}</span>` : ''}</div>
+    <p class="session-activity-reading">${esc(t('session.recent', { total: compact(latest.total) }))} <span class="muted">· ${esc(t('session.peak', { time: time(peak.at), total: compact(peak.total) }))}</span></p>
+  </section>`
 }
 
 function renderSessionPicker() {
@@ -2581,6 +2666,7 @@ const $ = (id) => document.getElementById(id)
 const host = globalThis.orca
 const state = { view: 'usage', range: '7d', defaultRange: '7d', rangePicked: false, startDate: '', endDate: '', models: null, modelSearch: '', provider: 'all', host: 'all', scope: 'all', cache: true, metric: 'tokens', breakdown: 'model', sort: 'default', report: null, busy: false, bd: null, bdPath: [], prices: null, sync: null }
 const NOTE_KEY = 'usage-insights.prices-note.1.2.0'
+const RADIO_GROUPS = ['dashboard-mode', 'view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']
 
 function money(n) {
   const v = Number(n) || 0
@@ -2817,8 +2903,9 @@ function renderSources(r) {
   const locale = getLocale() === 'zh-CN' ? 'zh-CN' : undefined
   const pill = (s) => {
     const state = STATE_KEYS.has(s.state) ? s.state : 'ok'
-    const empty = s.provider === 'opencode' ? t('src.noDb') : t('src.noTranscripts')
-    const emptyCap = s.provider === 'opencode' ? t('src.noDbCap') : t('src.noTranscriptsCap')
+    const database = s.provider === 'opencode' || s.provider === 'antigravity'
+    const empty = database ? t('src.noDb') : t('src.noTranscripts')
+    const emptyCap = database ? t('src.noDbCap') : t('src.noTranscriptsCap')
     const meta = state === 'off' ? t('src.turnedOff') : state === 'empty' ? empty : state === 'loading' ? t('src.connecting') : state === 'error' ? t('src.failed') : state === 'warning' ? (s.message || t('src.checkSettings')).toLowerCase().replace(/\.$/, '') : t('src.turnsAgo', { turns: compact(s.records || 0), ago: ago(s.lastScanAt) })
     const detail = [s.path || '', s.source ? t('src.sourcePrefix', { source: s.source }) : '', state === 'empty' ? emptyCap : stateWord(state), s.message, s.files !== undefined ? t('src.filesCount', { count: s.files }) : '', s.ms ? t('src.scannedIn', { ms: s.ms }) : '', s.latestRecordAt ? t('src.latestUsage', { time: new Date(s.latestRecordAt).toLocaleString(locale) }) : ''].filter(Boolean).join(' · ')
     const icon = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SOURCE_ICONS[s.kind] || SOURCE_ICONS.local}</svg>`
@@ -3403,7 +3490,7 @@ function bindRadioKeys(group) {
 
 // Only the selected option is in the tab order (roving tabindex).
 function syncRadioTabs() {
-  for (const id of ['view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']) {
+  for (const id of RADIO_GROUPS) {
     const items = [...$(id).querySelectorAll('button[role="radio"]')]
     const checked = items.find((b) => b.getAttribute('aria-checked') === 'true') || items[0]
     for (const b of items) b.tabIndex = b === checked ? 0 : -1
@@ -3411,7 +3498,21 @@ function syncRadioTabs() {
 }
 
 function bindControls() {
-  for (const id of ['view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']) bindRadioKeys($(id))
+  for (const id of RADIO_GROUPS) bindRadioKeys($(id))
+  $('global-panel').hidden = true
+  $('dashboard-mode').addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-dashboard-mode]')
+    if (!button) return
+    const showGlobal = button.dataset.dashboardMode === 'global'
+    if ($('session-panel').hidden === showGlobal) return
+    $('session-panel').hidden = showGlobal
+    $('global-panel').hidden = !showGlobal
+    for (const option of $('dashboard-mode').querySelectorAll('button')) option.setAttribute('aria-checked', String(option === button))
+    syncRadioTabs()
+    if (showGlobal && state.report) render()
+    else if (showGlobal && !state.busy) load()
+    else if (!showGlobal) loadSessions()
+  })
   $('scope').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-scope]')
     if (!b || b.dataset.scope === state.scope) return
@@ -3542,7 +3643,7 @@ function bindControls() {
     clearTimeout(timer)
     timer = setTimeout(() => {
       const w = document.body?.clientWidth || 0
-      if (state.report && state.view === 'usage' && Math.abs(w - lastW) > 8) { lastW = w; render() }
+      if (!$('global-panel').hidden && state.report && state.view === 'usage' && Math.abs(w - lastW) > 8) { lastW = w; render() }
     }, 120)
   })
 }

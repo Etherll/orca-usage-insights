@@ -5,6 +5,9 @@
 import os from 'node:os';
 import { RecordTable } from '../core/table.mjs';
 import { homeDir, pathFor } from './paths.mjs';
+import { sqliteFileKey as opencodeKey } from './sqlite-files.mjs';
+
+export { opencodeKey };
 
 const MIN_YEAR = 2020;
 // Only these providers are priced per OpenCode channel. Their model ids are qualified in the catalog,
@@ -36,27 +39,6 @@ export async function findOpencodeDbs({ fs, platform = process.platform, env = p
     .map((entry) => entry.name)
     .sort((a, b) => (a === 'opencode.db' ? -1 : b === 'opencode.db' ? 1 : a.localeCompare(b)));
   return { dir, dbs: names.map((name) => ({ path: p.join(dir, name), source: 'default' })), missing: false };
-}
-
-// Stat key for the database plus its WAL file. Recent turns can be only in the WAL, so its mtime and
-// size are part of the key; the shared-memory file is coordination state, not data. Null when the
-// database is missing.
-export async function opencodeKey({ fs, path }) {
-  const parts = [];
-  for (const suffix of ['', '-wal']) {
-    try {
-      const st = await fs.stat(path + suffix);
-      parts.push(`${st.mtimeMs}:${st.size}`);
-    } catch (error) {
-      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
-        if (suffix === '') return null;
-        parts.push('');
-      } else {
-        throw error;
-      }
-    }
-  }
-  return parts.join('|');
 }
 
 // Reads assistant messages into a table. `prior` (a previous result) makes the read incremental: only

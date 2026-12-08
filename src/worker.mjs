@@ -331,7 +331,8 @@ export function startWorker(orca, scanner, {
       const labels = new Map();
       for (const row of Array.isArray(reply?.agents) ? reply.agents : []) {
         if (typeof row?.agent !== 'string' || typeof row.sessionId !== 'string' || !row.sessionId) continue;
-        labels.set(sessionKey(row.agent, 'local', row.sessionId), {
+        const provider = row.agent === 'agy' ? 'antigravity' : row.agent;
+        labels.set(sessionKey(provider, 'local', row.sessionId), {
           title: typeof row.title === 'string' ? row.title.trim().slice(0, 200) : '',
         });
       }

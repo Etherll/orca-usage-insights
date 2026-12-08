@@ -34,10 +34,10 @@ Needs Orca 1.4.248 or newer.
 
 ## What you get
 
-The panel reads your Claude Code and Codex transcripts, plus the local OpenCode database, and turns them into:
+The panel reads your Claude Code and Codex transcripts, plus local OpenCode and Antigravity CLI databases, and turns them into:
 
 * **Totals** for today, 7 days, 30 days, 90 days, everything or dates you pick: tokens, estimated cost, today, cache hit rate, sessions and your streak.
-* **Selected session** at the top of the sidebar: search and choose a session to see its lifetime tokens, estimated cost and cache usage. Recognized open sessions in the current workspace come first, followed by recent usage. Global dates and filters do not affect the selected session.
+* **Selected session** opens by default: search and choose a session to see its lifetime tokens, activity timeline, per-model usage, estimated cost and cache usage. Recognized open sessions in the current workspace come first. The sidebar switch opens **Global usage** as a separate view.
 * **Daily charts** of tokens or cost, per token type and per provider.
 * **A 26-week activity calendar** and a weekday by hour chart of when you work.
 * **Rankings** by model, project and machine, and a sortable **Date × model** table with exact input, output and cache token counts.
@@ -120,6 +120,8 @@ The first entry changes one price of a known model, the second adds a new model,
 By default the plugin reads this machine's `~/.claude`, `~/.config/claude` and `~/.codex`, plus `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when they're set, and every Claude profile and Codex account home Orca manages. A new account shows up on the next scan.
 
 OpenCode 2.x is read from `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db` (on Windows, `%USERPROFILE%\.local\share\opencode`, not `%APPDATA%`), or from the file `OPENCODE_DB` names. Channel builds such as `opencode-dev.db` count too, and installs older than 2.x are read from their old tables. The database is opened read-only and only changed messages are read. **Refresh** also drops messages deleted in OpenCode. It needs `node:sqlite` (Node 22.5 or newer, which Orca ships); without it the source shows a warning and everything else still works. SSH hosts don't read OpenCode yet.
+
+Antigravity CLI (`agy`) reads usage metadata from local SQLite conversations under `~/.gemini/antigravity-cli/conversations/`. Older `.pb` sessions, IDE-only storage, and SSH hosts aren't covered. Models without a price still count toward token totals.
 
 Histories from all of them are combined. A transcript that several accounts share counts once, and so does a hard link or a copied Codex turn. Codex turns are matched by turn ID, so a session resumed or copied under a new session ID still counts once. Older Codex logs have no turn IDs and can't be matched across sessions. The transcripts don't say which subscription paid for a turn, so the totals cover all accounts together. The source strip under the filters shows each folder's status, files, turns and latest usage, and a transcript that several folders share is counted in each of them there.
 

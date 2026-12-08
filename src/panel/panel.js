@@ -9,6 +9,7 @@ const $ = (id) => document.getElementById(id)
 const host = globalThis.orca
 const state = { view: 'usage', range: '7d', defaultRange: '7d', rangePicked: false, startDate: '', endDate: '', models: null, modelSearch: '', provider: 'all', host: 'all', scope: 'all', cache: true, metric: 'tokens', breakdown: 'model', sort: 'default', report: null, busy: false, bd: null, bdPath: [], prices: null, sync: null }
 const NOTE_KEY = 'usage-insights.prices-note.1.2.0'
+const RADIO_GROUPS = ['dashboard-mode', 'view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']
 
 function money(n) {
   const v = Number(n) || 0
@@ -245,8 +246,9 @@ function renderSources(r) {
   const locale = getLocale() === 'zh-CN' ? 'zh-CN' : undefined
   const pill = (s) => {
     const state = STATE_KEYS.has(s.state) ? s.state : 'ok'
-    const empty = s.provider === 'opencode' ? t('src.noDb') : t('src.noTranscripts')
-    const emptyCap = s.provider === 'opencode' ? t('src.noDbCap') : t('src.noTranscriptsCap')
+    const database = s.provider === 'opencode' || s.provider === 'antigravity'
+    const empty = database ? t('src.noDb') : t('src.noTranscripts')
+    const emptyCap = database ? t('src.noDbCap') : t('src.noTranscriptsCap')
     const meta = state === 'off' ? t('src.turnedOff') : state === 'empty' ? empty : state === 'loading' ? t('src.connecting') : state === 'error' ? t('src.failed') : state === 'warning' ? (s.message || t('src.checkSettings')).toLowerCase().replace(/\.$/, '') : t('src.turnsAgo', { turns: compact(s.records || 0), ago: ago(s.lastScanAt) })
     const detail = [s.path || '', s.source ? t('src.sourcePrefix', { source: s.source }) : '', state === 'empty' ? emptyCap : stateWord(state), s.message, s.files !== undefined ? t('src.filesCount', { count: s.files }) : '', s.ms ? t('src.scannedIn', { ms: s.ms }) : '', s.latestRecordAt ? t('src.latestUsage', { time: new Date(s.latestRecordAt).toLocaleString(locale) }) : ''].filter(Boolean).join(' · ')
     const icon = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SOURCE_ICONS[s.kind] || SOURCE_ICONS.local}</svg>`
@@ -831,7 +833,7 @@ function bindRadioKeys(group) {
 
 // Only the selected option is in the tab order (roving tabindex).
 function syncRadioTabs() {
-  for (const id of ['view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']) {
+  for (const id of RADIO_GROUPS) {
     const items = [...$(id).querySelectorAll('button[role="radio"]')]
     const checked = items.find((b) => b.getAttribute('aria-checked') === 'true') || items[0]
     for (const b of items) b.tabIndex = b === checked ? 0 : -1
@@ -839,7 +841,21 @@ function syncRadioTabs() {
 }
 
 function bindControls() {
-  for (const id of ['view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']) bindRadioKeys($(id))
+  for (const id of RADIO_GROUPS) bindRadioKeys($(id))
+  $('global-panel').hidden = true
+  $('dashboard-mode').addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-dashboard-mode]')
+    if (!button) return
+    const showGlobal = button.dataset.dashboardMode === 'global'
+    if ($('session-panel').hidden === showGlobal) return
+    $('session-panel').hidden = showGlobal
+    $('global-panel').hidden = !showGlobal
+    for (const option of $('dashboard-mode').querySelectorAll('button')) option.setAttribute('aria-checked', String(option === button))
+    syncRadioTabs()
+    if (showGlobal && state.report) render()
+    else if (showGlobal && !state.busy) load()
+    else if (!showGlobal) loadSessions()
+  })
   $('scope').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-scope]')
     if (!b || b.dataset.scope === state.scope) return
@@ -970,7 +986,7 @@ function bindControls() {
     clearTimeout(timer)
     timer = setTimeout(() => {
       const w = document.body?.clientWidth || 0
-      if (state.report && state.view === 'usage' && Math.abs(w - lastW) > 8) { lastW = w; render() }
+      if (!$('global-panel').hidden && state.report && state.view === 'usage' && Math.abs(w - lastW) > 8) { lastW = w; render() }
     }, 120)
   })
 }

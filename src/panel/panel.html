@@ -10,7 +10,17 @@
 <body>
 <main id="app" aria-busy="true">
   <h1 class="sr-only" data-i18n="hero.title">Usage Insights</h1>
-  <section class="card session-card" aria-labelledby="session-title">
+  <header class="dashboard-controls">
+    <div class="seg" role="radiogroup" id="dashboard-mode" aria-label="Usage scope" data-i18n-aria-label="dashboard.scope">
+      <button type="button" role="radio" data-dashboard-mode="session" aria-controls="session-panel" aria-checked="true" data-i18n="session.title">Selected session</button>
+      <button type="button" role="radio" data-dashboard-mode="global" aria-controls="global-panel" aria-checked="false" tabindex="-1" data-i18n="hero.global">Global usage</button>
+    </div>
+    <div class="ctrl-actions">
+      <button type="button" class="lang-btn" id="lang-toggle" title="Switch language to 简体中文" data-i18n="lang.toggle" data-i18n-title="lang.toggleTitle">中文</button>
+      <button type="button" class="icon-btn" id="refresh" title="Rescan transcripts" aria-label="Rescan transcripts" data-i18n-title="refresh.title" data-i18n-aria-label="refresh.title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
+    </div>
+  </header>
+  <section id="session-panel" class="card session-card" aria-labelledby="session-title">
     <header>
       <div class="session-heading"><h2 id="session-title" data-i18n="session.title">Selected session</h2><span class="pill" data-i18n="session.lifetime">Lifetime</span></div>
       <button type="button" class="filter-btn" id="session-choose" aria-haspopup="dialog" aria-controls="session-picker" data-i18n="session.choose">Choose session</button>
@@ -18,11 +28,12 @@
     <p id="session-status" class="muted" role="status" data-i18n="session.hint">Choose a session to see its cumulative usage.</p>
     <div id="session-summary" class="session-summary" aria-live="polite" hidden></div>
   </section>
+  <div id="global-panel" class="dashboard-pane" hidden>
   <section class="hero" aria-labelledby="global-title">
     <div id="banner" class="banner-wrap"></div>
     <div class="hero-text">
       <h2 id="global-title" class="global-title" data-i18n="hero.global">Global usage</h2>
-      <p id="updated" class="muted" data-i18n="hero.reading">Reading your Claude Code, Codex and OpenCode usage…</p>
+      <p id="updated" class="muted" data-i18n="hero.reading">Reading local agent usage…</p>
     </div>
     <div class="hero-stat"><strong id="hero-total"></strong><span id="hero-sub" class="muted"></span></div>
   </section>
@@ -72,10 +83,6 @@
       </div>
     </div>
     <div class="chips" id="chips" aria-label="Active filters" data-i18n-aria-label="filters.activeLabel"></div>
-    <div class="ctrl-actions">
-      <button type="button" class="lang-btn" id="lang-toggle" title="Switch language to 简体中文" data-i18n="lang.toggle" data-i18n-title="lang.toggleTitle">中文</button>
-      <button class="icon-btn" id="refresh" title="Rescan transcripts" aria-label="Rescan transcripts" data-i18n-title="refresh.title" data-i18n-aria-label="refresh.title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
-    </div>
   </nav>
 
   <section id="custom-range" class="custom-range" aria-label="Custom date range" data-i18n-aria-label="customRange.label" hidden>
@@ -161,7 +168,7 @@
       </article>
     </div>
 
-    <p class="footnote muted" data-i18n="footnote.usage">Read from Claude Code and Codex transcripts and the local OpenCode database on this machine, including Orca's account homes, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
+    <p class="footnote muted" data-i18n="footnote.usage">Read from Claude Code and Codex transcripts, local OpenCode and Antigravity CLI databases, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
   </section>
   <section id="bd" aria-label="Breakdown" data-i18n-aria-label="bd.label" hidden>
     <p id="bd-status" class="status" role="status" hidden></p>
@@ -184,6 +191,7 @@
   </section>
 
   <section id="prices" class="prices" aria-label="Prices" data-i18n-aria-label="prices.label" hidden></section>
+  </div>
 
   <dialog id="session-picker" aria-labelledby="session-picker-title">
     <header>
