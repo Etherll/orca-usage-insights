@@ -101,10 +101,10 @@ export function createCodexEvents(ctx = {}, state = null) {
   }
 
   return {
-    push(line, offset, bytes = null) {
+    push(line, offset, bytes = null, parsed = null) {
       const text = String(line);
       if (ignoredHead(text)) return [];
-      const obj = parseJson(text);
+      const obj = parsed ?? parseJson(text);
       if (!obj) return [];
       const payload = isObject(obj.payload) ? obj.payload : {};
       const where = {

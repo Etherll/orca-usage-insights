@@ -1,3 +1,7 @@
+<p align="right">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+</p>
+
 <h1 align="center">
   <img src="images/icon.png" alt="" height="72"><br>
   Usage Insights
@@ -30,9 +34,12 @@ Needs Orca 1.4.248 or newer.
 
 ## What you get
 
-The panel reads your Claude Code and Codex transcripts, plus the local OpenCode database, and turns them into:
+The panel reads your Claude Code and Codex transcripts, plus local OpenCode and Antigravity CLI databases, and turns them into:
 
 * **Totals** for today, 7 days, 30 days, 90 days, everything or dates you pick: tokens, estimated cost, today, cache hit rate, sessions and your streak.
+* **Selected session** opens by default: search and choose a session to see its lifetime tokens (input, output and cache reads), estimated cost, activity timeline and model usage ranking. Cache writes are included in estimated cost. Recognized open sessions in the current workspace come first. The sidebar switch opens **Global usage** as a separate view.
+  * The picker shows and searches agent-saved titles when available. OpenCode and Antigravity CLI show measured first-token latency, generation TPS and request duration. Codex shows turn timing where recorded; its end-to-end TPS includes tool calls and waits.
+  * **Context** shows occupancy for the latest recorded model request. Expand **Usage by turn** for first-request occupancy, per-turn peaks, and recorded compactions. The percentage requires a known window size. When the logs support it, estimated composition is also available.
 * **Daily charts** of tokens or cost, per token type and per provider.
 * **A 26-week activity calendar** and a weekday by hour chart of when you work.
 * **Rankings** by model, project and machine, and a sortable **Date × model** table with exact input, output and cache token counts.
@@ -116,6 +123,8 @@ By default the plugin reads this machine's `~/.claude`, `~/.config/claude` and `
 
 OpenCode 2.x is read from `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db` (on Windows, `%USERPROFILE%\.local\share\opencode`, not `%APPDATA%`), or from the file `OPENCODE_DB` names. Channel builds such as `opencode-dev.db` count too, and installs older than 2.x are read from their old tables. The database is opened read-only and only changed messages are read. **Refresh** also drops messages deleted in OpenCode. It needs `node:sqlite` (Node 22.5 or newer, which Orca ships); without it the source shows a warning and everything else still works. SSH hosts don't read OpenCode yet.
 
+Antigravity CLI (`agy`) reads usage metadata from local SQLite conversations under `~/.gemini/antigravity-cli/conversations/`. Older `.pb` sessions, IDE-only storage, and SSH hosts aren't covered. Models without a price still count toward token totals.
+
 Histories from all of them are combined. A transcript that several accounts share counts once, and so does a hard link or a copied Codex turn. Codex turns are matched by turn ID, so a session resumed or copied under a new session ID still counts once. Older Codex logs have no turn IDs and can't be matched across sessions. The transcripts don't say which subscription paid for a turn, so the totals cover all accounts together. The source strip under the filters shows each folder's status, files, turns and latest usage, and a transcript that several folders share is counted in each of them there.
 
 Click a folder there to leave it out, and click it again to count it again. A folder you turn off stays off after a restart; the list is in Settings as **Turned-off transcript folders**. Turning one back on doesn't read its files again.
@@ -164,7 +173,7 @@ Your transcripts stay on your machines. The plugin makes no network requests of 
 * token counts, times, model names and project folders (for OpenCode, in a file of its own);
 * for Breakdown, a small file per transcript (plus one with where to read on from, for transcripts that can grow) with token counts per bucket, file paths (relative to the project or under `~`; any other absolute path keeps at most its first five folders, such as `/usr/lib/node_modules/typescript/lib`, with a user name under `home` or `Users` replaced by `*`), and command families. A command family is the program and, for a few tools like `git` or `npm`, the subcommand (`$ git status`). Arguments are dropped.
 
-It never stores message text, tool output, command arguments or file contents. The Explain prompt only contains numbers, paths and read commands; it is shown for you to copy, and nothing is sent anywhere until you paste it into an agent.
+It never stores message text, tool output, command arguments or file contents. Session titles and timings are shown locally and are not written to the plugin cache. The Explain prompt only contains numbers, paths and read commands; it is shown for you to copy, and nothing is sent anywhere until you paste it into an agent.
 
 It needs Orca's "full access" because a panel can't read files on its own. The worker does the reading and sends the panel only the finished numbers. It also asks to read your workspace list (for the worktrees filter), its own settings, and when agents finish (to refresh right after a turn).
 

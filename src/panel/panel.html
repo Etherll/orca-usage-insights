@@ -9,68 +9,88 @@
 </head>
 <body>
 <main id="app" aria-busy="true">
-  <section class="hero">
+  <h1 class="sr-only" data-i18n="hero.title">Usage Insights</h1>
+  <header class="dashboard-controls">
+    <div class="seg" role="radiogroup" id="dashboard-mode" aria-label="Usage scope" data-i18n-aria-label="dashboard.scope">
+      <button type="button" role="radio" data-dashboard-mode="session" aria-controls="session-panel" aria-checked="true" data-i18n="session.title">Selected session</button>
+      <button type="button" role="radio" data-dashboard-mode="global" aria-controls="global-panel" aria-checked="false" tabindex="-1" data-i18n="hero.global">Global usage</button>
+    </div>
+    <div class="ctrl-actions">
+      <button type="button" class="lang-btn" id="lang-toggle" title="Switch language to 简体中文" data-i18n="lang.toggle" data-i18n-title="lang.toggleTitle">中文</button>
+      <button type="button" class="icon-btn" id="refresh" title="Rescan transcripts" aria-label="Rescan transcripts" data-i18n-title="refresh.title" data-i18n-aria-label="refresh.title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
+    </div>
+  </header>
+  <section id="session-panel" class="card session-card" aria-labelledby="session-title">
+    <header class="session-header">
+      <h2 id="session-title" class="session-name" data-i18n="session.title">Selected session</h2>
+      <button type="button" class="filter-btn" id="session-choose" aria-haspopup="dialog" aria-controls="session-picker" data-i18n="session.choose">Choose session</button>
+      <p id="session-context" class="session-context" hidden></p>
+    </header>
+    <p id="session-status" class="muted" role="status" data-i18n="session.hint">Choose a session to see its cumulative usage.</p>
+    <div id="session-summary" class="session-summary" aria-live="polite" hidden></div>
+  </section>
+  <div id="global-panel" class="dashboard-pane" hidden>
+  <section class="hero" aria-labelledby="global-title">
     <div id="banner" class="banner-wrap"></div>
     <div class="hero-text">
-      <h1>Usage Insights</h1>
-      <p id="updated" class="muted">Reading your Claude Code, Codex and OpenCode usage…</p>
+      <h2 id="global-title" class="global-title" data-i18n="hero.global">Global usage</h2>
+      <p id="updated" class="muted" data-i18n="hero.reading">Reading local agent usage…</p>
     </div>
     <div class="hero-stat"><strong id="hero-total"></strong><span id="hero-sub" class="muted"></span></div>
   </section>
 
-  <nav class="controls" aria-label="Filters">
-    <div class="seg" role="radiogroup" aria-label="View" id="view">
-      <button role="radio" data-view="usage" aria-checked="true">Usage</button><button role="radio" data-view="breakdown" aria-checked="false" tabindex="-1">Breakdown</button>
+  <nav class="controls" aria-label="Filters" data-i18n-aria-label="filters.label">
+    <div class="seg" role="radiogroup" aria-label="View" data-i18n-aria-label="view.label" id="view">
+      <button role="radio" data-view="usage" aria-checked="true" data-i18n="view.usage">Usage</button><button role="radio" data-view="breakdown" aria-checked="false" tabindex="-1" data-i18n="view.breakdown">Breakdown</button>
     </div>
-    <div class="seg" role="radiogroup" aria-label="Range" id="ranges">
-      <button role="radio" data-range="1d" aria-checked="false" tabindex="-1">Today</button><button role="radio" data-range="7d" aria-checked="true">7d</button><button role="radio" data-range="30d" aria-checked="false" tabindex="-1">30d</button><button role="radio" data-range="90d" aria-checked="false" tabindex="-1">90d</button><button role="radio" data-range="all" aria-checked="false" tabindex="-1">All</button><button role="radio" data-range="custom" aria-checked="false" tabindex="-1" aria-controls="custom-range">Custom</button>
+    <div class="seg" role="radiogroup" aria-label="Range" data-i18n-aria-label="range.label" id="ranges">
+      <button role="radio" data-i18n="range.1d" data-range="1d" aria-checked="false" tabindex="-1">Today</button><button role="radio" data-i18n="range.7d" data-range="7d" aria-checked="true">7d</button><button role="radio" data-i18n="range.30d" data-range="30d" aria-checked="false" tabindex="-1">30d</button><button role="radio" data-i18n="range.90d" data-range="90d" aria-checked="false" tabindex="-1">90d</button><button role="radio" data-i18n="range.all" data-range="all" aria-checked="false" tabindex="-1">All</button><button role="radio" data-i18n="range.custom" data-range="custom" aria-checked="false" tabindex="-1" aria-controls="custom-range">Custom</button>
     </div>
-    <div class="seg" role="radiogroup" aria-label="Measure" id="metric">
-      <button role="radio" data-metric="tokens" aria-checked="true">Tokens</button><button role="radio" data-metric="cost" aria-checked="false" tabindex="-1">Cost</button>
+    <div class="seg" role="radiogroup" aria-label="Measure" data-i18n-aria-label="metric.label" id="metric">
+      <button role="radio" data-metric="tokens" aria-checked="true" data-i18n="metric.tokens">Tokens</button><button role="radio" data-metric="cost" aria-checked="false" tabindex="-1" data-i18n="metric.cost">Cost</button>
     </div>
     <div class="filters-wrap">
       <button class="filter-btn" id="filters-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="filters-pop">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
-        Filters<span class="count" id="filters-count" hidden></span>
+        <span data-i18n="filters.btn">Filters</span><span class="count" id="filters-count" hidden></span>
       </button>
-      <div class="popover" id="filters-pop" role="dialog" aria-label="Filters" hidden>
+      <div class="popover" id="filters-pop" role="dialog" aria-label="Filters" data-i18n-aria-label="filters.label" hidden>
         <section class="pop-section">
-          <h3 class="pop-title" id="scope-title">Sessions</h3>
+          <h3 class="pop-title" id="scope-title" data-i18n="filters.sessions">Sessions</h3>
           <div class="opt-list" role="radiogroup" aria-labelledby="scope-title" id="scope">
-            <button role="radio" data-scope="all" aria-checked="true"><span class="dot" aria-hidden="true"></span><span><b>All sessions</b><small>Everything on the sources below</small></span></button>
-            <button role="radio" data-scope="worktrees" aria-checked="false" tabindex="-1"><span class="dot" aria-hidden="true"></span><span><b>Orca worktrees only</b><small>Sessions that ran inside a worktree</small></span></button>
+            <button role="radio" data-scope="all" aria-checked="true"><span class="dot" aria-hidden="true"></span><span><b data-i18n="filters.allSessions">All sessions</b><small data-i18n="filters.allSessionsDesc">Everything on the sources below</small></span></button>
+            <button role="radio" data-scope="worktrees" aria-checked="false" tabindex="-1"><span class="dot" aria-hidden="true"></span><span><b data-i18n="filters.worktrees">Orca worktrees only</b><small data-i18n="filters.worktreesDesc">Sessions that ran inside a worktree</small></span></button>
           </div>
         </section>
         <section class="pop-section" id="sec-providers" hidden>
-          <h3 class="pop-title" id="providers-title">Provider</h3>
+          <h3 class="pop-title" id="providers-title" data-i18n="filters.provider">Provider</h3>
           <div class="opt-list" role="radiogroup" aria-labelledby="providers-title" id="providers"></div>
         </section>
         <section class="pop-section" id="sec-models">
-          <h3 class="pop-title" id="models-title">Models</h3>
-          <label class="sr-only" for="model-search">Search models</label>
-          <input type="search" id="model-search" class="model-search" placeholder="Search models…" autocomplete="off">
-          <button class="link-btn" id="models-all">All models</button>
+          <h3 class="pop-title" id="models-title" data-i18n="filters.models">Models</h3>
+          <label class="sr-only" for="model-search" data-i18n="filters.searchModels">Search models</label>
+          <input type="search" id="model-search" class="model-search" placeholder="Search models…" data-i18n-placeholder="filters.searchModelsPlaceholder" autocomplete="off">
+          <button class="link-btn" id="models-all" data-i18n="filters.allModels">All models</button>
           <div class="model-list" role="group" aria-labelledby="models-title" id="models"></div>
         </section>
         <section class="pop-section" id="sec-hosts" hidden>
-          <h3 class="pop-title" id="hosts-title">Machine</h3>
+          <h3 class="pop-title" id="hosts-title" data-i18n="filters.machine">Machine</h3>
           <div class="opt-list" role="radiogroup" aria-labelledby="hosts-title" id="hosts"></div>
         </section>
         <section class="pop-section" id="sec-cache">
-          <label class="toggle"><input type="checkbox" id="cache" checked> Include cache tokens</label>
+          <label class="toggle"><input type="checkbox" id="cache" checked> <span data-i18n="filters.includeCache">Include cache tokens</span></label>
         </section>
-        <footer class="pop-foot"><button class="link-btn" id="filters-reset">Reset filters</button><button class="link-btn" id="filters-done">Done</button></footer>
+        <footer class="pop-foot"><button class="link-btn" id="filters-reset" data-i18n="filters.reset">Reset filters</button><button class="link-btn" id="filters-done" data-i18n="filters.done">Done</button></footer>
       </div>
     </div>
-    <div class="chips" id="chips" aria-label="Active filters"></div>
-    <button class="icon-btn" id="refresh" title="Rescan transcripts" aria-label="Rescan transcripts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
+    <div class="chips" id="chips" aria-label="Active filters" data-i18n-aria-label="filters.activeLabel"></div>
   </nav>
 
-  <section id="custom-range" class="custom-range" aria-label="Custom date range" hidden>
-    <label>Start date<input type="date" id="start-date" aria-describedby="date-hint date-error"></label>
-    <label>End date<input type="date" id="end-date" aria-describedby="date-hint date-error"></label>
-    <button id="date-apply" class="filter-btn">Apply</button>
-    <p id="date-hint" class="muted">Inclusive dates in your local time zone. Use the same date for one day.</p>
+  <section id="custom-range" class="custom-range" aria-label="Custom date range" data-i18n-aria-label="customRange.label" hidden>
+    <label><span data-i18n="customRange.startDate">Start date</span><input type="date" id="start-date" aria-describedby="date-hint date-error"></label>
+    <label><span data-i18n="customRange.endDate">End date</span><input type="date" id="end-date" aria-describedby="date-hint date-error"></label>
+    <button id="date-apply" class="filter-btn" data-i18n="customRange.apply">Apply</button>
+    <p id="date-hint" class="muted" data-i18n="customRange.hintDefault">Inclusive dates in your local time zone. Use the same date for one day.</p>
     <p id="date-error" class="date-error" role="alert" hidden></p>
   </section>
   <p id="selection-summary" class="muted" aria-live="polite"></p>
@@ -78,7 +98,7 @@
   <p id="status" class="status" role="status" hidden></p>
   <p id="notice" class="notice" role="status" hidden></p>
   <p id="note" class="notice note" hidden></p>
-  <section id="sources" class="sources" aria-label="Sources" hidden></section>
+  <section id="sources" class="sources" aria-label="Sources" data-i18n-aria-label="sources.label" hidden></section>
   <div id="skeleton" class="skeleton" aria-hidden="true">
     <div class="sk-tiles"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <i class="sk-card tall"></i><i class="sk-card"></i>
@@ -102,68 +122,68 @@
           <div id="trend"></div>
         </div>
       </div>
-      <h2 class="sub-h">Tokens by type</h2>
+      <h2 class="sub-h" data-i18n="overview.tokensByType">Tokens by type</h2>
       <div id="typebar"></div>
       <ul class="legend" id="type-legend"></ul>
     </article>
 
     <article class="card">
-      <header><h2>Daily usage</h2><p class="muted" id="daily-sub"></p></header>
+      <header><h2 data-i18n="daily.title">Daily usage</h2><p class="muted" id="daily-sub"></p></header>
       <div id="daily"></div>
       <ul class="legend" id="daily-legend"></ul>
     </article>
 
     <div class="grid-2">
       <article class="card">
-        <header><h2>Activity</h2><span class="pill" id="peak"></span></header>
-        <p class="muted">Last 26 weeks with the selected filters, whatever the date range.</p>
+        <header><h2 data-i18n="activity.title">Activity</h2><span class="pill" id="peak"></span></header>
+        <p class="muted" data-i18n="activity.sub">Last 26 weeks with the selected filters, whatever the date range.</p>
         <div id="calendar" class="scroll-x"></div>
-        <div class="scale"><span class="muted">Less</span><i class="cell q0"></i><i class="cell q1"></i><i class="cell q2"></i><i class="cell q3"></i><i class="cell q4"></i><span class="muted">More</span></div>
+        <div class="scale"><span class="muted" data-i18n="activity.less">Less</span><i class="cell q0"></i><i class="cell q1"></i><i class="cell q2"></i><i class="cell q3"></i><i class="cell q4"></i><span class="muted" data-i18n="activity.more">More</span></div>
       </article>
       <article class="card">
-        <header><h2>Rhythm</h2></header>
-        <p class="muted">When you work in the date range, by weekday and hour.</p>
+        <header><h2 data-i18n="rhythm.title">Rhythm</h2></header>
+        <p class="muted" data-i18n="rhythm.sub">When you work in the date range, by weekday and hour.</p>
         <div id="punch" class="scroll-x"></div>
       </article>
     </div>
 
     <article class="card">
-      <header><h2>Ranking</h2>
-        <div class="seg" role="radiogroup" aria-label="Rank by" id="bd-mode"><button role="radio" data-mode="model" aria-checked="true">By model</button><button role="radio" data-mode="day" aria-checked="false" tabindex="-1">By day</button><button role="radio" data-mode="day-model" aria-checked="false" tabindex="-1">Date × model</button></div>
+      <header><h2 data-i18n="ranking.title">Ranking</h2>
+        <div class="seg" role="radiogroup" aria-label="Rank by" data-i18n-aria-label="ranking.rankBy" id="bd-mode"><button role="radio" data-mode="model" aria-checked="true" data-i18n="ranking.byModel">By model</button><button role="radio" data-mode="day" aria-checked="false" tabindex="-1" data-i18n="ranking.byDay">By day</button><button role="radio" data-mode="day-model" aria-checked="false" tabindex="-1" data-i18n="ranking.dayModel">Date × model</button></div>
       </header>
-      <label class="rank-sort" for="rank-sort">Sort rows
-        <select id="rank-sort"><option value="default">Default</option><option value="date-desc">Date: newest first</option><option value="date-asc">Date: oldest first</option><option value="model-asc">Model: A–Z</option><option value="tokens-desc">Tokens: highest first</option><option value="tokens-asc">Tokens: lowest first</option></select>
+      <label class="rank-sort" for="rank-sort"><span data-i18n="ranking.sortRows">Sort rows</span>
+        <select id="rank-sort"><option value="default" data-i18n="ranking.sort.default">Default</option><option value="date-desc" data-i18n="ranking.sort.dateDesc">Date: newest first</option><option value="date-asc" data-i18n="ranking.sort.dateAsc">Date: oldest first</option><option value="model-asc" data-i18n="ranking.sort.modelAsc">Model: A–Z</option><option value="tokens-desc" data-i18n="ranking.sort.tokensDesc">Tokens: highest first</option><option value="tokens-asc" data-i18n="ranking.sort.tokensAsc">Tokens: lowest first</option></select>
       </label>
       <p id="rank-note" class="muted"></p>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Usage ranking, scroll sideways for more columns"><table class="bd" id="breakdown"></table></div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Usage ranking, scroll sideways for more columns" data-i18n-aria-label="ranking.tableLabel"><table class="bd" id="breakdown"></table></div>
     </article>
 
     <div class="grid-2">
       <article class="card">
-        <header><h2>Token mix</h2></header>
+        <header><h2 data-i18n="mix.title">Token mix</h2></header>
         <div class="mix"><div id="donut"></div><ul class="legend legend-col" id="mix-legend"></ul></div>
       </article>
       <article class="card">
-        <header><h2>Projects</h2></header>
+        <header><h2 data-i18n="projects.title">Projects</h2></header>
         <div id="projects"></div>
       </article>
     </div>
 
-    <p class="footnote muted">Read from Claude Code and Codex transcripts and the local OpenCode database on this machine, including Orca's account homes, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
+    <p class="footnote muted" data-i18n="footnote.usage">Read from Claude Code and Codex transcripts, local OpenCode and Antigravity CLI databases, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
   </section>
-  <section id="bd" aria-label="Breakdown" hidden>
+  <section id="bd" aria-label="Breakdown" data-i18n-aria-label="bd.label" hidden>
     <p id="bd-status" class="status" role="status" hidden></p>
-    <button id="bd-stale" class="stale" hidden>New usage since this view · Update</button>
+    <button id="bd-stale" class="stale" hidden data-i18n="bd.stale">New usage since this view · Update</button>
     <div id="bd-body" hidden>
       <article class="card" id="bd-head"></article>
       <article class="card">
-        <header><h2>Where it went</h2><span class="muted small">Projects › folders › files, commands and tools</span></header>
-        <nav class="crumbs" id="bd-crumbs" aria-label="Location"></nav>
+        <header><h2 data-i18n="bd.whereTitle">Where it went</h2><span class="muted small" data-i18n="bd.whereSub">Projects › folders › files, commands and tools</span></header>
+        <nav class="crumbs" id="bd-crumbs" aria-label="Location" data-i18n-aria-label="bd.locationLabel"></nav>
         <div id="bd-tree"></div>
       </article>
       <section aria-labelledby="bd-find-title" class="findings-wrap">
-        <h2 id="bd-find-title">Patterns worth a look</h2>
-        <p class="muted small">Each card is one pattern and what it cost. They overlap, so they don't add up. Explain gives you a prompt for your own agent to find the cause.</p>
+        <h2 id="bd-find-title" data-i18n="bd.findingsTitle">Patterns worth a look</h2>
+        <p class="muted small" data-i18n="bd.findingsSub">Each card is one pattern and what it cost. They overlap, so they don't add up. Explain gives you a prompt for your own agent to find the cause.</p>
         <div class="findings" id="bd-findings"></div>
       </section>
       <article class="card" id="bd-not" hidden></article>
@@ -171,20 +191,37 @@
     </div>
   </section>
 
-  <section id="prices" class="prices" aria-label="Prices" hidden></section>
+  <section id="prices" class="prices" aria-label="Prices" data-i18n-aria-label="prices.label" hidden></section>
+  </div>
+
+  <dialog id="session-picker" aria-labelledby="session-picker-title">
+    <header>
+      <h2 id="session-picker-title" data-i18n="session.choose">Choose session</h2>
+      <form method="dialog"><button class="icon-btn" aria-label="Close" data-i18n-aria-label="sync.close">✕</button></form>
+    </header>
+    <label for="session-search" class="sr-only" data-i18n="session.searchLabel">Search sessions</label>
+    <input type="search" id="session-search" class="session-search" maxlength="300" autocomplete="off" autofocus placeholder="Search titles or projects" data-i18n-placeholder="session.search">
+    <p id="session-picker-status" class="muted" role="status"></p>
+    <div id="session-results" class="session-results"></div>
+    <footer>
+      <button type="button" id="session-clear" class="link-btn" data-i18n="session.clear">Clear selection</button>
+      <button type="button" id="session-prev" class="filter-btn" data-i18n="session.previous">Previous</button>
+      <button type="button" id="session-next" class="filter-btn" data-i18n="session.next">Next</button>
+    </footer>
+  </dialog>
 
   <dialog id="sync-dlg" aria-labelledby="sync-title">
-    <header><h2 id="sync-title">Sync prices</h2><button class="icon-btn" data-close aria-label="Close">✕</button></header>
-    <p class="muted small">Fetches public price lists from LiteLLM and models.dev. Nothing about your usage is sent. Only the rows you tick are applied, and Undo puts the previous prices back.</p>
+    <header><h2 id="sync-title" data-i18n="sync.title">Sync prices</h2><button class="icon-btn" data-close aria-label="Close" data-i18n-aria-label="sync.close">✕</button></header>
+    <p class="muted small" data-i18n="sync.desc">Fetches public price lists from LiteLLM and models.dev. Nothing about your usage is sent. Only the rows you tick are applied, and Undo puts the previous prices back.</p>
     <div id="sync-body" class="dlg-body"></div>
-    <footer><button class="btn" data-close>Cancel</button><button class="btn primary" id="sync-apply" disabled>Apply ticked</button></footer>
+    <footer><button class="btn" data-close data-i18n="sync.cancel">Cancel</button><button class="btn primary" id="sync-apply" disabled data-i18n="sync.apply">Apply ticked</button></footer>
   </dialog>
 
   <dialog id="explain-dlg" aria-labelledby="explain-title">
-    <header><h2 id="explain-title">Explain this pattern</h2><button class="icon-btn" data-close aria-label="Close">✕</button></header>
-    <p class="muted small">Paste this into Claude Code or Codex in any folder. The agent reads the transcript excerpts listed in the prompt and sends them to its model provider, like any other file it reads.</p>
-    <textarea id="explain-text" readonly rows="12" spellcheck="false" aria-label="Prompt"></textarea>
-    <footer><span class="muted small" id="explain-size"></span><button class="btn" data-close>Close</button><button class="btn primary" id="explain-copy">Copy prompt</button></footer>
+    <header><h2 id="explain-title" data-i18n="explain.title">Explain this pattern</h2><button class="icon-btn" data-close aria-label="Close" data-i18n-aria-label="explain.close">✕</button></header>
+    <p class="muted small" data-i18n="explain.desc">Paste this into Claude Code or Codex in any folder. The agent reads the transcript excerpts listed in the prompt and sends them to its model provider, like any other file it reads.</p>
+    <textarea id="explain-text" readonly rows="12" spellcheck="false" aria-label="Prompt" data-i18n-aria-label="explain.promptLabel"></textarea>
+    <footer><span class="muted small" id="explain-size"></span><button class="btn" data-close data-i18n="explain.close">Close</button><button class="btn primary" id="explain-copy" data-i18n="explain.copy">Copy prompt</button></footer>
   </dialog>
   <div id="tip" class="tip" role="tooltip" hidden></div>
 </main>

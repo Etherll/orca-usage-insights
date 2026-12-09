@@ -7,6 +7,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import activate, { compact, deactivate, startWorker } from '../src/worker.mjs';
 import { buildReport } from '../src/core/report.mjs';
+import { asTable } from '../src/core/table.mjs';
+import { sessionKey } from '../src/core/sessions.mjs';
+import { estimateCostUsd } from '../src/core/pricing.mjs';
 import { cacheDir } from '../src/node/paths.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -32,7 +35,7 @@ const usageRecord = (over = {}) => ({
 const result = (records, changed = false, extra = {}) => ({ records, files: 1, errors: 0, changed, ...extra });
 
 // Orca host stand-in. settings.get answers from mock.settings; workspace.list from workspaces().
-function mockOrca({ settings = {}, workspaces = () => ({ workspaces: [] }) } = {}) {
+function mockOrca({ settings = {}, workspaces = () => ({ workspaces: [] }), agents = [] } = {}) {
   const mock = { handlers: new Map(), posts: [], hostCalls: [], logs: [], settings, failSettings: false };
   mock.orca = {
     panels: {
@@ -51,6 +54,7 @@ function mockOrca({ settings = {}, workspaces = () => ({ workspaces: [] }) } = {
           return { ok: true };
         }
         if (method === 'workspace.list') return workspaces();
+        if (method === 'agents.list') return { agents };
       },
     },
     log: (message) => mock.logs.push(message),
@@ -68,6 +72,41 @@ function mockOrca({ settings = {}, workspaces = () => ({ workspaces: [] }) } = {
   mock.changedPosts = () => mock.posts.filter(([name]) => name === 'usage.changed').length;
   return mock;
 }
+
+test('session picker uses source rows before global deduplication and labels exact open sessions', async (t) => {
+  const id = '0197ba02-448a-7d25-b393-12f2536dcc6a';
+  const restored = usageRecord({
+    provider: 'codex', model: 'gpt-6-sol', project: 'insights',
+    sessionId: `rollout-2026-10-02T08-30-10-${id}`, ts: '2026-10-02T08:30:10Z', key: 'copied-turn',
+    input: 40, output: 10, cacheRead: 50, cacheWrite: 25,
+  });
+  const original = { ...restored, sessionId: 'original' };
+  const mock = mockOrca({ agents: [{ sessionId: id, agent: 'codex', title: 'Session picker' }] });
+  const scanner = fakeScanner(() => result([original], false, {
+    sources: [
+      { id: 'original', table: asTable([original]) },
+      { id: 'restored', table: asTable([restored, { ...restored }]) },
+      { id: 'remote', table: asTable([{ ...restored, host: 'ssh:devbox', input: 70 }]) },
+    ],
+  }));
+  const worker = startWorker(mock.orca, scanner, { now: NOON });
+  t.after(() => worker.stop());
+  await worker.ready;
+  const sessions = mock.handlers.get('usage.sessions');
+  const selected = sessionKey('codex', 'local', id);
+  const initial = await sessions({ query: 'picker insights', selected });
+  assert.deepEqual(initial.choices.map(({ key, open, title }) => ({ key, open, title })), [{ key: selected, open: true, title: 'Session picker' }]);
+  assert.equal(initial.selected.total, 100, 'a copied turn counts once, excluding cache writes from tokens');
+  assert.equal(initial.selected.cacheRead, 50);
+  assert.equal(initial.selected.costUsd, estimateCostUsd(restored));
+  assert.equal(initial.selected.records, 1);
+  assert.deepEqual(initial.selected.byModel.map(({ model, total }) => [model, total]), [['gpt-6-sol', 100]]);
+  assert.equal(initial.selected.activity.buckets[0].total, 100);
+  assert.equal((await sessions({ query: 'devbox', selected: sessionKey('codex', 'ssh:devbox', id) })).selected.total, 130);
+  assert.equal((await sessions({ selected: 'missing' })).selected, null);
+  assert.equal(scanner.calls.scan, 1, 'typing or choosing does not start another disk scan');
+  await assert.rejects(sessions({ offset: -1 }), { code: 'invalid_params' });
+});
 
 // Stands in for createScanner. `scan(n)` gets the 1-based call number and returns a scan result.
 function fakeScanner(scan = () => result([])) {
@@ -217,7 +256,7 @@ test('manifest declares the Default range setting as a picker of the panel range
   for (const [i, range] of setting.enum.entries()) assert.match(html, new RegExp(`data-range="${range}"[^>]*>${setting.enumLabels[i]}<`))
 })
 
-test('startWorker registers the usage.report, usage.refresh and price handlers', async () => {
+test('startWorker registers the usage, session, and price handlers', async () => {
   const mock = mockOrca();
   const worker = startWorker(mock.orca, fakeScanner(), { now: NOON, pollMs: 60_000 });
   await worker.ready;
@@ -232,6 +271,7 @@ test('startWorker registers the usage.report, usage.refresh and price handlers',
     'usage.explain',
     'usage.refresh',
     'usage.report',
+    'usage.sessions',
   ]);
   await worker.stop();
 });

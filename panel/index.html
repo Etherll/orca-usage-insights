@@ -55,8 +55,13 @@ p { margin: 0; }
 .hero-text .muted, .hero-stat .muted { color: rgba(255,255,255,.82); }
 .hero-stat { position: absolute; left: 12px; bottom: 10px; display: flex; align-items: baseline; gap: 8px; }
 .hero-stat strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.global-title { font-size: 16px; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dashboard-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.dashboard-pane:not([hidden]) { display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 480px) { .dashboard-pane:not([hidden]) { gap: 12px; } }
+#session-panel[hidden] { display: none; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--card); }
 .seg:empty { display: none; }
 .seg button { border: 0; background: transparent; color: var(--muted-fg); font: inherit; padding: 3px 9px; border-radius: 6px; cursor: pointer; }
@@ -80,6 +85,74 @@ p { margin: 0; }
 
 .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.card.session-card { padding: 14px; gap: 14px; }
+.card .session-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.session-summary { min-width: 0; container-type: inline-size; }
+.session-name { overflow-wrap: anywhere; }
+.session-header .session-name { font-size: 17px; font-weight: 650; line-height: 1.3; }
+.session-context { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; font-size: 12px; overflow-wrap: anywhere; }
+#session-context { grid-column: 1 / -1; margin-top: 0; }
+.session-context[hidden] { display: none; }
+.session-agent { padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--fg); font-weight: 550; }
+.session-kpis { border-radius: 8px; background: var(--muted); }
+.session-kpi-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.session-kpi-row > div { padding: 10px 12px; min-width: 0; }
+.session-kpi-row > div + div { border-inline-start: 1px solid var(--border); }
+.session-token-row { grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.session-token-row > div { padding-inline: clamp(6px, 3cqi, 12px); }
+.session-kpis dt, .session-detail dt, .session-activity-reading dt { color: var(--muted-fg); font-size: 12px; }
+.session-kpis dd, .session-detail dd, .session-activity-reading dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.session-kpis dd { margin-top: 3px; font-size: clamp(18px, 8cqi, 24px); font-weight: 700; line-height: 1.2; }
+.session-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; margin: 8px 0 0; }
+.session-performance-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding-block: 8px; border-block: 1px solid var(--border); }
+.session-performance-grid > div { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding-inline: 8px; }
+.session-performance-grid > div:first-child { padding-inline-start: 0; }
+.session-performance-grid > div + div { border-inline-start: 1px solid var(--border); }
+.session-performance-grid dd { font-size: 16px; font-weight: 650; line-height: 1.2; }
+@container (max-width: 240px) {
+  .session-performance-grid { grid-template-columns: minmax(0, 1fr); padding-block: 0; }
+  .session-performance-grid > div { flex-direction: row; align-items: baseline; padding: 6px 0; }
+  .session-performance-grid > div + div { border-inline-start: 0; border-top: 1px solid var(--border); }
+  .session-performance-grid dd { text-align: end; }
+}
+.session-section { margin-top: 14px; }
+.session-section h3 { font-size: 13px; font-weight: 650; margin: 0; }
+.session-section-header { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; font-size: 12px; }
+details.session-section { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+.session-section summary { cursor: pointer; font-weight: 600; padding-block: 2px; }
+.session-section summary:hover { color: var(--fg); background: var(--accent); }
+.session-section summary:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.session-context-reading { margin: 8px 0 0; }
+.session-context-reading dt, .session-context-percent { color: var(--muted-fg); font-size: 12px; }
+.session-context-reading dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.session-context-reading strong { font-size: 19px; }
+.session-context-percent { margin-inline-start: 8px; }
+.session-context-bar { display: flex; height: 6px; margin-top: 6px; overflow: hidden; border-radius: 4px; background: var(--muted); }
+.session-context-details { margin-top: 7px; }
+.session-context-details summary { color: var(--muted-fg); }
+.session-context-mix { margin: 5px 0 0; padding-inline-start: 10px; }
+.session-context-mix > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 0; }
+.session-context-mix i { display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 2px; }
+.session-context-mix dd { margin: 0; font-variant-numeric: tabular-nums; }
+.session-context-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+.session-context-table :is(th, td) { padding: 5px 3px; border-bottom: 1px solid var(--border); text-align: end; overflow-wrap: anywhere; }
+.session-context-table th:first-child { width: 40%; text-align: start; }
+.session-context-table th { font-weight: 500; }
+.session-context-table thead { color: var(--muted-fg); }
+.session-context-table td:last-child { font-weight: 650; }
+.session-context-marker { display: block; color: var(--muted-fg); }
+.session-activity-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; font-size: 12px; }
+.session-activity-bars { display: grid; grid-template-columns: repeat(var(--bars), minmax(0, 1fr)); align-items: end; gap: 4px; height: 42px; margin-top: 6px; }
+.session-activity-bars i { height: max(1px, var(--height)); background: var(--s1); border-radius: 2px 2px 0 0; opacity: .55; }
+.session-activity-bars .recent { opacity: 1; }
+.session-activity-reading { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; }
+.session-activity-reading > div { display: flex; align-items: baseline; gap: 5px; }
+.session-activity-reading dd { font-weight: 650; }
+.session-models { margin: 6px 0 0; padding-inline-start: 24px; font-size: 12px; }
+.session-models li::marker { color: var(--muted-fg); font-variant-numeric: tabular-nums; }
+.session-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding-block: 4px; }
+.session-model span { overflow-wrap: anywhere; }
+.session-model strong { font-variant-numeric: tabular-nums; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 .scroll-x { overflow-x: auto; }
 .pill { font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--muted-fg); }
@@ -191,6 +264,11 @@ table.bd { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .seg button:hover { color: var(--fg); background: color-mix(in srgb, var(--accent) 55%, transparent); }
 .seg button[aria-checked="true"] { background: var(--accent); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--border); }
 .icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; transition: background-color .15s ease, border-color .15s ease; }
+.ctrl-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.ctrl-actions .icon-btn { margin-left: 0; }
+.lang-btn { height: 32px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--muted-fg); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.lang-btn:hover { background: var(--accent); color: var(--fg); }
+.lang-btn:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
 .icon-btn:hover { background: var(--accent); }
 .icon-btn:disabled { opacity: .6; cursor: progress; }
 .icon-btn.spin { animation: none; }
@@ -351,6 +429,19 @@ dialog > header { justify-content: space-between; }
 dialog > footer { justify-content: flex-end; flex-wrap: wrap; }
 dialog > footer .muted { margin-right: auto; }
 dialog .icon-btn { margin-left: 0; }
+#session-picker { width: min(520px, calc(100vw - 24px)); }
+#session-picker footer { justify-content: flex-end; }
+#session-picker footer .link-btn { margin-right: auto; }
+#session-picker footer .filter-btn { min-height: 30px; }
+#session-picker button:disabled { opacity: .5; cursor: default; }
+.session-search { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; }
+.session-results { min-height: 0; overflow: auto; display: grid; gap: 4px; }
+.session-choice { display: grid; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); text-align: start; font: inherit; cursor: pointer; }
+.session-choice:hover, .session-choice[aria-pressed="true"] { background: var(--accent); }
+.session-choice[aria-pressed="true"] { border-color: var(--s1); }
+.session-choice:focus-visible, .session-search:focus-visible { outline: 2px solid var(--s1); outline-offset: -2px; }
+.session-choice b { font-weight: 650; }
+.session-choice .session-context { margin-top: 3px; }
 .dlg-body { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 60px; }
 .impact { font-size: 14px; }
 .src-list { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }
@@ -435,68 +526,88 @@ button.src:disabled { cursor: progress; opacity: .7; }
 </head>
 <body>
 <main id="app" aria-busy="true">
-  <section class="hero">
+  <h1 class="sr-only" data-i18n="hero.title">Usage Insights</h1>
+  <header class="dashboard-controls">
+    <div class="seg" role="radiogroup" id="dashboard-mode" aria-label="Usage scope" data-i18n-aria-label="dashboard.scope">
+      <button type="button" role="radio" data-dashboard-mode="session" aria-controls="session-panel" aria-checked="true" data-i18n="session.title">Selected session</button>
+      <button type="button" role="radio" data-dashboard-mode="global" aria-controls="global-panel" aria-checked="false" tabindex="-1" data-i18n="hero.global">Global usage</button>
+    </div>
+    <div class="ctrl-actions">
+      <button type="button" class="lang-btn" id="lang-toggle" title="Switch language to 简体中文" data-i18n="lang.toggle" data-i18n-title="lang.toggleTitle">中文</button>
+      <button type="button" class="icon-btn" id="refresh" title="Rescan transcripts" aria-label="Rescan transcripts" data-i18n-title="refresh.title" data-i18n-aria-label="refresh.title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
+    </div>
+  </header>
+  <section id="session-panel" class="card session-card" aria-labelledby="session-title">
+    <header class="session-header">
+      <h2 id="session-title" class="session-name" data-i18n="session.title">Selected session</h2>
+      <button type="button" class="filter-btn" id="session-choose" aria-haspopup="dialog" aria-controls="session-picker" data-i18n="session.choose">Choose session</button>
+      <p id="session-context" class="session-context" hidden></p>
+    </header>
+    <p id="session-status" class="muted" role="status" data-i18n="session.hint">Choose a session to see its cumulative usage.</p>
+    <div id="session-summary" class="session-summary" aria-live="polite" hidden></div>
+  </section>
+  <div id="global-panel" class="dashboard-pane" hidden>
+  <section class="hero" aria-labelledby="global-title">
     <div id="banner" class="banner-wrap"></div>
     <div class="hero-text">
-      <h1>Usage Insights</h1>
-      <p id="updated" class="muted">Reading your Claude Code, Codex and OpenCode usage…</p>
+      <h2 id="global-title" class="global-title" data-i18n="hero.global">Global usage</h2>
+      <p id="updated" class="muted" data-i18n="hero.reading">Reading local agent usage…</p>
     </div>
     <div class="hero-stat"><strong id="hero-total"></strong><span id="hero-sub" class="muted"></span></div>
   </section>
 
-  <nav class="controls" aria-label="Filters">
-    <div class="seg" role="radiogroup" aria-label="View" id="view">
-      <button role="radio" data-view="usage" aria-checked="true">Usage</button><button role="radio" data-view="breakdown" aria-checked="false" tabindex="-1">Breakdown</button>
+  <nav class="controls" aria-label="Filters" data-i18n-aria-label="filters.label">
+    <div class="seg" role="radiogroup" aria-label="View" data-i18n-aria-label="view.label" id="view">
+      <button role="radio" data-view="usage" aria-checked="true" data-i18n="view.usage">Usage</button><button role="radio" data-view="breakdown" aria-checked="false" tabindex="-1" data-i18n="view.breakdown">Breakdown</button>
     </div>
-    <div class="seg" role="radiogroup" aria-label="Range" id="ranges">
-      <button role="radio" data-range="1d" aria-checked="false" tabindex="-1">Today</button><button role="radio" data-range="7d" aria-checked="true">7d</button><button role="radio" data-range="30d" aria-checked="false" tabindex="-1">30d</button><button role="radio" data-range="90d" aria-checked="false" tabindex="-1">90d</button><button role="radio" data-range="all" aria-checked="false" tabindex="-1">All</button><button role="radio" data-range="custom" aria-checked="false" tabindex="-1" aria-controls="custom-range">Custom</button>
+    <div class="seg" role="radiogroup" aria-label="Range" data-i18n-aria-label="range.label" id="ranges">
+      <button role="radio" data-i18n="range.1d" data-range="1d" aria-checked="false" tabindex="-1">Today</button><button role="radio" data-i18n="range.7d" data-range="7d" aria-checked="true">7d</button><button role="radio" data-i18n="range.30d" data-range="30d" aria-checked="false" tabindex="-1">30d</button><button role="radio" data-i18n="range.90d" data-range="90d" aria-checked="false" tabindex="-1">90d</button><button role="radio" data-i18n="range.all" data-range="all" aria-checked="false" tabindex="-1">All</button><button role="radio" data-i18n="range.custom" data-range="custom" aria-checked="false" tabindex="-1" aria-controls="custom-range">Custom</button>
     </div>
-    <div class="seg" role="radiogroup" aria-label="Measure" id="metric">
-      <button role="radio" data-metric="tokens" aria-checked="true">Tokens</button><button role="radio" data-metric="cost" aria-checked="false" tabindex="-1">Cost</button>
+    <div class="seg" role="radiogroup" aria-label="Measure" data-i18n-aria-label="metric.label" id="metric">
+      <button role="radio" data-metric="tokens" aria-checked="true" data-i18n="metric.tokens">Tokens</button><button role="radio" data-metric="cost" aria-checked="false" tabindex="-1" data-i18n="metric.cost">Cost</button>
     </div>
     <div class="filters-wrap">
       <button class="filter-btn" id="filters-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="filters-pop">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
-        Filters<span class="count" id="filters-count" hidden></span>
+        <span data-i18n="filters.btn">Filters</span><span class="count" id="filters-count" hidden></span>
       </button>
-      <div class="popover" id="filters-pop" role="dialog" aria-label="Filters" hidden>
+      <div class="popover" id="filters-pop" role="dialog" aria-label="Filters" data-i18n-aria-label="filters.label" hidden>
         <section class="pop-section">
-          <h3 class="pop-title" id="scope-title">Sessions</h3>
+          <h3 class="pop-title" id="scope-title" data-i18n="filters.sessions">Sessions</h3>
           <div class="opt-list" role="radiogroup" aria-labelledby="scope-title" id="scope">
-            <button role="radio" data-scope="all" aria-checked="true"><span class="dot" aria-hidden="true"></span><span><b>All sessions</b><small>Everything on the sources below</small></span></button>
-            <button role="radio" data-scope="worktrees" aria-checked="false" tabindex="-1"><span class="dot" aria-hidden="true"></span><span><b>Orca worktrees only</b><small>Sessions that ran inside a worktree</small></span></button>
+            <button role="radio" data-scope="all" aria-checked="true"><span class="dot" aria-hidden="true"></span><span><b data-i18n="filters.allSessions">All sessions</b><small data-i18n="filters.allSessionsDesc">Everything on the sources below</small></span></button>
+            <button role="radio" data-scope="worktrees" aria-checked="false" tabindex="-1"><span class="dot" aria-hidden="true"></span><span><b data-i18n="filters.worktrees">Orca worktrees only</b><small data-i18n="filters.worktreesDesc">Sessions that ran inside a worktree</small></span></button>
           </div>
         </section>
         <section class="pop-section" id="sec-providers" hidden>
-          <h3 class="pop-title" id="providers-title">Provider</h3>
+          <h3 class="pop-title" id="providers-title" data-i18n="filters.provider">Provider</h3>
           <div class="opt-list" role="radiogroup" aria-labelledby="providers-title" id="providers"></div>
         </section>
         <section class="pop-section" id="sec-models">
-          <h3 class="pop-title" id="models-title">Models</h3>
-          <label class="sr-only" for="model-search">Search models</label>
-          <input type="search" id="model-search" class="model-search" placeholder="Search models…" autocomplete="off">
-          <button class="link-btn" id="models-all">All models</button>
+          <h3 class="pop-title" id="models-title" data-i18n="filters.models">Models</h3>
+          <label class="sr-only" for="model-search" data-i18n="filters.searchModels">Search models</label>
+          <input type="search" id="model-search" class="model-search" placeholder="Search models…" data-i18n-placeholder="filters.searchModelsPlaceholder" autocomplete="off">
+          <button class="link-btn" id="models-all" data-i18n="filters.allModels">All models</button>
           <div class="model-list" role="group" aria-labelledby="models-title" id="models"></div>
         </section>
         <section class="pop-section" id="sec-hosts" hidden>
-          <h3 class="pop-title" id="hosts-title">Machine</h3>
+          <h3 class="pop-title" id="hosts-title" data-i18n="filters.machine">Machine</h3>
           <div class="opt-list" role="radiogroup" aria-labelledby="hosts-title" id="hosts"></div>
         </section>
         <section class="pop-section" id="sec-cache">
-          <label class="toggle"><input type="checkbox" id="cache" checked> Include cache tokens</label>
+          <label class="toggle"><input type="checkbox" id="cache" checked> <span data-i18n="filters.includeCache">Include cache tokens</span></label>
         </section>
-        <footer class="pop-foot"><button class="link-btn" id="filters-reset">Reset filters</button><button class="link-btn" id="filters-done">Done</button></footer>
+        <footer class="pop-foot"><button class="link-btn" id="filters-reset" data-i18n="filters.reset">Reset filters</button><button class="link-btn" id="filters-done" data-i18n="filters.done">Done</button></footer>
       </div>
     </div>
-    <div class="chips" id="chips" aria-label="Active filters"></div>
-    <button class="icon-btn" id="refresh" title="Rescan transcripts" aria-label="Rescan transcripts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
+    <div class="chips" id="chips" aria-label="Active filters" data-i18n-aria-label="filters.activeLabel"></div>
   </nav>
 
-  <section id="custom-range" class="custom-range" aria-label="Custom date range" hidden>
-    <label>Start date<input type="date" id="start-date" aria-describedby="date-hint date-error"></label>
-    <label>End date<input type="date" id="end-date" aria-describedby="date-hint date-error"></label>
-    <button id="date-apply" class="filter-btn">Apply</button>
-    <p id="date-hint" class="muted">Inclusive dates in your local time zone. Use the same date for one day.</p>
+  <section id="custom-range" class="custom-range" aria-label="Custom date range" data-i18n-aria-label="customRange.label" hidden>
+    <label><span data-i18n="customRange.startDate">Start date</span><input type="date" id="start-date" aria-describedby="date-hint date-error"></label>
+    <label><span data-i18n="customRange.endDate">End date</span><input type="date" id="end-date" aria-describedby="date-hint date-error"></label>
+    <button id="date-apply" class="filter-btn" data-i18n="customRange.apply">Apply</button>
+    <p id="date-hint" class="muted" data-i18n="customRange.hintDefault">Inclusive dates in your local time zone. Use the same date for one day.</p>
     <p id="date-error" class="date-error" role="alert" hidden></p>
   </section>
   <p id="selection-summary" class="muted" aria-live="polite"></p>
@@ -504,7 +615,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
   <p id="status" class="status" role="status" hidden></p>
   <p id="notice" class="notice" role="status" hidden></p>
   <p id="note" class="notice note" hidden></p>
-  <section id="sources" class="sources" aria-label="Sources" hidden></section>
+  <section id="sources" class="sources" aria-label="Sources" data-i18n-aria-label="sources.label" hidden></section>
   <div id="skeleton" class="skeleton" aria-hidden="true">
     <div class="sk-tiles"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <i class="sk-card tall"></i><i class="sk-card"></i>
@@ -528,68 +639,68 @@ button.src:disabled { cursor: progress; opacity: .7; }
           <div id="trend"></div>
         </div>
       </div>
-      <h2 class="sub-h">Tokens by type</h2>
+      <h2 class="sub-h" data-i18n="overview.tokensByType">Tokens by type</h2>
       <div id="typebar"></div>
       <ul class="legend" id="type-legend"></ul>
     </article>
 
     <article class="card">
-      <header><h2>Daily usage</h2><p class="muted" id="daily-sub"></p></header>
+      <header><h2 data-i18n="daily.title">Daily usage</h2><p class="muted" id="daily-sub"></p></header>
       <div id="daily"></div>
       <ul class="legend" id="daily-legend"></ul>
     </article>
 
     <div class="grid-2">
       <article class="card">
-        <header><h2>Activity</h2><span class="pill" id="peak"></span></header>
-        <p class="muted">Last 26 weeks with the selected filters, whatever the date range.</p>
+        <header><h2 data-i18n="activity.title">Activity</h2><span class="pill" id="peak"></span></header>
+        <p class="muted" data-i18n="activity.sub">Last 26 weeks with the selected filters, whatever the date range.</p>
         <div id="calendar" class="scroll-x"></div>
-        <div class="scale"><span class="muted">Less</span><i class="cell q0"></i><i class="cell q1"></i><i class="cell q2"></i><i class="cell q3"></i><i class="cell q4"></i><span class="muted">More</span></div>
+        <div class="scale"><span class="muted" data-i18n="activity.less">Less</span><i class="cell q0"></i><i class="cell q1"></i><i class="cell q2"></i><i class="cell q3"></i><i class="cell q4"></i><span class="muted" data-i18n="activity.more">More</span></div>
       </article>
       <article class="card">
-        <header><h2>Rhythm</h2></header>
-        <p class="muted">When you work in the date range, by weekday and hour.</p>
+        <header><h2 data-i18n="rhythm.title">Rhythm</h2></header>
+        <p class="muted" data-i18n="rhythm.sub">When you work in the date range, by weekday and hour.</p>
         <div id="punch" class="scroll-x"></div>
       </article>
     </div>
 
     <article class="card">
-      <header><h2>Ranking</h2>
-        <div class="seg" role="radiogroup" aria-label="Rank by" id="bd-mode"><button role="radio" data-mode="model" aria-checked="true">By model</button><button role="radio" data-mode="day" aria-checked="false" tabindex="-1">By day</button><button role="radio" data-mode="day-model" aria-checked="false" tabindex="-1">Date × model</button></div>
+      <header><h2 data-i18n="ranking.title">Ranking</h2>
+        <div class="seg" role="radiogroup" aria-label="Rank by" data-i18n-aria-label="ranking.rankBy" id="bd-mode"><button role="radio" data-mode="model" aria-checked="true" data-i18n="ranking.byModel">By model</button><button role="radio" data-mode="day" aria-checked="false" tabindex="-1" data-i18n="ranking.byDay">By day</button><button role="radio" data-mode="day-model" aria-checked="false" tabindex="-1" data-i18n="ranking.dayModel">Date × model</button></div>
       </header>
-      <label class="rank-sort" for="rank-sort">Sort rows
-        <select id="rank-sort"><option value="default">Default</option><option value="date-desc">Date: newest first</option><option value="date-asc">Date: oldest first</option><option value="model-asc">Model: A–Z</option><option value="tokens-desc">Tokens: highest first</option><option value="tokens-asc">Tokens: lowest first</option></select>
+      <label class="rank-sort" for="rank-sort"><span data-i18n="ranking.sortRows">Sort rows</span>
+        <select id="rank-sort"><option value="default" data-i18n="ranking.sort.default">Default</option><option value="date-desc" data-i18n="ranking.sort.dateDesc">Date: newest first</option><option value="date-asc" data-i18n="ranking.sort.dateAsc">Date: oldest first</option><option value="model-asc" data-i18n="ranking.sort.modelAsc">Model: A–Z</option><option value="tokens-desc" data-i18n="ranking.sort.tokensDesc">Tokens: highest first</option><option value="tokens-asc" data-i18n="ranking.sort.tokensAsc">Tokens: lowest first</option></select>
       </label>
       <p id="rank-note" class="muted"></p>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Usage ranking, scroll sideways for more columns"><table class="bd" id="breakdown"></table></div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Usage ranking, scroll sideways for more columns" data-i18n-aria-label="ranking.tableLabel"><table class="bd" id="breakdown"></table></div>
     </article>
 
     <div class="grid-2">
       <article class="card">
-        <header><h2>Token mix</h2></header>
+        <header><h2 data-i18n="mix.title">Token mix</h2></header>
         <div class="mix"><div id="donut"></div><ul class="legend legend-col" id="mix-legend"></ul></div>
       </article>
       <article class="card">
-        <header><h2>Projects</h2></header>
+        <header><h2 data-i18n="projects.title">Projects</h2></header>
         <div id="projects"></div>
       </article>
     </div>
 
-    <p class="footnote muted">Read from Claude Code and Codex transcripts and the local OpenCode database on this machine, including Orca's account homes, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
+    <p class="footnote muted" data-i18n="footnote.usage">Read from Claude Code and Codex transcripts, local OpenCode and Antigravity CLI databases, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
   </section>
-  <section id="bd" aria-label="Breakdown" hidden>
+  <section id="bd" aria-label="Breakdown" data-i18n-aria-label="bd.label" hidden>
     <p id="bd-status" class="status" role="status" hidden></p>
-    <button id="bd-stale" class="stale" hidden>New usage since this view · Update</button>
+    <button id="bd-stale" class="stale" hidden data-i18n="bd.stale">New usage since this view · Update</button>
     <div id="bd-body" hidden>
       <article class="card" id="bd-head"></article>
       <article class="card">
-        <header><h2>Where it went</h2><span class="muted small">Projects › folders › files, commands and tools</span></header>
-        <nav class="crumbs" id="bd-crumbs" aria-label="Location"></nav>
+        <header><h2 data-i18n="bd.whereTitle">Where it went</h2><span class="muted small" data-i18n="bd.whereSub">Projects › folders › files, commands and tools</span></header>
+        <nav class="crumbs" id="bd-crumbs" aria-label="Location" data-i18n-aria-label="bd.locationLabel"></nav>
         <div id="bd-tree"></div>
       </article>
       <section aria-labelledby="bd-find-title" class="findings-wrap">
-        <h2 id="bd-find-title">Patterns worth a look</h2>
-        <p class="muted small">Each card is one pattern and what it cost. They overlap, so they don't add up. Explain gives you a prompt for your own agent to find the cause.</p>
+        <h2 id="bd-find-title" data-i18n="bd.findingsTitle">Patterns worth a look</h2>
+        <p class="muted small" data-i18n="bd.findingsSub">Each card is one pattern and what it cost. They overlap, so they don't add up. Explain gives you a prompt for your own agent to find the cause.</p>
         <div class="findings" id="bd-findings"></div>
       </section>
       <article class="card" id="bd-not" hidden></article>
@@ -597,20 +708,37 @@ button.src:disabled { cursor: progress; opacity: .7; }
     </div>
   </section>
 
-  <section id="prices" class="prices" aria-label="Prices" hidden></section>
+  <section id="prices" class="prices" aria-label="Prices" data-i18n-aria-label="prices.label" hidden></section>
+  </div>
+
+  <dialog id="session-picker" aria-labelledby="session-picker-title">
+    <header>
+      <h2 id="session-picker-title" data-i18n="session.choose">Choose session</h2>
+      <form method="dialog"><button class="icon-btn" aria-label="Close" data-i18n-aria-label="sync.close">✕</button></form>
+    </header>
+    <label for="session-search" class="sr-only" data-i18n="session.searchLabel">Search sessions</label>
+    <input type="search" id="session-search" class="session-search" maxlength="300" autocomplete="off" autofocus placeholder="Search titles or projects" data-i18n-placeholder="session.search">
+    <p id="session-picker-status" class="muted" role="status"></p>
+    <div id="session-results" class="session-results"></div>
+    <footer>
+      <button type="button" id="session-clear" class="link-btn" data-i18n="session.clear">Clear selection</button>
+      <button type="button" id="session-prev" class="filter-btn" data-i18n="session.previous">Previous</button>
+      <button type="button" id="session-next" class="filter-btn" data-i18n="session.next">Next</button>
+    </footer>
+  </dialog>
 
   <dialog id="sync-dlg" aria-labelledby="sync-title">
-    <header><h2 id="sync-title">Sync prices</h2><button class="icon-btn" data-close aria-label="Close">✕</button></header>
-    <p class="muted small">Fetches public price lists from LiteLLM and models.dev. Nothing about your usage is sent. Only the rows you tick are applied, and Undo puts the previous prices back.</p>
+    <header><h2 id="sync-title" data-i18n="sync.title">Sync prices</h2><button class="icon-btn" data-close aria-label="Close" data-i18n-aria-label="sync.close">✕</button></header>
+    <p class="muted small" data-i18n="sync.desc">Fetches public price lists from LiteLLM and models.dev. Nothing about your usage is sent. Only the rows you tick are applied, and Undo puts the previous prices back.</p>
     <div id="sync-body" class="dlg-body"></div>
-    <footer><button class="btn" data-close>Cancel</button><button class="btn primary" id="sync-apply" disabled>Apply ticked</button></footer>
+    <footer><button class="btn" data-close data-i18n="sync.cancel">Cancel</button><button class="btn primary" id="sync-apply" disabled data-i18n="sync.apply">Apply ticked</button></footer>
   </dialog>
 
   <dialog id="explain-dlg" aria-labelledby="explain-title">
-    <header><h2 id="explain-title">Explain this pattern</h2><button class="icon-btn" data-close aria-label="Close">✕</button></header>
-    <p class="muted small">Paste this into Claude Code or Codex in any folder. The agent reads the transcript excerpts listed in the prompt and sends them to its model provider, like any other file it reads.</p>
-    <textarea id="explain-text" readonly rows="12" spellcheck="false" aria-label="Prompt"></textarea>
-    <footer><span class="muted small" id="explain-size"></span><button class="btn" data-close>Close</button><button class="btn primary" id="explain-copy">Copy prompt</button></footer>
+    <header><h2 id="explain-title" data-i18n="explain.title">Explain this pattern</h2><button class="icon-btn" data-close aria-label="Close" data-i18n-aria-label="explain.close">✕</button></header>
+    <p class="muted small" data-i18n="explain.desc">Paste this into Claude Code or Codex in any folder. The agent reads the transcript excerpts listed in the prompt and sends them to its model provider, like any other file it reads.</p>
+    <textarea id="explain-text" readonly rows="12" spellcheck="false" aria-label="Prompt" data-i18n-aria-label="explain.promptLabel"></textarea>
+    <footer><span class="muted small" id="explain-size"></span><button class="btn" data-close data-i18n="explain.close">Close</button><button class="btn primary" id="explain-copy" data-i18n="explain.copy">Copy prompt</button></footer>
   </dialog>
   <div id="tip" class="tip" role="tooltip" hidden></div>
 </main>
@@ -684,10 +812,998 @@ function trim(x) {
 // Display names per provider (the `provider` column of a usage record), for the panel, the worker and
 // Explain prompts. Pure, and bundled into the panel by scripts/build.mjs. A provider added to the
 // scanner gets its name here.
-const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' })
+const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity CLI' })
 
 function providerLabel(provider, fallback = provider) {
   return Object.hasOwn(PROVIDER_LABELS, provider) ? PROVIDER_LABELS[provider] : fallback
+}
+
+// src/panel/i18n.js
+// Lightweight zero-dependency i18n for the panel. Defaults to English so tests and
+// non-Chinese environments stay unchanged; switches to zh-CN via navigator.language or user toggle.
+
+const LOCALE_KEY = 'usage-insights.locale'
+
+const MESSAGES = {
+  en: {
+    'token.input': 'Input',
+    'token.output': 'Output',
+    'token.cacheRead': 'Cache read',
+    'token.cacheWrite': 'Cache write',
+    'token.uncachedInput': 'Uncached input',
+    'token.tokens': 'Tokens',
+    'token.tokensLower': 'tokens',
+    'token.total': 'Total',
+    'token.cost': 'Cost',
+    'token.share': 'Share',
+
+    'months': ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    'weekdays': ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+
+    'chart.noUsage': 'No usage yet',
+    'chart.dailyUsage': 'Daily usage',
+    'chart.calendar': 'Daily activity calendar',
+    'chart.punchCard': 'Activity by weekday and hour',
+    'chart.tokenMix': 'Token mix',
+    'chart.ranking': 'Ranking',
+    'chart.trend': 'Trend',
+    'chart.dailyTrendByProvider': 'Daily trend by provider',
+    'chart.tokensByType': 'Tokens by type',
+    'chart.hourSuffix': 'h',
+    'chart.unknown': 'Unknown',
+
+    'hero.title': 'Usage Insights',
+    'hero.global': 'Global usage',
+    'dashboard.scope': 'Usage scope',
+    'hero.reading': 'Reading local agent usage…',
+    'hero.updated': 'Updated {time}',
+    'hero.tokensTitle': '{count} tokens',
+    'hero.allHistory': 'All history',
+    'hero.includesCache': 'Includes cache tokens',
+    'hero.excludesCache': 'Excludes cache tokens',
+    'hero.selectionSummary': '{span} · {zone} · {cache} · all accounts combined',
+    'hero.sub': 'tokens · {cost}{plus} est.',
+
+    'session.title': 'Selected session',
+    'session.untitled': 'Untitled session',
+    'session.choose': 'Choose session',
+    'session.change': 'Change session',
+    'session.hint': 'Choose a session to see its cumulative usage.',
+    'session.searchLabel': 'Search sessions',
+    'session.search': 'Search titles or projects',
+    'session.loading': 'Loading session usage…',
+    'session.empty': 'No sessions with recorded usage.',
+    'session.noMatches': 'No sessions match your search.',
+    'session.unavailable': 'No recorded usage for this selection in the enabled sources.',
+    'session.error': 'Could not load session usage.',
+    'session.totalTokens': 'Total tokens',
+    'session.unpriced': 'Cost unavailable',
+    'session.clear': 'Clear selection',
+    'session.previous': 'Previous',
+    'session.next': 'Next',
+    'session.modelRanking': 'Model usage ranking',
+    'session.activity': 'Session activity',
+    'session.byMinute': '{n}-minute intervals',
+    'session.byDay': '{n}-day intervals',
+    'session.latestBucket': 'Latest',
+    'session.peakBucket': 'Peak',
+    'session.peak': 'Peak {total} at {time}',
+    'session.context': 'Context',
+    'session.noContext': 'No request data',
+    'session.contextLatest': 'Latest recorded request',
+    'session.contextMix': 'Composition (estimated)',
+    'session.contextInstructions': 'System and project instructions',
+    'session.contextHistory': 'Conversation history',
+    'session.contextTools': 'Tools',
+    'session.contextSummary': 'Compaction summary',
+    'session.contextOther': 'Other / unknown',
+    'session.contextTurns': 'Usage by turn',
+    'session.contextTurn': 'Turn {n}',
+    'session.contextTurnLabel': 'Turn',
+    'session.contextFirst': 'First request',
+    'session.contextCompacted': 'Compacted',
+    'session.contextCompactions': 'Compactions: {n}',
+    'session.performance': 'Performance',
+    'session.noPerformance': 'No timings',
+    'session.ttft': 'Avg. first token',
+    'session.generationTps': 'Avg. generation TPS',
+    'session.turnTps': 'Avg. end-to-end TPS',
+    'session.turnDuration': 'Avg. turn duration',
+    'session.requestDuration': 'Avg. request duration',
+    'session.samples': '{n} samples',
+    'session.seconds': '{n} s',
+    'session.millis': '{n} ms',
+    'session.tokPerSecond': '{n} tok/s',
+    'session.turnTpsNote': 'End-to-end rate includes time spent on tools and waits within the turn.',
+
+    'view.label': 'View',
+    'view.usage': 'Usage',
+    'view.breakdown': 'Breakdown',
+
+    'range.label': 'Range',
+    'range.1d': 'Today',
+    'range.7d': '7d',
+    'range.30d': '30d',
+    'range.90d': '90d',
+    'range.all': 'All',
+    'range.custom': 'Custom',
+
+    'metric.label': 'Measure',
+    'metric.tokens': 'Tokens',
+    'metric.cost': 'Cost',
+
+    'filters.label': 'Filters',
+    'filters.btn': 'Filters',
+    'filters.sessions': 'Sessions',
+    'filters.allSessions': 'All sessions',
+    'filters.allSessionsDesc': 'Everything on the sources below',
+    'filters.worktrees': 'Orca worktrees only',
+    'filters.worktreesDesc': 'Sessions that ran inside a worktree',
+    'filters.provider': 'Provider',
+    'filters.models': 'Models',
+    'filters.searchModels': 'Search models',
+    'filters.searchModelsPlaceholder': 'Search models…',
+    'filters.allModels': 'All models',
+    'filters.machine': 'Machine',
+    'filters.includeCache': 'Include cache tokens',
+    'filters.reset': 'Reset filters',
+    'filters.done': 'Done',
+    'filters.activeLabel': 'Active filters',
+    'filters.activeCount': 'Filters, {count} active',
+    'filters.allMachines': 'All machines',
+    'filters.allProviders': 'All providers',
+
+    'lang.toggle': '中文',
+    'lang.toggleTitle': 'Switch language to 简体中文',
+    'refresh.title': 'Rescan transcripts',
+
+    'customRange.label': 'Custom date range',
+    'customRange.startDate': 'Start date',
+    'customRange.endDate': 'End date',
+    'customRange.apply': 'Apply',
+    'customRange.hintDefault': 'Inclusive dates in your local time zone. Use the same date for one day.',
+    'customRange.hintZone': 'Inclusive local dates ({zone}). Use the same date for one day.',
+
+    'sources.label': 'Sources',
+    'overview.tokensByType': 'Tokens by type',
+    'daily.title': 'Daily usage',
+    'activity.title': 'Activity',
+    'activity.sub': 'Last 26 weeks with the selected filters, whatever the date range.',
+    'activity.less': 'Less',
+    'activity.more': 'More',
+    'activity.best': 'Best: {day} · {total}',
+    'rhythm.title': 'Rhythm',
+    'rhythm.sub': 'When you work in the date range, by weekday and hour.',
+
+    'ranking.title': 'Ranking',
+    'ranking.rankBy': 'Rank by',
+    'ranking.byModel': 'By model',
+    'ranking.byDay': 'By day',
+    'ranking.dayModel': 'Date × model',
+    'ranking.sortRows': 'Sort rows',
+    'ranking.sort.default': 'Default',
+    'ranking.sort.dateDesc': 'Date: newest first',
+    'ranking.sort.dateAsc': 'Date: oldest first',
+    'ranking.sort.modelAsc': 'Model: A–Z',
+    'ranking.sort.tokensDesc': 'Tokens: highest first',
+    'ranking.sort.tokensAsc': 'Tokens: lowest first',
+    'ranking.tableLabel': 'Usage ranking, scroll sideways for more columns',
+
+    'mix.title': 'Token mix',
+    'projects.title': 'Projects',
+    'footnote.usage': 'Read from Claude Code and Codex transcripts, local OpenCode and Antigravity CLI databases, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.',
+
+    'bd.label': 'Breakdown',
+    'bd.stale': 'New usage since this view · Update',
+    'bd.whereTitle': 'Where it went',
+    'bd.whereSub': 'Projects › folders › files, commands and tools',
+    'bd.locationLabel': 'Location',
+    'bd.findingsTitle': 'Patterns worth a look',
+    'bd.findingsSub': 'Each card is one pattern and what it cost. They overlap, so they don\'t add up. Explain gives you a prompt for your own agent to find the cause.',
+    'bd.splitting': 'Splitting your usage by file, command and tool… The first run reads the transcripts in this range and takes a few seconds.',
+    'bd.readingFiles': 'Reading transcripts… {done} of {total} files. This view updates when it\'s done.',
+
+    'prices.label': 'Prices',
+    'sync.title': 'Sync prices',
+    'sync.desc': 'Fetches public price lists from LiteLLM and models.dev. Nothing about your usage is sent. Only the rows you tick are applied, and Undo puts the previous prices back.',
+    'sync.close': 'Close',
+    'sync.cancel': 'Cancel',
+    'sync.apply': 'Apply ticked',
+    'sync.fetching': 'Fetching LiteLLM and models.dev…',
+
+    'explain.title': 'Explain this pattern',
+    'explain.desc': 'Paste this into Claude Code or Codex in any folder. The agent reads the transcript excerpts listed in the prompt and sends them to its model provider, like any other file it reads.',
+    'explain.promptLabel': 'Prompt',
+    'explain.close': 'Close',
+    'explain.copy': 'Copy prompt',
+    'explain.copied': 'Copied',
+    'explain.copyFallback': 'Press Ctrl+C to copy',
+    'explain.building': 'Building the prompt…',
+    'explain.estTokens': '≈ {tokens} tokens for your agent to read it',
+
+    'bucket.startup.label': 'Session start',
+    'bucket.startup.tip': 'System prompt, tool definitions and memory files loaded before your first message.',
+    'bucket.tools.label': 'Tool results',
+    'bucket.tools.tip': 'File reads, command output and other tool results, paid for again on every turn they stay in context.',
+    'bucket.messages.label': 'Your messages',
+    'bucket.messages.tip': 'What you typed, kept in context.',
+    'bucket.injected.label': 'Injected context',
+    'bucket.injected.tip': 'Reminders, attachments and hook output the harness adds to the conversation.',
+    'bucket.replies.label': 'Earlier replies',
+    'bucket.replies.tip': 'The model\'s own earlier answers, re-read on every turn.',
+    'bucket.compaction.label': 'Compaction summaries',
+    'bucket.compaction.tip': 'Summaries written when a long session was compacted.',
+    'bucket.rebuilds.label': 'Cache rebuilds',
+    'bucket.rebuilds.tip': 'Context written to the cache again after it expired, after a model switch, or after compaction.',
+    'bucket.output.label': 'Output',
+    'bucket.output.tip': 'Tokens the model wrote: answers, tool calls and thinking.',
+    'bucket.unattributed.label': 'Unattributed',
+    'bucket.unattributed.tip': 'Context growth the transcript doesn\'t explain.',
+
+    'reason.ssh.label': 'On SSH hosts',
+    'reason.ssh.next': 'Breakdown reads transcripts on this machine only. SSH usage still counts in the total.',
+    'reason.opencode.label': 'OpenCode sessions',
+    'reason.opencode.next': 'Breakdown reads Claude Code and Codex transcripts. OpenCode usage still counts in the total.',
+    'reason.antigravity.label': 'Antigravity CLI sessions',
+    'reason.antigravity.next': 'Antigravity CLI usage is included in totals. Breakdown currently reads Claude Code and Codex transcripts.',
+    'reason.zstd.label': 'Compressed Codex files',
+    'reason.zstd.next': 'This Orca\'s Node.js can\'t read .zst files. Updating Orca fixes it.',
+    'reason.too-large.label': 'Files too large',
+    'reason.too-large.next': 'Compressed transcripts over 64 MB are skipped.',
+    'reason.parse.label': 'Files that couldn\'t be read',
+    'reason.parse.next': 'See the This machine status above for which files failed.',
+    'reason.unmatched.label': 'No transcript detail',
+    'reason.unmatched.next': 'Usage whose transcript lines are gone or trimmed, so it can be counted but not split.',
+    'reason.unpriced.label': 'Unpriced models',
+    'reason.unpriced.next': 'Add their prices in price-overrides.json (see the README).',
+    'reason.unpricedModels': ' Models: {models}{ellipsis}.',
+
+    'finding.large-results.title': 'Large tool result kept in context',
+    'finding.large-results.what': 'Output from this target stayed in context and was paid for on later turns.',
+    'finding.repeat-reads.title': 'Same file read again',
+    'finding.repeat-reads.what': 'This file was read again with no edit in between.',
+    'finding.cache-expired.title': 'Cache expired after a break',
+    'finding.cache-expired.what': 'After a pause longer than the cache lifetime, the whole context was written to the cache again.',
+    'finding.none': 'No pattern above $1 in this range.',
+    'finding.costLabel': 'Cost of this pattern',
+    'finding.explain': 'Explain…',
+    'finding.sessionOne': '{count} session',
+    'finding.sessionMany': '{count} sessions',
+    'finding.lastSeen': 'last seen {date}',
+
+    'syncStatus.agree': 'Both agree',
+    'syncStatus.disagree': 'Sources disagree',
+    'syncStatus.single': 'One source only',
+    'syncStatus.flagged': 'Check this',
+    'syncStatus.new': 'New model',
+    'syncStatus.removed': 'No source lists it',
+    'syncStatus.overridden': 'Set in your overrides file',
+
+    'field.input': 'Input',
+    'field.output': 'Output',
+    'field.cacheRead': 'Cache read',
+    'field.cacheWrite.5m': 'Cache write (5 min)',
+    'field.cacheWrite.1h': 'Cache write (1 h)',
+    'field.cacheWrite.default': 'Cache write',
+    'field.tierWhole': 'Rates for prompts over {k}k',
+    'field.tierField': '{field}, prompts over {k}k',
+
+    'bd.spendByBucket': 'Spend by bucket',
+    'bd.spent': 'Spent',
+    'bd.brokenDownPartial': '{analysed} broken down · {rest} not analysed (below)',
+    'bd.brokenDownAll': 'All of it broken down',
+    'bd.allProjects': 'All projects',
+    'bd.moreRows': '+ {count} more · {usd}',
+    'bd.nothingAnalysed': 'Nothing analysed here in this range.',
+    'bd.notAnalysedTitle': 'Not analysed',
+    'bd.turns': '{count} turns',
+
+    'own.startup': 'Session start',
+    'own.replies': 'Earlier replies',
+    'own.output': 'Output',
+    'own.unattributed': 'Unattributed',
+    'own.other': '(other)',
+    'own.rebuild:idle': 'Cache rebuilt after a break',
+    'own.rebuild:model': 'Cache rebuilt after a model switch',
+    'own.rebuild:compaction': 'Cache rebuilt after compaction',
+    'own.rebuild:other': 'Other cache rewrites',
+
+    'kind.file': 'file',
+    'kind.command': 'command',
+    'kind.agent': 'subagent',
+    'kind.web': 'web',
+    'kind.mcp': 'MCP',
+    'kind.tool': 'tool',
+    'kind.messages': 'message',
+    'kind.injected': 'injected',
+    'kind.summary': 'summary',
+
+    'legend.est': '≈ estimated split ({share} of the analysed cost)',
+    'legend.unpriced': '+ some models unpriced',
+    'legend.unmeasurable': '— can’t be measured',
+    'legend.dedupe': '{usd} of repeated history from resumed sessions left out',
+    'legend.explain': '{usd} from Explain sessions, not in findings',
+
+    'price.synced': 'Prices: synced {date}{from}',
+    'price.syncedFrom': ' from {sources}',
+    'price.bundled': 'Prices: bundled {date}',
+    'price.overrides': 'your overrides ({models}{aliases})',
+    'price.modelOne': '{count} model',
+    'price.modelMany': '{count} models',
+    'price.aliasOne': '{count} alias',
+    'price.aliasMany': '{count} aliases',
+    'price.overridesProblems': 'Overrides file: {problems}{ellipsis}',
+    'price.syncBtn': 'Sync prices…',
+    'price.undoBtn': 'Undo',
+    'price.resetBtn': 'Reset to bundled',
+
+    'sync.sourceOk': '{rows} prices for your models',
+    'sync.sourceFailed': 'failed',
+    'sync.impact': 'Last 30 days: <strong>{before}</strong> now → <strong>{after}</strong> with the pre-ticked changes.',
+    'sync.remove': 'Remove',
+    'sync.colPrice': 'Price per 1M tokens',
+    'sync.colNow': 'Now',
+    'sync.colNew': 'New',
+    'sync.applyAria': 'Apply {model} {field}',
+    'sync.allMatch': 'Your prices match the sources for every model you use.',
+    'sync.matchingOne': '{count} more price matches what you use now and is not listed.',
+    'sync.matchingMany': '{count} more prices match what you use now and are not listed.',
+    'sync.flaggedNote': '“Check this” means a change of 10× or more, a zero price on a paid model, or a per-token price this plugin doesn’t know yet. These are never pre-ticked.',
+
+    'live.refreshed': 'Refreshed. {total} tokens in range.',
+    'live.folderOn': 'Folder counted again.',
+    'live.folderOff': 'Folder left out.',
+    'live.pricesUndo': 'Previous prices restored.',
+    'live.pricesReset': 'Bundled prices restored.',
+    'live.pricesAppliedOne': '{count} price applied.',
+    'live.pricesAppliedMany': '{count} prices applied.',
+
+    'err.loadUsage': 'Couldn\'t load usage: {err}',
+    'err.noOrca': 'Orca host is not available.',
+    'err.toggleFolder': 'Couldn\'t change the folder: {err}',
+    'err.buildBreakdown': 'Couldn\'t build the breakdown: {err}',
+    'err.changePrices': 'Couldn\'t change prices: {err}',
+    'err.fetchPrices': 'Couldn\'t fetch prices: {err}',
+    'err.stalePrices': 'Prices changed since this sync. Sync again.',
+    'err.applyPrices': 'Couldn\'t apply: {err}',
+    'err.buildPrompt': 'Couldn\'t build the prompt: {err}',
+    'err.dateRange': 'Pick a start date on or after {min} and an end date no later than today, with the start on or before the end ({err}).',
+
+    'cache.title': 'Cache',
+    'cache.note': 'As recorded, whether or not totals include cache tokens',
+    'cache.hitRate': 'Hit rate',
+    'cache.hitFormula': 'read ÷ (read + write + uncached)',
+    'cache.reuse': 'Reuse',
+    'cache.reuseFormula': 'read ÷ (read + uncached)',
+    'cache.ariaLabel': 'Cache hit rate {hit}, reuse {reuse}',
+    'cache.label': 'Cache hit rate',
+    'cache.sub': '{reuse} reuse · {written} written',
+
+    'chip.worktrees': 'Worktrees only',
+    'chip.models': 'Models: {models}',
+    'chip.noModels': 'No models selected',
+    'chip.noCache': 'No cache tokens',
+    'chip.remove': 'Remove filter: {label}',
+
+    'host.thisMachine': 'This machine',
+    'ago.never': 'never',
+    'ago.justNow': 'just now',
+    'ago.min': '{n} min ago',
+    'ago.hour': '{n} h ago',
+    'ago.day': '{n} d ago',
+
+    'state.empty': 'No transcripts',
+    'state.off': 'Turned off',
+    'state.ok': 'Up to date',
+    'state.warning': 'Warning',
+    'state.error': 'Error',
+    'state.loading': 'Loading…',
+
+    'src.transcripts': 'Transcripts',
+    'src.root': 'root',
+    'src.type.orca': 'Orca root',
+    'src.type.default': 'Default',
+    'src.type.environment': 'Env root',
+    'src.type.extra': 'Folder',
+    'src.noDb': 'no database',
+    'src.noTranscripts': 'no transcripts',
+    'src.noDbCap': 'No database',
+    'src.noTranscriptsCap': 'No transcripts',
+    'src.turnedOff': 'turned off',
+    'src.connecting': 'connecting…',
+    'src.failed': 'failed',
+    'src.checkSettings': 'check settings',
+    'src.turnsAgo': '{turns} turns · {ago}',
+    'src.sourcePrefix': 'Source: {source}',
+    'src.filesCount': '{count} files',
+    'src.scannedIn': 'scanned in {ms} ms',
+    'src.latestUsage': 'Latest recorded usage: {time}',
+    'src.clickOff': 'Click to leave this folder out',
+    'src.clickOn': 'Click to count this folder again',
+    'src.localSummary': '{count} local {unit}{off}{warn}',
+    'src.sourceOne': 'source',
+    'src.sourceMany': 'sources',
+    'src.summaryOff': ' · {count} off',
+    'src.summaryWarn': ' · {count} {unit}',
+    'src.warnOne': 'warning',
+    'src.warnMany': 'warnings',
+    'src.hint': 'Click a folder to leave it out. Add folders or SSH hosts in Settings → Plugins → Usage Insights.',
+    'src.scopeFallback': '{err} Showing all usage instead.',
+
+    'models.empty': 'No matching models.',
+    'time.local': 'local time',
+    'status.noUsageMatch': 'No recorded usage matches these dates and filters. Try another range, choose All models, or reset the filters.',
+
+    'tile.tokens': 'Tokens',
+    'tile.tokensSub': '{in} in · {out} out',
+    'tile.estCost': 'Est. cost',
+    'tile.someUnpriced': 'some models unpriced',
+    'tile.apiPrices': 'at API list prices',
+    'tile.today': 'Today',
+    'tile.sessionsTurns': 'Sessions / turns',
+    'tile.streak': 'Streak',
+    'tile.streakOne': '{count} day',
+    'tile.streakMany': '{count} days',
+    'tile.streakLongest': 'longest {count}',
+
+    'daily.subCost': 'Estimated cost by day, at API list prices.',
+    'daily.subWithCache': 'Input, output, cache read and cache write by day.',
+    'daily.subNoCache': 'Input and output by day (cache tokens left out of every total).',
+
+    'ov.sessionsTurns': '{sessions} sessions · {turns} turns',
+    'ov.sessions': '{count} sessions',
+    'ov.unpriced': 'unpriced',
+    'ov.costUnpriced': 'cost unpriced',
+    'ov.tokensUnit': '{count} tokens',
+    'ov.ofTokens': '{pct} of tokens',
+    'ov.trendCost': 'Daily cost by provider',
+    'ov.trendTokens': 'Daily tokens by provider',
+    'ov.processedTokens': 'Processed tokens',
+    'ov.cacheSavings': 'Cache savings',
+
+    'rank.noteDetailed': 'Exact token counts as recorded. Total {cache} cache tokens.',
+    'rank.noteSummary': 'Totals {cache} cache tokens. Hover a token count for its exact value.',
+    'rank.includes': 'includes',
+    'rank.excludes': 'excludes',
+    'rank.include': 'include',
+    'rank.exclude': 'exclude',
+    'rank.colDate': 'Date',
+    'rank.colProvider': 'Provider',
+    'rank.colModel': 'Model',
+    'rank.colInput': 'Input',
+    'rank.colOutput': 'Output',
+    'rank.colCacheRead': 'Cache read',
+    'rank.colCacheWrite': 'Cache write',
+    'rank.colTotal': 'Total',
+    'rank.colCost': 'Cost',
+    'rank.colDay': 'Day',
+    'rank.colShare': 'Share',
+    'rank.colTokens': 'Tokens',
+    'rank.noRows': 'No recorded usage matches these dates and filters.',
+
+    'note.pricing120': 'Prices now come from a per-model catalog with tiers and 1-hour cache writes, so some costs differ from earlier versions.',
+    'note.gotIt': 'Got it',
+  },
+
+  'zh-CN': {
+    'token.input': '输入',
+    'token.output': '输出',
+    'token.cacheRead': '缓存读取',
+    'token.cacheWrite': '缓存写入',
+    'token.uncachedInput': '未缓存输入',
+    'token.tokens': 'Tokens',
+    'token.tokensLower': 'tokens',
+    'token.total': '总计',
+    'token.cost': '费用',
+    'token.share': '占比',
+
+    'months': ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+    'weekdays': ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+
+    'chart.noUsage': '暂无用量数据',
+    'chart.dailyUsage': '每日用量',
+    'chart.calendar': '每日活跃日历',
+    'chart.punchCard': '按星期与小时分布的活跃度',
+    'chart.tokenMix': 'Token 构成',
+    'chart.ranking': '排行',
+    'chart.trend': '趋势',
+    'chart.dailyTrendByProvider': '各提供商每日趋势',
+    'chart.tokensByType': '按类型分布的 Tokens',
+    'chart.hourSuffix': '时',
+    'chart.unknown': '未知',
+
+    'hero.title': 'Usage Insights',
+    'hero.global': '全局用量',
+    'dashboard.scope': '用量范围',
+    'hero.reading': '正在读取本地 Agent 用量…',
+    'hero.updated': '更新于 {time}',
+    'hero.tokensTitle': '{count} tokens',
+    'hero.allHistory': '全部历史',
+    'hero.includesCache': '包含缓存 tokens',
+    'hero.excludesCache': '不含缓存 tokens',
+    'hero.selectionSummary': '{span} · {zone} · {cache} · 已合并所有账户',
+    'hero.sub': 'tokens · 估算 {cost}{plus}',
+
+    'session.title': '所选会话',
+    'session.untitled': '未命名会话',
+    'session.choose': '选择会话',
+    'session.change': '切换会话',
+    'session.hint': '选择会话后，即可查看它的累计用量。',
+    'session.searchLabel': '搜索会话',
+    'session.search': '搜索标题或项目',
+    'session.loading': '正在读取会话用量…',
+    'session.empty': '没有已记录用量的会话。',
+    'session.noMatches': '没有符合搜索条件的会话。',
+    'session.unavailable': '已启用的数据来源中没有这条会话的用量记录。',
+    'session.error': '无法加载会话用量。',
+    'session.totalTokens': '累计 Tokens',
+    'session.unpriced': '暂无费用估算',
+    'session.clear': '清除选择',
+    'session.previous': '上一页',
+    'session.next': '下一页',
+    'session.modelRanking': '模型用量排行',
+    'session.activity': '会话活动',
+    'session.byMinute': '每 {n} 分钟',
+    'session.byDay': '每 {n} 天',
+    'session.latestBucket': '最近用量',
+    'session.peakBucket': '峰值',
+    'session.peak': '峰值 {total} · {time}',
+    'session.context': '上下文',
+    'session.noContext': '暂无请求数据',
+    'session.contextLatest': '最近一次已记录的请求',
+    'session.contextMix': '占用分布（估算）',
+    'session.contextInstructions': '系统与项目指令',
+    'session.contextHistory': '对话历史',
+    'session.contextTools': '工具',
+    'session.contextSummary': '压缩摘要',
+    'session.contextOther': '其他 / 未知',
+    'session.contextTurns': '每轮占用',
+    'session.contextTurn': '第 {n} 轮',
+    'session.contextTurnLabel': '轮次',
+    'session.contextFirst': '首请求',
+    'session.contextCompacted': '已压缩',
+    'session.contextCompactions': '压缩 {n} 次',
+    'session.performance': '性能',
+    'session.noPerformance': '暂无计时',
+    'session.ttft': '平均首 Token 延时',
+    'session.generationTps': '平均生成 TPS',
+    'session.turnTps': '平均端到端 TPS',
+    'session.turnDuration': '平均轮次耗时',
+    'session.requestDuration': '平均请求耗时',
+    'session.samples': '{n} 个样本',
+    'session.seconds': '{n} 秒',
+    'session.millis': '{n} 毫秒',
+    'session.tokPerSecond': '{n} tok/s',
+    'session.turnTpsNote': '端到端速率包含同一轮里的工具执行与等待时间。',
+
+    'view.label': '视图',
+    'view.usage': '用量',
+    'view.breakdown': '费用拆解',
+
+    'range.label': '时间范围',
+    'range.1d': '今天',
+    'range.7d': '7天',
+    'range.30d': '30天',
+    'range.90d': '90天',
+    'range.all': '全部',
+    'range.custom': '自定义',
+
+    'metric.label': '统计指标',
+    'metric.tokens': 'Tokens',
+    'metric.cost': '费用',
+
+    'filters.label': '筛选',
+    'filters.btn': '筛选',
+    'filters.sessions': '会话范围',
+    'filters.allSessions': '全部会话',
+    'filters.allSessionsDesc': '包含下方所有来源的记录',
+    'filters.worktrees': '仅 Orca worktrees',
+    'filters.worktreesDesc': '仅统计在 worktree 中运行的会话',
+    'filters.provider': '提供商',
+    'filters.models': '模型',
+    'filters.searchModels': '搜索模型',
+    'filters.searchModelsPlaceholder': '搜索模型…',
+    'filters.allModels': '全部模型',
+    'filters.machine': '设备',
+    'filters.includeCache': '包含缓存 tokens',
+    'filters.reset': '重置筛选',
+    'filters.done': '完成',
+    'filters.activeLabel': '已启用的筛选条件',
+    'filters.activeCount': '筛选，已启用 {count} 项',
+    'filters.allMachines': '全部设备',
+    'filters.allProviders': '全部提供商',
+
+    'lang.toggle': 'EN',
+    'lang.toggleTitle': '切换语言为 English',
+    'refresh.title': '重新扫描记录',
+
+    'customRange.label': '自定义日期范围',
+    'customRange.startDate': '开始日期',
+    'customRange.endDate': '结束日期',
+    'customRange.apply': '应用',
+    'customRange.hintDefault': '按本地时区计算（含首尾日期）。单日请选择相同日期。',
+    'customRange.hintZone': '按本地日期计算（{zone}，含首尾）。单日请选择相同日期。',
+
+    'sources.label': '数据来源',
+    'overview.tokensByType': '按类型分布的 Tokens',
+    'daily.title': '每日用量',
+    'activity.title': '活跃度',
+    'activity.sub': '展示最近 26 周内符合当前筛选条件的活跃情况，不受日期范围限制。',
+    'activity.less': '少',
+    'activity.more': '多',
+    'activity.best': '峰值：{day} · {total}',
+    'rhythm.title': '工作节律',
+    'rhythm.sub': '所选日期范围内按星期与小时统计的活跃分布。',
+
+    'ranking.title': '排行榜',
+    'ranking.rankBy': '排行维度',
+    'ranking.byModel': '按模型',
+    'ranking.byDay': '按天',
+    'ranking.dayModel': '日期 × 模型',
+    'ranking.sortRows': '排序方式',
+    'ranking.sort.default': '默认排序',
+    'ranking.sort.dateDesc': '日期：从新到旧',
+    'ranking.sort.dateAsc': '日期：从旧到新',
+    'ranking.sort.modelAsc': '模型：A–Z',
+    'ranking.sort.tokensDesc': 'Tokens：从高到低',
+    'ranking.sort.tokensAsc': 'Tokens：从低到高',
+    'ranking.tableLabel': '用量排行表，横向滚动查看更多列',
+
+    'mix.title': 'Token 构成',
+    'projects.title': '项目',
+    'footnote.usage': '数据读取自 Claude Code 与 Codex 会话记录、本地 OpenCode 和 Antigravity CLI 数据库，以及设置中添加的文件夹和 SSH 主机。多账户历史已合并统计，不会上传任何用量数据。费用按 API 公开价格估算。',
+
+    'bd.label': '费用拆解',
+    'bd.stale': '此视图之后有新用量 · 点击更新',
+    'bd.whereTitle': '费用去向',
+    'bd.whereSub': '项目 › 文件夹 › 文件、命令与工具',
+    'bd.locationLabel': '当前路径',
+    'bd.findingsTitle': '值得关注的开销模式',
+    'bd.findingsSub': '每张卡片代表一种高开销模式及其花费。不同模式之间可能存在重叠，因此不会直接相加。“解释原因”可生成一段提示词供你的 Agent 排查根因。',
+    'bd.splitting': '正在按文件、命令与工具拆解用量… 首次运行需读取该范围内的会话记录，可能需要几秒钟。',
+    'bd.readingFiles': '正在读取会话记录… {done} / {total} 个文件，完成后将自动更新视图。',
+
+    'prices.label': '价格',
+    'sync.title': '同步价格',
+    'sync.desc': '从 LiteLLM 和 models.dev 获取公开价格表，不会发送任何你的用量数据。仅应用你勾选的条目；点击“撤销”可恢复此前价格。',
+    'sync.close': '关闭',
+    'sync.cancel': '取消',
+    'sync.apply': '应用所选',
+    'sync.fetching': '正在获取 LiteLLM 与 models.dev 价格…',
+
+    'explain.title': '解释此模式',
+    'explain.desc': '将下方提示词粘贴到任意目录下的 Claude Code 或 Codex 中。Agent 会通过命令读取提示词中列出的记录片段并发送给其模型提供商，与读取普通文件相同。',
+    'explain.promptLabel': '提示词',
+    'explain.close': '关闭',
+    'explain.copy': '复制提示词',
+    'explain.copied': '已复制',
+    'explain.copyFallback': '请按 Ctrl+C 复制',
+    'explain.building': '正在生成提示词…',
+    'explain.estTokens': 'Agent 读取约需 {tokens} tokens',
+
+    'bucket.startup.label': '会话启动',
+    'bucket.startup.tip': '在首条消息之前加载的系统提示词、工具定义与记忆文件。',
+    'bucket.tools.label': '工具返回',
+    'bucket.tools.tip': '文件读取、命令输出等工具返回结果，只要留在上下文中，后续每轮都会重复计费。',
+    'bucket.messages.label': '你的消息',
+    'bucket.messages.tip': '你输入并保留在上下文中的消息。',
+    'bucket.injected.label': '注入上下文',
+    'bucket.injected.tip': '由运行环境自动附加的提醒、附件与 Hook 输出。',
+    'bucket.replies.label': '历史回复',
+    'bucket.replies.tip': '模型先前的回复，在后续每轮对话中会被重新读取。',
+    'bucket.compaction.label': '压缩摘要',
+    'bucket.compaction.tip': '长会话压缩上下文时生成的摘要。',
+    'bucket.rebuilds.label': '缓存重建',
+    'bucket.rebuilds.tip': '缓存过期、切换模型或压缩后，上下文被重新写入缓存的开销。',
+    'bucket.output.label': '模型输出',
+    'bucket.output.tip': '模型生成的回复、工具调用与思考过程 tokens。',
+    'bucket.unattributed.label': '未归因',
+    'bucket.unattributed.tip': '会话记录中无法明确归类的上下文增长。',
+
+    'reason.ssh.label': 'SSH 远程主机',
+    'reason.ssh.next': '费用拆解仅读取本机会话记录，SSH 用量仍计入总览。',
+    'reason.opencode.label': 'OpenCode 会话',
+    'reason.opencode.next': '费用拆解目前仅支持 Claude Code 与 Codex 记录，OpenCode 用量仍计入总览。',
+    'reason.antigravity.label': 'Antigravity CLI 会话',
+    'reason.antigravity.next': 'Antigravity CLI 用量计入总览。费用拆解目前仅支持 Claude Code 与 Codex 记录。',
+    'reason.zstd.label': '压缩的 Codex 文件',
+    'reason.zstd.next': '当前 Orca 内置的 Node.js 无法读取 .zst 文件，升级 Orca 即可解决。',
+    'reason.too-large.label': '文件过大',
+    'reason.too-large.next': '超过 64 MB 的压缩会话记录会被跳过。',
+    'reason.parse.label': '无法读取的文件',
+    'reason.parse.next': '请查看上方“本机”状态以了解具体失败的文件。',
+    'reason.unmatched.label': '缺少记录明细',
+    'reason.unmatched.next': '对应的记录行已丢失或被截断，仅能统计总额而无法拆解。',
+    'reason.unpriced.label': '未定价模型',
+    'reason.unpriced.next': '可在 price-overrides.json 中自行补充价格（详见 README）。',
+    'reason.unpricedModels': ' 涉及模型：{models}{ellipsis}。',
+
+    'finding.large-results.title': '大体积工具结果长期留在上下文',
+    'finding.large-results.what': '该目标产生的输出一直留在上下文中，并在后续多轮对话中持续产生费用。',
+    'finding.repeat-reads.title': '同一文件被反复读取',
+    'finding.repeat-reads.what': '该文件在未发生编辑的情况下被多次重复读取。',
+    'finding.cache-expired.title': '停顿后缓存过期重建',
+    'finding.cache-expired.what': '对话暂停超过缓存有效期后，整个上下文被重新写入缓存。',
+    'finding.none': '该范围内没有超过 $1 的开销模式。',
+    'finding.costLabel': '此模式花费',
+    'finding.explain': '解释原因…',
+    'finding.sessionOne': '{count} 个会话',
+    'finding.sessionMany': '{count} 个会话',
+    'finding.lastSeen': '最近出现于 {date}',
+
+    'syncStatus.agree': '双方一致',
+    'syncStatus.disagree': '来源不一致',
+    'syncStatus.single': '仅单一来源',
+    'syncStatus.flagged': '请核对',
+    'syncStatus.new': '新模型',
+    'syncStatus.removed': '各来源均已移除',
+    'syncStatus.overridden': '已在自定义覆盖文件中设置',
+
+    'field.input': '输入',
+    'field.output': '输出',
+    'field.cacheRead': '缓存读取',
+    'field.cacheWrite.5m': '缓存写入 (5 分钟)',
+    'field.cacheWrite.1h': '缓存写入 (1 小时)',
+    'field.cacheWrite.default': '缓存写入',
+    'field.tierWhole': '超过 {k}k 提示词的阶梯费率',
+    'field.tierField': '{field}（提示词超过 {k}k）',
+
+    'bd.spendByBucket': '按类别分布的费用',
+    'bd.spent': '总花费',
+    'bd.brokenDownPartial': '已拆解 {analysed} · {rest} 未拆解（见下方）',
+    'bd.brokenDownAll': '已全部拆解',
+    'bd.allProjects': '全部项目',
+    'bd.moreRows': '另有 {count} 项 · {usd}',
+    'bd.nothingAnalysed': '该范围内暂无可拆解的数据。',
+    'bd.notAnalysedTitle': '未拆解部分',
+    'bd.turns': '{count} 轮',
+
+    'own.startup': '会话启动',
+    'own.replies': '历史回复',
+    'own.output': '模型输出',
+    'own.unattributed': '未归因',
+    'own.other': '(其他)',
+    'own.rebuild:idle': '停顿后缓存重建',
+    'own.rebuild:model': '切换模型后缓存重建',
+    'own.rebuild:compaction': '压缩后缓存重建',
+    'own.rebuild:other': '其他缓存重写',
+
+    'kind.file': '文件',
+    'kind.command': '命令',
+    'kind.agent': '子代理',
+    'kind.web': '网页',
+    'kind.mcp': 'MCP',
+    'kind.tool': '工具',
+    'kind.messages': '消息',
+    'kind.injected': '注入',
+    'kind.summary': '摘要',
+
+    'legend.est': '≈ 估算拆分（占已拆解费用的 {share}）',
+    'legend.unpriced': '+ 含未定价模型',
+    'legend.unmeasurable': '— 无法统计',
+    'legend.dedupe': '已排除恢复会话中重复历史的 {usd}',
+    'legend.explain': '已排除“解释原因”会话产生的 {usd}（不计入排查模式）',
+
+    'price.synced': '价格：已于 {date} 同步{from}',
+    'price.syncedFrom': '（来源：{sources}）',
+    'price.bundled': '价格：内置版本 {date}',
+    'price.overrides': '自定义覆盖（{models}{aliases}）',
+    'price.modelOne': '{count} 个模型',
+    'price.modelMany': '{count} 个模型',
+    'price.aliasOne': '{count} 个别名',
+    'price.aliasMany': '{count} 个别名',
+    'price.overridesProblems': '覆盖文件异常：{problems}{ellipsis}',
+    'price.syncBtn': '同步价格…',
+    'price.undoBtn': '撤销',
+    'price.resetBtn': '重置为内置价格',
+
+    'sync.sourceOk': '匹配到 {rows} 条你使用的模型价格',
+    'sync.sourceFailed': '获取失败',
+    'sync.impact': '最近 30 天估算：当前 <strong>{before}</strong> → 应用预选变更后 <strong>{after}</strong>。',
+    'sync.remove': '移除',
+    'sync.colPrice': '每百万 tokens 价格',
+    'sync.colNow': '当前',
+    'sync.colNew': '新价格',
+    'sync.applyAria': '应用 {model} {field}',
+    'sync.allMatch': '你使用的所有模型价格均已与最新来源一致。',
+    'sync.matchingOne': '另有 {count} 条价格与当前一致，已省略显示。',
+    'sync.matchingMany': '另有 {count} 条价格与当前一致，已省略显示。',
+    'sync.flaggedNote': '“请核对”表示价格变动超过 10 倍、付费模型变为免费，或包含插件暂不支持的按 token 计费项，默认不会预选。',
+
+    'live.refreshed': '已刷新，当前范围内共 {total} tokens。',
+    'live.folderOn': '已重新计入该文件夹。',
+    'live.folderOff': '已排除该文件夹。',
+    'live.pricesUndo': '已恢复上一次价格。',
+    'live.pricesReset': '已重置为内置价格。',
+    'live.pricesAppliedOne': '已应用 {count} 项价格变更。',
+    'live.pricesAppliedMany': '已应用 {count} 项价格变更。',
+
+    'err.loadUsage': '无法加载用量：{err}',
+    'err.noOrca': 'Orca 宿主环境不可用。',
+    'err.toggleFolder': '无法更改文件夹状态：{err}',
+    'err.buildBreakdown': '无法生成费用拆解：{err}',
+    'err.changePrices': '无法更改价格：{err}',
+    'err.fetchPrices': '无法获取价格：{err}',
+    'err.stalePrices': '自上次同步后价格已发生变化，请重新同步。',
+    'err.applyPrices': '无法应用价格：{err}',
+    'err.buildPrompt': '无法生成提示词：{err}',
+    'err.dateRange': '请选择不早于 {min} 的开始日期，且结束日期不晚于今天、开始日期不晚于结束日期（{err}）。',
+
+    'cache.title': '缓存',
+    'cache.note': '按原始记录统计，无论总计是否包含缓存 tokens',
+    'cache.hitRate': '命中率',
+    'cache.hitFormula': '读取 ÷ (读取 + 写入 + 未缓存输入)',
+    'cache.reuse': '复用率',
+    'cache.reuseFormula': '读取 ÷ (读取 + 未缓存输入)',
+    'cache.ariaLabel': '缓存命中率 {hit}，复用率 {reuse}',
+    'cache.label': '缓存命中率',
+    'cache.sub': '复用率 {reuse} · 写入 {written}',
+
+    'chip.worktrees': '仅 Worktrees',
+    'chip.models': '模型：{models}',
+    'chip.noModels': '未选择模型',
+    'chip.noCache': '不含缓存 tokens',
+    'chip.remove': '移除筛选：{label}',
+
+    'host.thisMachine': '本机',
+    'ago.never': '从未',
+    'ago.justNow': '刚刚',
+    'ago.min': '{n} 分钟前',
+    'ago.hour': '{n} 小时前',
+    'ago.day': '{n} 天前',
+
+    'state.empty': '暂无记录',
+    'state.off': '已停用',
+    'state.ok': '已是最新',
+    'state.warning': '警告',
+    'state.error': '错误',
+    'state.loading': '加载中…',
+
+    'src.transcripts': '记录',
+    'src.root': '根目录',
+    'src.type.orca': 'Orca 目录',
+    'src.type.default': '默认目录',
+    'src.type.environment': '环境变量目录',
+    'src.type.extra': '额外目录',
+    'src.noDb': '无数据库',
+    'src.noTranscripts': '无记录',
+    'src.noDbCap': '无数据库',
+    'src.noTranscriptsCap': '无记录',
+    'src.turnedOff': '已停用',
+    'src.connecting': '连接中…',
+    'src.failed': '失败',
+    'src.checkSettings': '请检查设置',
+    'src.turnsAgo': '{turns} 轮 · {ago}',
+    'src.sourcePrefix': '来源：{source}',
+    'src.filesCount': '{count} 个文件',
+    'src.scannedIn': '扫描耗时 {ms} ms',
+    'src.latestUsage': '最新记录时间：{time}',
+    'src.clickOff': '点击以排除此文件夹',
+    'src.clickOn': '点击以重新计入此文件夹',
+    'src.localSummary': '{count} 个本地{unit}{off}{warn}',
+    'src.sourceOne': '来源',
+    'src.sourceMany': '来源',
+    'src.summaryOff': ' · {count} 个已停用',
+    'src.summaryWarn': ' · {count} 个{unit}',
+    'src.warnOne': '警告',
+    'src.warnMany': '警告',
+    'src.hint': '点击文件夹可将其排除。可在「设置 → 插件 → Usage Insights」中添加额外文件夹或 SSH 主机。',
+    'src.scopeFallback': '{err} 已改为显示全部用量。',
+
+    'models.empty': '没有匹配的模型。',
+    'time.local': '本地时间',
+    'status.noUsageMatch': '所选日期与筛选条件下没有用量记录。请尝试调整时间范围、选择全部模型或重置筛选。',
+
+    'tile.tokens': 'Tokens',
+    'tile.tokensSub': '输入 {in} · 输出 {out}',
+    'tile.estCost': '估算费用',
+    'tile.someUnpriced': '含未定价模型',
+    'tile.apiPrices': '按 API 公开价格',
+    'tile.today': '今日',
+    'tile.sessionsTurns': '会话 / 轮次',
+    'tile.streak': '连续天数',
+    'tile.streakOne': '{count} 天',
+    'tile.streakMany': '{count} 天',
+    'tile.streakLongest': '最长 {count} 天',
+
+    'daily.subCost': '按 API 公开价格计算的每日估算费用。',
+    'daily.subWithCache': '每日输入、输出、缓存读取与缓存写入分布。',
+    'daily.subNoCache': '每日输入与输出分布（总计已排除缓存 tokens）。',
+
+    'ov.sessionsTurns': '{sessions} 个会话 · {turns} 轮',
+    'ov.sessions': '{count} 个会话',
+    'ov.unpriced': '未定价',
+    'ov.costUnpriced': '费用未定价',
+    'ov.tokensUnit': '{count} tokens',
+    'ov.ofTokens': '占 tokens {pct}',
+    'ov.trendCost': '各提供商每日费用',
+    'ov.trendTokens': '各提供商每日 tokens',
+    'ov.processedTokens': '已处理 tokens',
+    'ov.cacheSavings': '缓存节省',
+
+    'rank.noteDetailed': '按原始记录的精确 token 数量，总计{cache}缓存 tokens。',
+    'rank.noteSummary': '总计{cache}缓存 tokens，悬停数量可查看精确值。',
+    'rank.includes': '包含',
+    'rank.excludes': '不含',
+    'rank.include': '包含',
+    'rank.exclude': '不含',
+    'rank.colDate': '日期',
+    'rank.colProvider': '提供商',
+    'rank.colModel': '模型',
+    'rank.colInput': '输入',
+    'rank.colOutput': '输出',
+    'rank.colCacheRead': '缓存读取',
+    'rank.colCacheWrite': '缓存写入',
+    'rank.colTotal': '总计',
+    'rank.colCost': '费用',
+    'rank.colDay': '日期',
+    'rank.colShare': '占比',
+    'rank.colTokens': 'Tokens',
+    'rank.noRows': '所选日期与筛选条件下没有用量记录。',
+
+    'note.pricing120': '费用现已采用按模型分档定价及 1 小时缓存写入价格表，部分估算结果可能与旧版本略有不同。',
+    'note.gotIt': '知道了',
+  },
+}
+
+function detectLocale() {
+  try {
+    const saved = globalThis.localStorage?.getItem(LOCALE_KEY)
+    if (saved && MESSAGES[saved]) return saved
+  } catch {}
+  if (typeof document !== 'undefined' && typeof navigator !== 'undefined') {
+    const nav = String(navigator.language || '')
+    if (/^zh\b/i.test(nav)) return 'zh-CN'
+  }
+  return 'en'
+}
+
+let currentLocale = detectLocale()
+
+function getLocale() {
+  return currentLocale
+}
+
+function setLocale(locale, { persist = true } = {}) {
+  const next = MESSAGES[locale] ? locale : 'en'
+  currentLocale = next
+  if (persist) {
+    try { globalThis.localStorage?.setItem(LOCALE_KEY, next) } catch {}
+  }
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = next
+  }
+  return next
+}
+
+function toggleLocale() {
+  return setLocale(currentLocale === 'zh-CN' ? 'en' : 'zh-CN')
+}
+
+function t(key, vars) {
+  const dict = MESSAGES[currentLocale] || MESSAGES.en
+  const raw = dict[key] ?? MESSAGES.en[key] ?? key
+  if (typeof raw !== 'string' || !vars) return raw
+  return raw.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : `{${k}}`))
+}
+
+function applyI18n(root = typeof document !== 'undefined' ? document : null) {
+  if (!root?.querySelectorAll) return
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = currentLocale
+  }
+  for (const el of root.querySelectorAll('[data-i18n]')) {
+    el.textContent = t(el.getAttribute('data-i18n'))
+  }
+  for (const el of root.querySelectorAll('[data-i18n-title]')) {
+    el.setAttribute('title', t(el.getAttribute('data-i18n-title')))
+  }
+  for (const el of root.querySelectorAll('[data-i18n-placeholder]')) {
+    el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder')))
+  }
+  for (const el of root.querySelectorAll('[data-i18n-aria-label]')) {
+    el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria-label')))
+  }
 }
 
 // src/panel/charts.mjs
@@ -698,10 +1814,11 @@ function providerLabel(provider, fallback = provider) {
 
 const TOKEN_KEYS = ['input', 'output', 'cacheRead', 'cacheWrite']
 const TOKEN_LABELS = { input: 'Input', output: 'Output', cacheRead: 'Cache read', cacheWrite: 'Cache write' }
+const tokenLabel = (k) => t(`token.${k}`)
 const TOKEN_COLORS = { input: 'var(--s1)', output: 'var(--s2)', cacheRead: 'var(--s3)', cacheWrite: 'var(--s4)' }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const months = () => t('months')
+const weekdays = () => t('weekdays')
 
 function esc(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -720,13 +1837,15 @@ function dayTicks(n, slotPx, minPx = 46) {
 function dayLabel(day, x, y, anchor, withWeekday) {
   const date = new Date(day + 'T00:00:00')
   let out = `<text x="${x}" y="${y}" class="t-muted" text-anchor="${anchor}">${esc(shortDay(day))}</text>`
-  if (withWeekday) out += `<text x="${x}" y="${y + 12}" class="t-faint" text-anchor="${anchor}">${WEEKDAYS[date.getDay()]}</text>`
+  if (withWeekday) out += `<text x="${x}" y="${y + 12}" class="t-faint" text-anchor="${anchor}">${weekdays()[date.getDay()]}</text>`
   return out
 }
 
 function shortDay(day) {
   const [, m, d] = day.split('-')
-  return `${MONTHS[Number(m) - 1]} ${Number(d)}`
+  const num = Number(d)
+  if (getLocale() === 'zh-CN') return `${Number(m)}月${num}日`
+  return `${months()[Number(m) - 1]} ${num}`
 }
 
 function svg(w, h, body, label) {
@@ -734,13 +1853,13 @@ function svg(w, h, body, label) {
 }
 
 function empty(w, h, label) {
-  return svg(w, h, `<text x="${w / 2}" y="${h / 2}" class="t-muted" text-anchor="middle" dominant-baseline="middle">No usage yet</text>`, label)
+  return svg(w, h, `<text x="${w / 2}" y="${h / 2}" class="t-muted" text-anchor="middle" dominant-baseline="middle">${esc(t('chart.noUsage'))}</text>`, label)
 }
 
 // Daily stacked bars. Segments stack bottom-up in `keys` order with a 2px surface gap,
 // the bar's top is rounded via a clip path, and every bar carries a tooltip payload.
-function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id = 'sb', colors = TOKEN_COLORS, labels = TOKEN_LABELS, fmt = null } = {}) {
-  const label = 'Daily usage'
+function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id = 'sb', colors = TOKEN_COLORS, labels = null, fmt = null } = {}) {
+  const label = t('chart.dailyUsage')
   if (!daily?.length) return empty(width, height, label)
   const withWeekday = daily.length <= 14
   const top = 18
@@ -761,7 +1880,7 @@ function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id =
     const total = totals[i]
     const h = (total / max) * plotH
     const show = (v) => (fmt ? fmt(v) : v)
-    const tip = esc(JSON.stringify({ title: shortDay(d.day), rows: keys.map((k) => [labels[k] ?? k, show(d[k] || 0)]), total: keys.length > 1 ? show(total) : undefined }))
+    const tip = esc(JSON.stringify({ title: shortDay(d.day), rows: keys.map((k) => [labels ? (labels[k] ?? k) : tokenLabel(k), show(d[k] || 0)]), total: keys.length > 1 ? show(total) : undefined }))
     body += `<g class="mark" data-tip="${tip}">`
     body += `<rect x="${x - (slot - barW) / 2}" y="${top}" width="${slot}" height="${plotH}" class="hit"/>`
     if (h > 0) {
@@ -808,7 +1927,7 @@ function levels(values) {
 
 // GitHub-style calendar: columns are weeks (Sun..Sat rows), oldest left.
 function calendarHeatmap(calendar, { cell = 11, gap = 2 } = {}) {
-  const label = 'Daily activity calendar'
+  const label = t('chart.calendar')
   if (!calendar?.length) return empty(300, 100, label)
   const first = new Date(calendar[0].day + 'T00:00:00')
   const offset = first.getDay()
@@ -830,20 +1949,20 @@ function calendarHeatmap(calendar, { cell = 11, gap = 2 } = {}) {
     const month = Number(d.day.slice(5, 7)) - 1
     if (row === 0 || i === 0) {
       if (month !== lastMonth && col < weeks - 1) {
-        body += `<text x="${x}" y="10" class="t-muted">${MONTHS[month]}</text>`
+        body += `<text x="${x}" y="10" class="t-muted">${months()[month]}</text>`
         lastMonth = month
       }
     }
-    const tip = esc(JSON.stringify({ title: shortDay(d.day), rows: [['Tokens', d.total]] }))
+    const tip = esc(JSON.stringify({ title: shortDay(d.day), rows: [[t('token.tokens'), d.total]] }))
     body += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="2" class="mark cell q${lv[i]}" data-tip="${tip}"/>`
   })
-  for (const r of [1, 3, 5]) body += `<text x="0" y="${top + r * step + cell - 2}" class="t-muted">${WEEKDAYS[r]}</text>`
+  for (const r of [1, 3, 5]) body += `<text x="0" y="${top + r * step + cell - 2}" class="t-muted">${weekdays()[r]}</text>`
   return svg(w, h, body, label)
 }
 
 // Weekday x hour punch card; dot area follows the value.
 function punchCard(grid, { cell = 13 } = {}) {
-  const label = 'Activity by weekday and hour'
+  const label = t('chart.punchCard')
   const values = Array.from({ length: 168 }, (_, i) => Number(grid?.[i]) || 0)
   const max = Math.max(...values)
   const left = 28
@@ -852,24 +1971,24 @@ function punchCard(grid, { cell = 13 } = {}) {
   if (max <= 0) return empty(w, h, label)
   let body = ''
   for (let d = 0; d < 7; d++) {
-    body += `<text x="0" y="${d * cell + cell / 2 + 4}" class="t-muted">${WEEKDAYS[d]}</text>`
+    body += `<text x="0" y="${d * cell + cell / 2 + 4}" class="t-muted">${weekdays()[d]}</text>`
     for (let hr = 0; hr < 24; hr++) {
       const v = values[d * 24 + hr]
       const cx = left + hr * cell + cell / 2
       const cy = d * cell + cell / 2
       const r = v > 0 ? Math.max(1.5, Math.sqrt(v / max) * (cell / 2 - 1)) : 1
-      const tip = esc(JSON.stringify({ title: `${WEEKDAYS[d]} ${String(hr).padStart(2, '0')}:00`, rows: [['Tokens', v]] }))
+      const tip = esc(JSON.stringify({ title: `${weekdays()[d]} ${String(hr).padStart(2, '0')}:00`, rows: [[t('token.tokens'), v]] }))
       body += `<g class="mark" data-tip="${tip}"><rect x="${cx - cell / 2}" y="${cy - cell / 2}" width="${cell}" height="${cell}" class="hit"/>`
       body += `<circle cx="${cx}" cy="${cy}" r="${r}" class="${v > 0 ? 'dot' : 'dot-empty'}"/></g>`
     }
   }
-  for (const hr of [0, 6, 12, 18]) body += `<text x="${left + hr * cell + 2}" y="${h - 2}" class="t-muted">${hr}h</text>`
+  for (const hr of [0, 6, 12, 18]) body += `<text x="${left + hr * cell + 2}" y="${h - 2}" class="t-muted">${hr}${t('chart.hourSuffix')}</text>`
   return svg(w, h, body, label)
 }
 
 // Ring chart with 2px gaps between segments. segments: [{ label, value, color }]
-function donut(segments, { size = 132, thickness = 16, centerLabel = 'tokens' } = {}) {
-  const label = 'Token mix'
+function donut(segments, { size = 132, thickness = 16, centerLabel = t('token.tokensLower') } = {}) {
+  const label = t('chart.tokenMix')
   const total = (segments || []).reduce((s, x) => s + (x.value > 0 ? x.value : 0), 0)
   const r = (size - thickness) / 2
   const c = size / 2
@@ -881,7 +2000,7 @@ function donut(segments, { size = 132, thickness = 16, centerLabel = 'tokens' } 
     let acc = 0
     for (const s of live) {
       const len = (s.value / total) * circ
-      const tip = esc(JSON.stringify({ title: s.label, rows: [['Tokens', s.value], ['Share', `${((s.value / total) * 100).toFixed(1)}%`]] }))
+      const tip = esc(JSON.stringify({ title: s.label, rows: [[t('token.tokens'), s.value], [t('token.share'), `${((s.value / total) * 100).toFixed(1)}%`]] }))
       body += `<circle class="mark" data-tip="${tip}" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${s.color}" stroke-width="${thickness}" stroke-dasharray="${Math.max(0.5, len - gap)} ${circ}" stroke-dashoffset="${-acc}" transform="rotate(-90 ${c} ${c})"/>`
       acc += len
     }
@@ -893,7 +2012,7 @@ function donut(segments, { size = 132, thickness = 16, centerLabel = 'tokens' } 
 
 // Horizontal bar list. items: [{ label, value, note? }]
 function hBars(items, { width = 360, row = 24, labelW = Math.min(180, Math.max(110, width * 0.3)), valueW = 64 } = {}) {
-  const label = 'Ranking'
+  const label = t('chart.ranking')
   if (!items?.length) return empty(width, row * 2, label)
   const max = Math.max(...items.map((i) => i.value), 0)
   const barMax = width - labelW - valueW
@@ -903,7 +2022,7 @@ function hBars(items, { width = 360, row = 24, labelW = Math.min(180, Math.max(1
     const w = max > 0 ? Math.max(it.value > 0 ? 3 : 0, (it.value / max) * barMax) : 0
     const maxChars = Math.floor(labelW / 6.6)
     const name = it.label.length > maxChars ? it.label.slice(0, maxChars - 1) + '…' : it.label
-    const tip = esc(JSON.stringify({ title: it.label, rows: [['Tokens', it.value], ...(it.note ? [['', it.note]] : [])] }))
+    const tip = esc(JSON.stringify({ title: it.label, rows: [[t('token.tokens'), it.value], ...(it.note ? [['', it.note]] : [])] }))
     body += `<g class="mark" data-tip="${tip}"><rect x="0" y="${y}" width="${width}" height="${row}" class="hit"/>`
     body += `<text x="0" y="${y + row / 2 + 4}" class="t-label">${esc(name)}</text>`
     body += `<rect x="${labelW}" y="${y + 6}" width="${w}" height="${row - 12}" rx="3" class="bar"/>`
@@ -914,15 +2033,15 @@ function hBars(items, { width = 360, row = 24, labelW = Math.min(180, Math.max(1
 
 function sparkline(values, { width = 96, height = 26 } = {}) {
   const v = (values || []).map((x) => Number(x) || 0)
-  if (v.length < 2) return svg(width, height, '', 'Trend')
+  if (v.length < 2) return svg(width, height, '', t('chart.trend'))
   const max = Math.max(...v) || 1
   const pts = v.map((x, i) => [(i / (v.length - 1)) * (width - 4) + 2, height - 3 - (x / max) * (height - 6)])
   const d = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
   const [lx, ly] = pts[pts.length - 1]
-  return svg(width, height, `<polyline points="${d}" fill="none" class="spark" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="2.5" class="spark-dot"/>`, 'Trend')
+  return svg(width, height, `<polyline points="${d}" fill="none" class="spark" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="2.5" class="spark-dot"/>`, t('chart.trend'))
 }
 
-const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', opencode: 'var(--s3)' }
+const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', opencode: 'var(--s3)', antigravity: 'var(--s4)' }
 const providerColor = (p, i = 0) => PROVIDER_COLORS[p] ?? ['var(--s3)', 'var(--s4)', 'var(--s5)'][i % 3]
 
 // Monotone cubic (Fritsch–Carlson) path through points, so smoothing never overshoots below 0.
@@ -966,7 +2085,7 @@ function niceMax(v) {
 
 // Smoothed area per provider over days. series: [{ provider, daily: [{ day, total, costUsd }] }]
 function areaTrend(series, { metric = 'total', width = 420, height = 200, fmt = compact, axisFmt = fmt, id = 'tr' } = {}) {
-  const label = 'Daily trend by provider'
+  const label = t('chart.dailyTrendByProvider')
   const live = (series || []).filter((s) => s.daily?.length)
   if (!live.length) return empty(width, height, label)
   const days = live[0].daily.map((d) => d.day)
@@ -1019,7 +2138,7 @@ function areaTrend(series, { metric = 'total', width = 420, height = 200, fmt = 
 
 // One thin rounded bar split into segments with 2px gaps. segments: [{ label, value, color }]
 function segmentBar(segments, { width = 360, height = 10, id = 'sbar' } = {}) {
-  const label = 'Tokens by type'
+  const label = t('chart.tokensByType')
   const live = (segments || []).filter((s) => s.value > 0)
   const total = live.reduce((a, s) => a + s.value, 0)
   let body = `<rect x="0" y="0" width="${width}" height="${height}" rx="${height / 2}" class="track-fill"/>`
@@ -1035,7 +2154,7 @@ function segmentBar(segments, { width = 360, height = 10, id = 'sbar' } = {}) {
     body = `<clipPath id="${id}-clip"><rect x="0" y="0" width="${width}" height="${height}" rx="${height / 2}"/></clipPath><g clip-path="url(#${id}-clip)">`
     for (const s of live) {
       const w = small.includes(s) ? minW : (s.value / bigTotal) * bigAvail
-      const tip = esc(JSON.stringify({ title: s.label, rows: [['Tokens', s.value], ['Share', `${((s.value / total) * 100).toFixed(1)}%`]] }))
+      const tip = esc(JSON.stringify({ title: s.label, rows: [[t('token.tokens'), s.value], [t('token.share'), `${((s.value / total) * 100).toFixed(1)}%`]] }))
       body += `<rect class="mark" data-tip="${tip}" x="${xpos.toFixed(1)}" y="0" width="${w.toFixed(1)}" height="${height}" fill="${s.color}"/>`
       xpos += w + gap
     }
@@ -1214,14 +2333,26 @@ const BUCKET_INFO = {
   unattributed: { label: 'Unattributed', tip: "Context growth the transcript doesn't explain.", color: 'var(--muted-fg)' },
 }
 
+function bucketInfo(key) {
+  const base = BUCKET_INFO[key]
+  if (!base) return { label: key, tip: '', color: 'var(--muted-fg)' }
+  return { label: t(`bucket.${key}.label`), tip: t(`bucket.${key}.tip`), color: base.color }
+}
+
 const REASON_INFO = {
   ssh: { label: 'On SSH hosts', next: 'Breakdown reads transcripts on this machine only. SSH usage still counts in the total.' },
   opencode: { label: 'OpenCode sessions', next: 'Breakdown reads Claude Code and Codex transcripts. OpenCode usage still counts in the total.' },
+  antigravity: { label: 'Antigravity CLI sessions', next: 'Antigravity CLI usage still counts in the total.' },
   zstd: { label: 'Compressed Codex files', next: "This Orca's Node.js can't read .zst files. Updating Orca fixes it." },
   'too-large': { label: 'Files too large', next: 'Compressed transcripts over 64 MB are skipped.' },
   parse: { label: "Files that couldn't be read", next: 'See the This machine status above for which files failed.' },
   unmatched: { label: 'No transcript detail', next: 'Usage whose transcript lines are gone or trimmed, so it can be counted but not split.' },
   unpriced: { label: 'Unpriced models', next: 'Add their prices in price-overrides.json (see the README).' },
+}
+
+function reasonInfo(reason) {
+  if (!REASON_INFO[reason]) return { label: reason, next: '' }
+  return { label: t(`reason.${reason}.label`), next: t(`reason.${reason}.next`) }
 }
 
 const FINDING_INFO = {
@@ -1230,29 +2361,21 @@ const FINDING_INFO = {
   'cache-expired': { title: 'Cache expired after a break', what: 'After a pause longer than the cache lifetime, the whole context was written to the cache again.' },
 }
 
-const SYNC_STATUS = {
-  agree: 'Both agree',
-  disagree: 'Sources disagree',
-  single: 'One source only',
-  flagged: 'Check this',
-  new: 'New model',
-  removed: 'No source lists it',
-  overridden: 'Set in your overrides file',
+function findingInfo(kind) {
+  if (!FINDING_INFO[kind]) return { title: kind, what: '' }
+  return { title: t(`finding.${kind}.title`), what: t(`finding.${kind}.what`) }
 }
-const FIELD_LABELS = {
-  input: 'Input',
-  output: 'Output',
-  cacheRead: 'Cache read',
-  'cacheWrite.5m': 'Cache write (5 min)',
-  'cacheWrite.1h': 'Cache write (1 h)',
-  'cacheWrite.default': 'Cache write',
-}
+
+const SYNC_KEYS = new Set(['agree', 'disagree', 'single', 'flagged', 'new', 'removed', 'overridden'])
+const FIELD_KEYS = new Set(['input', 'output', 'cacheRead', 'cacheWrite.5m', 'cacheWrite.1h', 'cacheWrite.default'])
+
 function fieldLabel(field) {
   const whole = /^tier\.(\d+)$/.exec(field)
-  if (whole) return `Rates for prompts over ${Number(whole[1]) / 1000}k`
+  if (whole) return t('field.tierWhole', { k: Number(whole[1]) / 1000 })
   const tier = /^tier\.(\d+)\.(.+)$/.exec(field)
-  if (!tier) return FIELD_LABELS[field] || field
-  return `${FIELD_LABELS[tier[2]] || tier[2]}, prompts over ${Number(tier[1]) / 1000}k`
+  if (!tier) return FIELD_KEYS.has(field) ? t(`field.${field}`) : field
+  const inner = FIELD_KEYS.has(tier[2]) ? t(`field.${tier[2]}`) : tier[2]
+  return t('field.tierField', { field: inner, k: Number(tier[1]) / 1000 })
 }
 
 // Dollars: ≈ when estimated, + when some usage is unpriced, — when the value can't be measured.
@@ -1274,45 +2397,35 @@ function tipAttr(title, rows) {
 }
 
 function headline(view) {
-  const t = view.totals
-  const unpriced = (t.unpricedModels || []).length > 0
-  const rest = t.usageUsd - t.analysedUsd
+  const tot = view.totals
+  const unpriced = (tot.unpricedModels || []).length > 0
+  const rest = tot.usageUsd - tot.analysedUsd
   const buckets = view.buckets || []
   const bar = buckets.length
-    ? `<div class="stack" role="img" aria-label="Spend by bucket">${buckets
+    ? `<div class="stack" role="img" aria-label="${esc(t('bd.spendByBucket'))}">${buckets
         .map((b) => {
-          const info = BUCKET_INFO[b.key] || { label: b.key, tip: '', color: 'var(--muted-fg)' }
-          return `<span style="flex-grow:${Math.max(b.share, 0.004)};background:${info.color}" ${tipAttr(info.label, [['Cost', usd(b.usd, { est: b.est })], ['Share', share(b.share)], ['', info.tip]])}></span>`
+          const info = bucketInfo(b.key)
+          return `<span style="flex-grow:${Math.max(b.share, 0.004)};background:${info.color}" ${tipAttr(info.label, [[t('token.cost'), usd(b.usd, { est: b.est })], [t('token.share'), share(b.share)], ['', info.tip]])}></span>`
         })
         .join('')}</div>`
     : ''
   const list = buckets
     .map((b) => {
-      const info = BUCKET_INFO[b.key] || { label: b.key, tip: '', color: 'var(--muted-fg)' }
+      const info = bucketInfo(b.key)
       return `<li title="${esc(info.tip)}"><span class="sw" style="background:${info.color}"></span><span class="name">${esc(info.label)}</span><span class="amt">${esc(usd(b.usd, { est: b.est }))}</span><span class="pct">${esc(share(b.share))}</span></li>`
     })
     .join('')
   const sub = rest > 0.005
-    ? `${usd(t.analysedUsd)} broken down · ${usd(rest)} not analysed (below)`
-    : 'All of it broken down'
-  return `<div class="bd-head"><div><span class="label">Spent</span><strong class="bd-total">${esc(usd(t.usageUsd, { plus: unpriced }))}</strong><p class="muted">${esc(sub)}</p></div></div>${bar}<ul class="bucket-list">${list}</ul>`
+    ? t('bd.brokenDownPartial', { analysed: usd(tot.analysedUsd), rest: usd(rest) })
+    : t('bd.brokenDownAll')
+  return `<div class="bd-head"><div><span class="label">${esc(t('bd.spent'))}</span><strong class="bd-total">${esc(usd(tot.usageUsd, { plus: unpriced }))}</strong><p class="muted">${esc(sub)}</p></div></div>${bar}<ul class="bucket-list">${list}</ul>`
 }
 
-const OWN_TARGETS = {
-  startup: 'Session start',
-  replies: 'Earlier replies',
-  output: 'Output',
-  unattributed: 'Unattributed',
-  other: '(other)',
-  'rebuild:idle': 'Cache rebuilt after a break',
-  'rebuild:model': 'Cache rebuilt after a model switch',
-  'rebuild:compaction': 'Cache rebuilt after compaction',
-  'rebuild:other': 'Other cache rewrites',
-}
+const OWN_TARGET_KEYS = new Set(['startup', 'replies', 'output', 'unattributed', 'other', 'rebuild:idle', 'rebuild:model', 'rebuild:compaction', 'rebuild:other'])
 
 function tree(view) {
   const path = view.path || []
-  const crumbs = [`<button class="crumb" data-depth="0"${path.length === 0 ? ' aria-current="page"' : ''}>All projects</button>`]
+  const crumbs = [`<button class="crumb" data-depth="0"${path.length === 0 ? ' aria-current="page"' : ''}>${esc(t('bd.allProjects'))}</button>`]
   path.forEach((key, i) => {
     const label = i === 0 ? lastSegment(key) : key
     crumbs.push(`<span class="sep" aria-hidden="true">›</span><button class="crumb" data-depth="${i + 1}"${i === path.length - 1 ? ' aria-current="page"' : ''} title="${esc(key)}">${esc(label)}</button>`)
@@ -1322,7 +2435,7 @@ function tree(view) {
   const rows = nodes
     .map((n) => {
       const width = top > 0 ? Math.max(1.5, (n.usd / top) * 100) : 0
-      const label = n.kind === 'bucket' ? OWN_TARGETS[n.key] ?? n.label : n.label || n.key
+      const label = n.kind === 'bucket' ? (OWN_TARGET_KEYS.has(n.key) ? t(`own.${n.key}`) : n.label) : n.label || n.key
       const name = `<span class="nm"><span class="txt">${esc(label)}</span>${n.kind === 'folder' || n.kind === 'group' || n.kind === 'project' ? '' : `<small>${esc(kindLabel(n.kind))}</small>`}</span><span class="share-line" style="width:${width.toFixed(1)}%"></span>`
       const cells = `<span class="amt">${esc(usd(n.usd, { est: n.est }))}</span><span class="pct">${esc(share(n.share))}</span>`
       return n.children
@@ -1330,13 +2443,14 @@ function tree(view) {
         : `<li><div class="node leaf" title="${esc(n.key)}"><span class="cell-name">${name}</span>${cells}<span class="chev" aria-hidden="true"></span></div></li>`
     })
     .join('')
-  const more = view.more ? `<li class="more muted">+ ${view.more.count} more · ${esc(usd(view.more.usd))}</li>` : ''
-  const empty = nodes.length ? '' : '<li class="muted empty">Nothing analysed here in this range.</li>'
+  const more = view.more ? `<li class="more muted">${esc(t('bd.moreRows', { count: view.more.count, usd: usd(view.more.usd) }))}</li>` : ''
+  const empty = nodes.length ? '' : `<li class="muted empty">${esc(t('bd.nothingAnalysed'))}</li>`
   return { crumbs: crumbs.join(''), rows: `<ul class="nodes">${rows}${more}${empty}</ul>` }
 }
 
+const KIND_KEYS = new Set(['file', 'command', 'agent', 'web', 'mcp', 'tool', 'messages', 'injected', 'summary'])
 function kindLabel(kind) {
-  return { file: 'file', command: 'command', agent: 'subagent', web: 'web', mcp: 'MCP', tool: 'tool', messages: 'message', injected: 'injected', summary: 'summary', bucket: '' }[kind] ?? ''
+  return KIND_KEYS.has(kind) ? t(`kind.${kind}`) : ''
 }
 
 function lastSegment(path) {
@@ -1347,18 +2461,20 @@ function lastSegment(path) {
 // They overlap, so no total is shown.
 function findings(view) {
   const list = view.findings || []
-  if (!list.length) return '<p class="muted empty">No pattern above $1 in this range.</p>'
+  if (!list.length) return `<p class="muted empty">${esc(t('finding.none'))}</p>`
   return list
     .map((f) => {
-      const info = FINDING_INFO[f.kind] || { title: f.kind, what: '' }
+      const info = findingInfo(f.kind)
       const where = f.kind === 'cache-expired' ? lastSegment(f.where.project) : `${f.where.label} · ${lastSegment(f.where.project)}`
       const spark = (f.daily || []).length > 1 ? `<span class="spark-wrap" aria-hidden="true">${sparkline(f.daily.map((d) => d[1]), { width: 80, height: 22 })}</span>` : ''
-      const facts = [`${f.facts?.sessions ?? 0} session${f.facts?.sessions === 1 ? '' : 's'}`, f.lastSeen ? `last seen ${f.lastSeen}` : ''].filter(Boolean).join(' · ')
-      return `<article class="finding"><header><span class="tag">${esc(PROVIDER_LABELS[f.harness] ?? f.harness ?? 'Unknown')}</span><h3>${esc(info.title)}</h3></header>
+      const sc = f.facts?.sessions ?? 0
+      const sessText = t(sc === 1 ? 'finding.sessionOne' : 'finding.sessionMany', { count: sc })
+      const facts = [sessText, f.lastSeen ? t('finding.lastSeen', { date: f.lastSeen }) : ''].filter(Boolean).join(' · ')
+      return `<article class="finding"><header><span class="tag">${esc(PROVIDER_LABELS[f.harness] ?? f.harness ?? t('chart.unknown'))}</span><h3>${esc(info.title)}</h3></header>
 <p class="where" title="${esc(f.where.key)}">${esc(where)}</p>
-<div class="fig"><div><span class="label">Cost of this pattern</span><strong>${esc(usd(f.usd, { est: f.est }))}</strong></div>${spark}</div>
+<div class="fig"><div><span class="label">${esc(t('finding.costLabel'))}</span><strong>${esc(usd(f.usd, { est: f.est }))}</strong></div>${spark}</div>
 <p class="muted">${esc(info.what)} ${esc(facts)}.</p>
-<footer><button class="btn" data-explain="${esc(f.id)}">Explain…</button></footer></article>`
+<footer><button class="btn" data-explain="${esc(f.id)}">${esc(t('finding.explain'))}</button></footer></article>`
     })
     .join('')
 }
@@ -1369,34 +2485,36 @@ function notAnalysed(view) {
   const models = (view.totals.unpricedModels || []).map((m) => m.model).filter(Boolean)
   const items = rows
     .map((r) => {
-      const info = REASON_INFO[r.reason] || { label: r.reason, next: '' }
-      const extra = r.reason === 'unpriced' && models.length ? ` Models: ${models.slice(0, 6).join(', ')}${models.length > 6 ? '…' : ''}.` : ''
-      return `<li><div class="row"><span class="name">${esc(info.label)}</span><span class="amt">${esc(usd(r.usd))}</span><span class="pct muted">${r.turns.toLocaleString()} turns</span></div><p class="muted">${esc(info.next + extra)}</p></li>`
+      const info = reasonInfo(r.reason)
+      const extra = r.reason === 'unpriced' && models.length ? t('reason.unpricedModels', { models: models.slice(0, 6).join(', '), ellipsis: models.length > 6 ? '…' : '' }) : ''
+      return `<li><div class="row"><span class="name">${esc(info.label)}</span><span class="amt">${esc(usd(r.usd))}</span><span class="pct muted">${esc(t('bd.turns', { count: r.turns.toLocaleString() }))}</span></div><p class="muted">${esc(info.next + extra)}</p></li>`
     })
     .join('')
-  return `<header><h2>Not analysed</h2></header><ul class="reasons">${items}</ul>`
+  return `<header><h2>${esc(t('bd.notAnalysedTitle'))}</h2></header><ul class="reasons">${items}</ul>`
 }
 
 function legend(view) {
   const h = view.health || {}
-  const parts = [`≈ estimated split (${share(h.splitShare)} of the analysed cost)`, '+ some models unpriced', '— can’t be measured']
-  if (h.dedupeUsd > 0.005) parts.push(`${usd(h.dedupeUsd)} of repeated history from resumed sessions left out`)
-  if (h.explainUsd > 0.005) parts.push(`${usd(h.explainUsd)} from Explain sessions, not in findings`)
+  const parts = [t('legend.est', { share: share(h.splitShare) }), t('legend.unpriced'), t('legend.unmeasurable')]
+  if (h.dedupeUsd > 0.005) parts.push(t('legend.dedupe', { usd: usd(h.dedupeUsd) }))
+  if (h.explainUsd > 0.005) parts.push(t('legend.explain', { usd: usd(h.explainUsd) }))
   return parts.join(' · ')
 }
 
 function priceLine(status) {
   if (!status) return ''
   const from = status.overlay
-    ? `Prices: synced ${String(status.overlay.appliedAt || '').slice(0, 10)}${status.overlay.sources?.length ? ` from ${status.overlay.sources.join(' + ')}` : ''}`
-    : `Prices: bundled ${status.asOf || ''}`
+    ? t('price.synced', { date: String(status.overlay.appliedAt || '').slice(0, 10), from: status.overlay.sources?.length ? t('price.syncedFrom', { sources: status.overlay.sources.join(' + ') }) : '' })
+    : t('price.bundled', { date: status.asOf || '' })
   const o = status.overrides
-  const own = o ? ` · <span title="${esc(o.file)}">+ your overrides (${o.models} model${o.models === 1 ? '' : 's'}${o.aliases ? `, ${o.aliases} alias${o.aliases === 1 ? '' : 'es'}` : ''})</span>` : ''
-  const problems = o?.problems?.length ? `<p class="warn">Overrides file: ${esc(o.problems.slice(0, 3).join('; '))}${o.problems.length > 3 ? '…' : ''}</p>` : ''
+  const mText = o ? t(o.models === 1 ? 'price.modelOne' : 'price.modelMany', { count: o.models }) : ''
+  const aText = o?.aliases ? `, ${t(o.aliases === 1 ? 'price.aliasOne' : 'price.aliasMany', { count: o.aliases })}` : ''
+  const own = o ? ` · <span title="${esc(o.file)}">+ ${esc(t('price.overrides', { models: mText, aliases: aText }))}</span>` : ''
+  const problems = o?.problems?.length ? `<p class="warn">${esc(t('price.overridesProblems', { problems: o.problems.slice(0, 3).join('; '), ellipsis: o.problems.length > 3 ? '…' : '' }))}</p>` : ''
   const actions = [
-    '<button class="link-btn" data-price="sync">Sync prices…</button>',
-    status.canUndo ? '<button class="link-btn" data-price="undo">Undo</button>' : '',
-    status.overlay ? '<button class="link-btn" data-price="reset">Reset to bundled</button>' : '',
+    `<button class="link-btn" data-price="sync">${esc(t('price.syncBtn'))}</button>`,
+    status.canUndo ? `<button class="link-btn" data-price="undo">${esc(t('price.undoBtn'))}</button>` : '',
+    status.overlay ? `<button class="link-btn" data-price="reset">${esc(t('price.resetBtn'))}</button>` : '',
   ].join('')
   return `<span class="muted">${esc(from)}${own}</span>${actions}${problems}`
 }
@@ -1411,18 +2529,18 @@ function changedSyncRows(rows = []) {
 
 function syncBody(result) {
   const sources = (result.sources || [])
-    .map((s) => `<li class="${s.ok ? 'ok' : 'bad'}">${esc(s.name === 'litellm' ? 'LiteLLM' : s.name)}: ${s.ok ? `${s.rows} prices for your models` : esc(s.error || 'failed')}</li>`)
+    .map((s) => `<li class="${s.ok ? 'ok' : 'bad'}">${esc(s.name === 'litellm' ? 'LiteLLM' : s.name)}: ${s.ok ? esc(t('sync.sourceOk', { rows: s.rows })) : esc(s.error || t('sync.sourceFailed'))}</li>`)
     .join('')
   const all = result.rows || []
   const rows = changedSyncRows(all)
   const same = all.length - rows.length
   const impact = result.impact
-    ? `<p class="impact">Last 30 days: <strong>${esc(usd(result.impact.beforeUsd))}</strong> now → <strong>${esc(usd(result.impact.afterUsd))}</strong> with the pre-ticked changes.</p>`
+    ? `<p class="impact">${t('sync.impact', { before: esc(usd(result.impact.beforeUsd)), after: esc(usd(result.impact.afterUsd)) })}</p>`
     : ''
   const fmt = (v) => (v === null || v === undefined ? '—' : `$${Number(v)}`)
   // The price a ticked row applies (LiteLLM's, else models.dev's); the other source's follows when it differs.
   const proposed = (r) => {
-    if (r.status === 'removed') return 'Remove'
+    if (r.status === 'removed') return esc(t('sync.remove'))
     const first = r.litellm ?? r.modelsdev
     const other = r.litellm !== null && r.litellm !== undefined && r.modelsdev !== null && r.modelsdev !== undefined && Math.abs(r.litellm - r.modelsdev) > 1e-9
       ? `<span class="muted small">models.dev ${esc(fmt(r.modelsdev))}</span>`
@@ -1430,20 +2548,265 @@ function syncBody(result) {
     return `${esc(fmt(first))}${other}`
   }
   const table = rows.length
-    ? `<div class="table-wrap"><table class="bd sync"><thead><tr><th></th><th>Price per 1M tokens</th><th>Now</th><th>New</th></tr></thead><tbody>${rows
+    ? `<div class="table-wrap"><table class="bd sync"><thead><tr><th></th><th>${esc(t('sync.colPrice'))}</th><th>${esc(t('sync.colNow'))}</th><th>${esc(t('sync.colNew'))}</th></tr></thead><tbody>${rows
         .map((r) => {
           const id = `sync-${esc(r.key)}`
           const disabled = r.status === 'overridden' ? ' disabled' : ''
           const field = fieldLabel(r.field)
-          return `<tr class="${esc(r.status)}"><td><input type="checkbox" id="${id}" data-key="${esc(r.key)}"${r.ticked ? ' checked' : ''}${disabled} aria-label="Apply ${esc(r.model)} ${esc(field)}"></td><td class="name"><label for="${id}">${esc(r.model)}</label><span class="sub">${esc(field)} <span class="chip-s ${esc(r.status)}">${esc(SYNC_STATUS[r.status] || r.status)}</span></span></td><td>${esc(fmt(r.current))}</td><td class="new">${proposed(r)}</td></tr>`
+          const statusText = SYNC_KEYS.has(r.status) ? t(`syncStatus.${r.status}`) : r.status
+          return `<tr class="${esc(r.status)}"><td><input type="checkbox" id="${id}" data-key="${esc(r.key)}"${r.ticked ? ' checked' : ''}${disabled} aria-label="${esc(t('sync.applyAria', { model: r.model, field }))}"></td><td class="name"><label for="${id}">${esc(r.model)}</label><span class="sub">${esc(field)} <span class="chip-s ${esc(r.status)}">${esc(statusText)}</span></span></td><td>${esc(fmt(r.current))}</td><td class="new">${proposed(r)}</td></tr>`
         })
         .join('')}</tbody></table></div>`
-    : '<p class="muted">Your prices match the sources for every model you use.</p>'
-  const matching = same > 0 && rows.length ? `<p class="muted small">${same} more ${same === 1 ? 'price matches' : 'prices match'} what you use now and ${same === 1 ? 'is' : 'are'} not listed.</p>` : ''
+    : `<p class="muted">${esc(t('sync.allMatch'))}</p>`
+  const matching = same > 0 && rows.length ? `<p class="muted small">${esc(t(same === 1 ? 'sync.matchingOne' : 'sync.matchingMany', { count: same }))}</p>` : ''
   const note = rows.some((r) => r.status === 'flagged')
-    ? '<p class="muted small">“Check this” means a change of 10× or more, a zero price on a paid model, or a per-token price this plugin doesn’t know yet. These are never pre-ticked.</p>'
+    ? `<p class="muted small">${esc(t('sync.flaggedNote'))}</p>`
     : ''
   return `${impact}<ul class="src-list">${sources}</ul>${table}${matching}${note}`
+}
+
+// src/panel/sessions.js
+
+const SESSION_STORAGE_KEY = 'usage-insights.selected-session'
+const sessionPicker = { key: null, summary: null, choices: [], offset: 0, previousOffset: null, nextOffset: null, busy: false, error: false }
+let sessionRead = 0
+let sessionSearchTimer
+
+function sessionName(session) {
+  return session.title || t('session.untitled')
+}
+
+function sessionContext({ provider, project }) {
+  const agent = PROVIDER_LABELS[provider] || provider
+  return `<span class="session-agent">${esc(agent)}</span>${project ? `<span class="muted">${esc(project)}</span>` : ''}`
+}
+
+function renderSessionUsage() {
+  const { key, summary, busy, error } = sessionPicker
+  $('session-choose').textContent = t(key ? 'session.change' : 'session.choose')
+  $('session-title').textContent = summary ? sessionName(summary) : t('session.title')
+  const context = $('session-context')
+  context.hidden = !summary
+  context.innerHTML = summary ? sessionContext(summary) : ''
+  $('session-status').hidden = Boolean(summary) && !error
+  $('session-status').textContent = t(error ? 'session.error' : !key ? 'session.hint' : busy ? 'session.loading' : 'session.unavailable')
+  const el = $('session-summary')
+  el.hidden = !summary
+  if (!summary) {
+    el.innerHTML = ''
+    return
+  }
+  const estimate = summary.costUsd === null ? '—' : money(summary.costUsd) + (summary.hasUnpriced ? '+' : '')
+  const costHint = summary.costUsd === null ? ` title="${esc(t('session.unpriced'))}" aria-label="${esc(t('session.unpriced'))}"` : ''
+  const exact = (n) => n.toLocaleString(getLocale())
+  const tokenKpi = (label, value) => `<div><dt>${esc(label)}</dt><dd title="${esc(exact(value))}">${esc(compact(value))}</dd></div>`
+  const activity = summary.activity ? renderSessionActivity(summary.activity) : ''
+  const modelsOpen = $('session-models')?.open ?? true
+  const focused = document.activeElement?.id
+  const models = (summary.byModel ?? []).map(({ model, total }) => `<li><div class="session-model"><span>${esc(model || t('chart.unknown'))}</span><strong title="${esc(exact(total))}">${esc(compact(total))}</strong></div></li>`).join('')
+  el.innerHTML = `<div class="session-kpis">
+      <dl class="session-kpi-row">
+        ${tokenKpi(t('session.totalTokens'), summary.total)}
+        <div><dt>${esc(t('tile.estCost'))}</dt><dd${costHint}>${esc(estimate)}</dd></div>
+      </dl>
+      <dl class="session-kpi-row session-token-row">
+        ${['input', 'output', 'cacheRead'].map((field) => tokenKpi(tokenLabel(field), summary[field])).join('')}
+      </dl>
+    </div>
+    ${renderContextUsage(summary.context)}
+    ${renderSessionPerformance(summary.performance)}
+    ${activity}
+    ${models ? `<details class="session-section" id="session-models"${modelsOpen ? ' open' : ''}><summary id="session-model-toggle">${esc(t('session.modelRanking'))}</summary><ol class="session-models">${models}</ol></details>` : ''}`
+  if (['session-model-toggle', 'session-context-turn-toggle', 'session-context-mix-toggle'].includes(focused)) $(focused)?.focus()
+}
+
+function renderContextUsage(context) {
+  const heading = `<h3 id="session-context-heading">${esc(t('session.context'))}</h3>`
+  if (!context) return `<section class="session-section" aria-labelledby="session-context-heading"><div class="session-section-header">${heading}<span class="muted">${esc(t('session.noContext'))}</span></div></section>`
+  const { latest: { tokens, limit, estimated }, turns, compactions, composition } = context
+  const groups = [
+    ['session.contextInstructions', (composition?.startup ?? 0) + (composition?.injected ?? 0)],
+    ['session.contextHistory', (composition?.messages ?? 0) + (composition?.replies ?? 0)],
+    ['session.contextTools', composition?.tools ?? 0],
+    ['session.contextSummary', composition?.compaction ?? 0],
+    ['session.contextOther', composition?.unattributed ?? 0],
+  ].map(([label, count], i) => ({ label: t(label), count, color: `var(--s${i === 4 ? 7 : i + 1})` })).filter(({ count }) => count > 0)
+  const scale = Math.max(tokens, limit ?? 0)
+  const segments = groups.length ? groups : [{ count: tokens, color: 'var(--s1)' }]
+  const exact = (value) => value.toLocaleString(getLocale())
+  const tokenValue = (value, approximate = false) => value === null ? '—' : `<span title="${esc(exact(value))}">${approximate ? '≈' : ''}${esc(compact(value))}</span>`
+  const percent = limit ? (tokens / limit).toLocaleString(getLocale(), { style: 'percent', maximumFractionDigits: 1 }) : ''
+  const mixOpen = $('session-context-mix')?.open
+  const turnsOpen = $('session-context-turns')?.open
+  const rows = [...turns].reverse().map(({ number, first, peak, firstEstimated, peakEstimated, compactions: count }) => `<tr>
+      <th scope="row">${esc(t('session.contextTurn', { n: exact(number) }))}${count ? `<span class="session-context-marker">${esc(t('session.contextCompacted'))}${count > 1 ? ` ×${esc(exact(count))}` : ''}</span>` : ''}</th>
+      <td>${tokenValue(first, firstEstimated)}</td><td>${tokenValue(peak, peakEstimated)}</td>
+    </tr>`).join('')
+  return `<section class="session-section" aria-labelledby="session-context-heading">
+    <div class="session-section-header">${heading}${compactions ? `<span class="muted">${esc(t('session.contextCompactions', { n: exact(compactions) }))}</span>` : ''}</div>
+    <dl class="session-context-reading">
+      <dt>${esc(t('session.contextLatest'))}</dt>
+      <dd><strong>${tokenValue(tokens, estimated)}</strong>${limit ? `<span class="muted"> / ${tokenValue(limit)}</span><span class="session-context-percent">${esc(percent)}</span>` : `<span class="muted"> Tokens</span>`}</dd>
+    </dl>
+    ${limit || groups.length ? `<div class="session-context-bar" aria-hidden="true">${segments.map(({ count, color }) => `<span style="width:${100 * count / scale}%;background:${color}"></span>`).join('')}</div>` : ''}
+    ${groups.length ? `<details class="session-context-details" id="session-context-mix"${mixOpen ? ' open' : ''}><summary id="session-context-mix-toggle">${esc(t('session.contextMix'))}</summary>
+      <dl class="session-context-mix">${groups.map(({ label, count, color }) => `<div><dt><i style="background:${color}" aria-hidden="true"></i>${esc(label)}</dt><dd>${tokenValue(count)}</dd></div>`).join('')}</dl>
+    </details>` : ''}
+    ${rows ? `<details class="session-context-details" id="session-context-turns"${turnsOpen ? ' open' : ''}><summary id="session-context-turn-toggle">${esc(t('session.contextTurns'))}</summary>
+      <table class="session-context-table"><thead><tr><th scope="col">${esc(t('session.contextTurnLabel'))}</th><th scope="col">${esc(t('session.contextFirst'))}</th><th scope="col">${esc(t('session.peakBucket'))}</th></tr></thead><tbody>${rows}</tbody></table>
+    </details>` : ''}
+  </section>`
+}
+
+function renderSessionPerformance(performance) {
+  const heading = `<h3 id="session-performance">${esc(t('session.performance'))}</h3>`
+  const { first, duration, speed, kind, sampleCount } = performance ?? {}
+  const number = (value, decimals) => value.toLocaleString(getLocale(), { maximumFractionDigits: decimals })
+  const time = (ms) => ms >= 1000 ? t('session.seconds', { n: number(ms / 1000, 2) }) : t('session.millis', { n: number(ms, 0) })
+  const item = (label, metric, format, hint = '') => `<div${hint ? ` title="${esc(hint)}"` : ''}><dt>${esc(t(label))}</dt><dd>${metric ? esc(format(metric.value)) : '—'}</dd></div>`
+  const label = performance ? t('session.samples', { n: number(sampleCount, 0) }) : t('session.noPerformance')
+  return `<section class="session-section" aria-labelledby="session-performance">
+    <div class="session-section-header">${heading}<span class="muted">${esc(label)}</span></div>
+    ${performance ? `<dl class="session-detail session-performance-grid">
+      ${item('session.ttft', first, time)}
+      ${item(kind === 'turn' ? 'session.turnTps' : 'session.generationTps', speed, (value) => t('session.tokPerSecond', { n: number(value, 1) }), kind === 'turn' ? t('session.turnTpsNote') : '')}
+      ${item(kind === 'turn' ? 'session.turnDuration' : 'session.requestDuration', duration, time)}
+    </dl>` : ''}
+  </section>`
+}
+
+function renderSessionActivity({ unit, width, buckets }) {
+  if (!buckets.length) return ''
+  const latest = buckets.at(-1)
+  const peak = buckets.reduce((highest, bucket) => bucket.total > highest.total ? bucket : highest, latest)
+  const time = (at) => unit === 'minute'
+    ? new Date(at).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })
+    : prettyDay(at)
+  const group = t(unit === 'minute' ? 'session.byMinute' : 'session.byDay', { n: width })
+  const label = (bucket) => `${time(bucket.at)} · ${t('hero.tokensTitle', { count: bucket.total.toLocaleString(getLocale()) })}`
+  const bars = buckets.map((bucket) => `<i${bucket === latest ? ' class="recent"' : ''} style="--height:${peak.total ? (100 * bucket.total / peak.total).toFixed(1) : 0}%" title="${esc(label(bucket))}"></i>`).join('')
+  return `<section class="session-section" aria-labelledby="session-activity">
+    <div class="session-section-header"><h3 id="session-activity">${esc(t('session.activity'))}</h3></div>
+    <div class="session-activity-bars" aria-hidden="true" title="${esc(group)}" style="--bars:${buckets.length}">${bars}</div>
+    <div class="session-activity-row muted" aria-hidden="true"><span>${esc(time(buckets[0].at))}</span>${buckets.length > 1 ? `<span>${esc(time(latest.at))}</span>` : ''}</div>
+    <dl class="session-activity-reading">
+      <div><dt>${esc(t('session.latestBucket'))}</dt><dd>${esc(compact(latest.total))}</dd></div>
+      <div title="${esc(t('session.peak', { time: time(peak.at), total: compact(peak.total) }))}"><dt>${esc(t('session.peakBucket'))}</dt><dd>${esc(compact(peak.total))}</dd></div>
+    </dl>
+  </section>`
+}
+
+function renderSessionPicker() {
+  if (!$('session-picker').open) return
+  const { key, choices, previousOffset, nextOffset, busy, error } = sessionPicker
+  const msg = error ? 'session.error' : busy ? 'session.loading' : !choices.length ? ($('session-search').value.trim() ? 'session.noMatches' : 'session.empty') : ''
+  $('session-picker-status').hidden = !msg
+  $('session-picker-status').textContent = msg ? t(msg) : ''
+  $('session-clear').hidden = !key
+  $('session-prev').disabled = busy || previousOffset === null
+  $('session-next').disabled = busy || nextOffset === null
+  const results = $('session-results')
+  const focused = document.activeElement?.dataset?.sessionKey
+  results.innerHTML = choices.map((choice) => `<button type="button" class="session-choice" data-session-key="${esc(choice.key)}" aria-pressed="${choice.key === key}">
+    <b class="session-name">${esc(sessionName(choice))}</b>
+    <span class="session-context">${sessionContext(choice)}</span>
+  </button>`).join('')
+  if (focused) {
+    const button = [...results.querySelectorAll('button')].find((el) => el.dataset.sessionKey === focused)
+    const target = button || $('session-search')
+    target.focus()
+  }
+}
+
+async function loadSessions() {
+  const list = $('session-picker').open
+  const { key, offset } = sessionPicker
+  if (!list && !key) return
+  clearTimeout(sessionSearchTimer)
+  const read = ++sessionRead
+  const input = list ? { query: $('session-search').value, offset } : {}
+  if (key) input.selected = key
+  sessionPicker.busy = true
+  sessionPicker.error = false
+  renderSessionUsage()
+  renderSessionPicker()
+  try {
+    const reply = await request('usage.sessions', input)
+    if (read !== sessionRead) return
+    sessionPicker.summary = reply.selected ?? null
+    if (list) {
+      sessionPicker.choices = reply.choices ?? []
+      sessionPicker.previousOffset = reply.previousOffset ?? null
+      sessionPicker.nextOffset = reply.nextOffset ?? null
+    }
+  } catch {
+    if (read === sessionRead) sessionPicker.error = true
+  } finally {
+    if (read === sessionRead) {
+      sessionPicker.busy = false
+      renderSessionUsage()
+      renderSessionPicker()
+    }
+  }
+}
+
+function selectSession(key) {
+  ++sessionRead
+  clearTimeout(sessionSearchTimer)
+  Object.assign(sessionPicker, { key, summary: null, busy: false, error: false })
+  try {
+    if (key) globalThis.localStorage?.setItem(SESSION_STORAGE_KEY, key)
+    else globalThis.localStorage?.removeItem(SESSION_STORAGE_KEY)
+  } catch {}
+  $('session-picker').close()
+  if (key) loadSessions()
+  else renderSessionUsage()
+}
+
+function bindSessions() {
+  try { sessionPicker.key = globalThis.localStorage?.getItem(SESSION_STORAGE_KEY) || null } catch {}
+  sessionPicker.busy = Boolean(sessionPicker.key)
+  renderSessionUsage()
+  const picker = $('session-picker')
+  const search = $('session-search')
+  $('session-choose').addEventListener('click', () => {
+    search.value = ''
+    Object.assign(sessionPicker, { offset: 0, choices: [], previousOffset: null, nextOffset: null })
+    picker.showModal()
+    search.focus()
+    loadSessions()
+  })
+  picker.addEventListener('close', () => $('session-choose').focus())
+  search.addEventListener('input', () => {
+    clearTimeout(sessionSearchTimer)
+    ++sessionRead
+    Object.assign(sessionPicker, { offset: 0, choices: [], previousOffset: null, nextOffset: null, busy: true, error: false })
+    renderSessionPicker()
+    sessionSearchTimer = setTimeout(loadSessions, 140)
+  })
+  search.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'Enter') return
+    const first = $('session-results').querySelector('button')
+    if (!first || sessionPicker.busy) return
+    event.preventDefault()
+    if (event.key === 'Enter') selectSession(first.dataset.sessionKey)
+    else first.focus()
+  })
+  $('session-results').addEventListener('click', (event) => {
+    const key = event.target.closest('button[data-session-key]')?.dataset.sessionKey
+    if (key) selectSession(key)
+  })
+  $('session-clear').addEventListener('click', () => selectSession(null))
+  for (const [button, field] of [['session-prev', 'previousOffset'], ['session-next', 'nextOffset']]) {
+    $(button).addEventListener('click', () => {
+      if (sessionPicker[field] === null || sessionPicker.busy) return
+      sessionPicker.offset = sessionPicker[field]
+      sessionPicker.choices = []
+      $('session-results').scrollTop = 0
+      search.focus()
+      loadSessions()
+    })
+  }
 }
 
 // src/panel/panel.js
@@ -1453,6 +2816,7 @@ const $ = (id) => document.getElementById(id)
 const host = globalThis.orca
 const state = { view: 'usage', range: '7d', defaultRange: '7d', rangePicked: false, startDate: '', endDate: '', models: null, modelSearch: '', provider: 'all', host: 'all', scope: 'all', cache: true, metric: 'tokens', breakdown: 'model', sort: 'default', report: null, busy: false, bd: null, bdPath: [], prices: null, sync: null }
 const NOTE_KEY = 'usage-insights.prices-note.1.2.0'
+const RADIO_GROUPS = ['dashboard-mode', 'view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']
 
 function money(n) {
   const v = Number(n) || 0
@@ -1468,13 +2832,13 @@ function pct(x) {
   return `${Math.round((Number(x) || 0) * 100)}%`
 }
 function prettyDay(day) {
-  return new Date(day + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return new Date(day + 'T00:00:00').toLocaleDateString(getLocale() === 'zh-CN' ? 'zh-CN' : undefined, { month: 'short', day: 'numeric' })
 }
 
 async function request(name, input) {
   if (host?.plugin?.request) return host.plugin.request(name, input, { timeoutMs: 120000 })
   if (globalThis.__USAGE_PREVIEW__) return globalThis.__USAGE_PREVIEW__(name, input)
-  throw new Error('Orca host is not available.')
+  throw new Error(t('err.noOrca'))
 }
 
 // Breakdown splits cost, so it takes the dates but not the model or cache-token options.
@@ -1507,9 +2871,9 @@ async function load(kind = 'usage.report') {
     state.report = await request(kind, filterInput({ usage: true }))
     render()
     if (state.view === 'breakdown') setTimeout(() => loadBreakdown(), 0)
-    $('live').textContent = kind === 'usage.refresh' ? `Refreshed. ${compact(state.report.totals.total)} tokens in range.` : ''
+    $('live').textContent = kind === 'usage.refresh' ? t('live.refreshed', { total: compact(state.report.totals.total) }) : ''
   } catch (err) {
-    showStatus(`Couldn't load usage: ${err?.message || err}`, true)
+    showStatus(t('err.loadUsage', { err: err?.message || err }), true)
   } finally {
     state.busy = false
     $('refresh').classList.remove('spin')
@@ -1521,6 +2885,7 @@ async function load(kind = 'usage.report') {
     }
     if ($('skeleton')) $('skeleton').hidden = true
     $('app').setAttribute('aria-busy', 'false')
+    loadSessions()
   }
 }
 
@@ -1538,43 +2903,43 @@ function tile(label, value, sub = '', extra = '') {
 
 // One tile for both cache measures: hit rate as the headline (cache writes count as misses),
 // reuse underneath (Orca's built-in measure), and a bar of where input tokens came from.
-function cacheTile(t) {
-  const hit = t.cacheHitRate ?? t.cacheReuseRate
+function cacheTile(tStats) {
+  const hit = tStats.cacheHitRate ?? tStats.cacheReuseRate
   const parts = [
-    { label: 'Cache read', value: t.cacheRead || 0, color: TOKEN_COLORS.cacheRead },
-    { label: 'Cache write', value: t.cacheWrite || 0, color: TOKEN_COLORS.cacheWrite },
-    { label: 'Uncached input', value: t.input || 0, color: TOKEN_COLORS.input },
+    { label: t('token.cacheRead'), value: tStats.cacheRead || 0, color: TOKEN_COLORS.cacheRead },
+    { label: t('token.cacheWrite'), value: tStats.cacheWrite || 0, color: TOKEN_COLORS.cacheWrite },
+    { label: t('token.uncachedInput'), value: tStats.input || 0, color: TOKEN_COLORS.input },
   ]
   const tip = esc(JSON.stringify({
-    title: 'Cache',
+    title: t('cache.title'),
     rows: [
-      ['', 'As recorded, whether or not totals include cache tokens'],
-      ['Hit rate', pct1(hit)],
-      ['', 'read ÷ (read + write + uncached)'],
-      ['Reuse', pct1(t.cacheReuseRate)],
-      ['', 'read ÷ (read + uncached)'],
+      ['', t('cache.note')],
+      [t('cache.hitRate'), pct1(hit)],
+      ['', t('cache.hitFormula')],
+      [t('cache.reuse'), pct1(tStats.cacheReuseRate)],
+      ['', t('cache.reuseFormula')],
       ...parts.map((p) => [p.label, p.value]),
     ],
   }))
-  return `<div class="tile tile-cache" data-tip="${tip}" tabindex="0" aria-label="Cache hit rate ${pct1(hit)}, reuse ${pct1(t.cacheReuseRate)}">
-    <span class="label">Cache hit rate</span>
+  return `<div class="tile tile-cache" data-tip="${tip}" tabindex="0" aria-label="${esc(t('cache.ariaLabel', { hit: pct1(hit), reuse: pct1(tStats.cacheReuseRate) }))}">
+    <span class="label">${esc(t('cache.label'))}</span>
     <span class="value">${pct1(hit)}</span>
     <div class="meter">${segmentBar(parts, { width: 200, height: 6, id: 'cache-meter' })}</div>
-    <span class="sub">${pct1(t.cacheReuseRate)} reuse · ${compact(t.cacheWrite)} written</span>
+    <span class="sub">${esc(t('cache.sub', { reuse: pct1(tStats.cacheReuseRate), written: compact(tStats.cacheWrite) }))}</span>
   </div>`
 }
 
 // Non-default filters, shown as removable chips beside the Filters button and counted on it.
 function activeFilters() {
   const out = []
-  if (state.scope !== 'all') out.push({ key: 'scope', label: 'Worktrees only' })
+  if (state.scope !== 'all') out.push({ key: 'scope', label: t('chip.worktrees') })
   if (state.provider !== 'all') out.push({ key: 'provider', label: PROVIDER_LABELS[state.provider] || state.provider })
   if (state.host !== 'all') out.push({ key: 'host', label: hostLabel(state.host) })
   if (state.range === 'custom') out.push({ key: 'range', label: state.startDate === state.endDate ? state.startDate : `${state.startDate} – ${state.endDate}` })
   // Breakdown splits cost by what it went on, so the model and cache-token options don't apply there.
   if (state.view !== 'breakdown') {
-    if (state.models !== null) out.push({ key: 'models', label: state.models.length ? `Models: ${state.models.join(', ')}` : 'No models selected' })
-    if (!state.cache) out.push({ key: 'cache', label: 'No cache tokens' })
+    if (state.models !== null) out.push({ key: 'models', label: state.models.length ? t('chip.models', { models: state.models.join(', ') }) : t('chip.noModels') })
+    if (!state.cache) out.push({ key: 'cache', label: t('chip.noCache') })
   }
   return out
 }
@@ -1582,10 +2947,10 @@ function activeFilters() {
 function renderChips() {
   const list = activeFilters()
   const x = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
-  $('chips').innerHTML = list.map((f) => `<button class="chip" data-clear="${f.key}" aria-label="Remove filter: ${esc(f.label)}">${esc(f.label)}${x}</button>`).join('')
+  $('chips').innerHTML = list.map((f) => `<button class="chip" data-clear="${f.key}" aria-label="${esc(t('chip.remove', { label: f.label }))}">${esc(f.label)}${x}</button>`).join('')
   $('filters-count').hidden = !list.length
   $('filters-count').textContent = String(list.length)
-  $('filters-btn').setAttribute('aria-label', list.length ? `Filters, ${list.length} active` : 'Filters')
+  $('filters-btn').setAttribute('aria-label', list.length ? t('filters.activeCount', { count: list.length }) : t('filters.btn'))
 }
 
 // Clears one filter (or all). Every filter is part of the worker query, the cache-token option included.
@@ -1640,16 +3005,16 @@ function setMenu(open) {
 }
 
 function hostLabel(h) {
-  return h === 'local' ? 'This machine' : String(h).replace(/^ssh:/, '')
+  return h === 'local' ? t('host.thisMachine') : String(h).replace(/^ssh:/, '')
 }
 
 function ago(iso) {
-  if (!iso) return 'never'
+  if (!iso) return t('ago.never')
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.round(s / 60)} min ago`
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`
-  return `${Math.round(s / 86400)} d ago`
+  if (s < 60) return t('ago.justNow')
+  if (s < 3600) return t('ago.min', { n: Math.round(s / 60) })
+  if (s < 86400) return t('ago.hour', { n: Math.round(s / 3600) })
+  return t('ago.day', { n: Math.round(s / 86400) })
 }
 
 const SOURCE_ICONS = {
@@ -1657,15 +3022,17 @@ const SOURCE_ICONS = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   ssh: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
 }
-const STATE_WORDS = { empty: 'No transcripts', off: 'Turned off', ok: 'Up to date', warning: 'Warning', error: 'Error', loading: 'Loading…' }
+const STATE_KEYS = new Set(['empty', 'off', 'ok', 'warning', 'error', 'loading'])
+const stateWord = (s) => t(`state.${s}`)
+const SOURCE_TYPE_KEYS = new Set(['orca', 'default', 'environment', 'extra'])
 
 // Labels name the transcript root; they never claim which subscription or account a history belongs to.
 function sourceLabel(source) {
-  if (source.kind !== 'folder') return source.label
-  const provider = source.provider === 'claude' ? 'Claude' : PROVIDER_LABELS[source.provider] || source.provider || 'Transcripts'
+  if (source.kind !== 'folder') return source.label === 'This machine' ? t('host.thisMachine') : source.label
+  const provider = source.provider === 'claude' ? 'Claude' : PROVIDER_LABELS[source.provider] || source.provider || t('src.transcripts')
   const parts = String(source.path || source.label || '').split(/[\\/]+/).filter(Boolean)
-  const name = parts.at(-1) || 'root'
-  const type = { orca: 'Orca root', default: 'Default', environment: 'Env root', extra: 'Folder' }[source.source] || 'Folder'
+  const name = parts.at(-1) || t('src.root')
+  const type = SOURCE_TYPE_KEYS.has(source.source) ? t(`src.type.${source.source}`) : t('src.type.extra')
   let id = name
   if (source.source === 'orca') id = (name === 'home' ? parts.at(-2) || name : name).slice(0, 8)
   else if (name === 'home' || name === 'claude' || name === 'codex') id = parts.slice(-2).join('/')
@@ -1683,17 +3050,20 @@ function renderSources(r) {
   const wasOpen = el.querySelector('details')?.open || false
   el.hidden = !list.length
   if (!list.length) return
+  const locale = getLocale() === 'zh-CN' ? 'zh-CN' : undefined
   const pill = (s) => {
-    const state = STATE_WORDS[s.state] ? s.state : 'ok'
-    const empty = s.provider === 'opencode' ? 'no database' : 'no transcripts'
-    const meta = state === 'off' ? 'turned off' : state === 'empty' ? empty : state === 'loading' ? 'connecting…' : state === 'error' ? 'failed' : state === 'warning' ? (s.message || 'check settings').toLowerCase().replace(/\.$/, '') : `${compact(s.records || 0)} turns · ${ago(s.lastScanAt)}`
-    const detail = [s.path || '', s.source ? `Source: ${s.source}` : '', state === 'empty' ? empty.replace(/^no /, 'No ') : STATE_WORDS[state], s.message, s.files !== undefined ? `${s.files} files` : '', s.ms ? `scanned in ${s.ms} ms` : '', s.latestRecordAt ? `Latest recorded usage: ${new Date(s.latestRecordAt).toLocaleString()}` : ''].filter(Boolean).join(' · ')
+    const state = STATE_KEYS.has(s.state) ? s.state : 'ok'
+    const database = s.provider === 'opencode' || s.provider === 'antigravity'
+    const empty = database ? t('src.noDb') : t('src.noTranscripts')
+    const emptyCap = database ? t('src.noDbCap') : t('src.noTranscriptsCap')
+    const meta = state === 'off' ? t('src.turnedOff') : state === 'empty' ? empty : state === 'loading' ? t('src.connecting') : state === 'error' ? t('src.failed') : state === 'warning' ? (s.message || t('src.checkSettings')).toLowerCase().replace(/\.$/, '') : t('src.turnsAgo', { turns: compact(s.records || 0), ago: ago(s.lastScanAt) })
+    const detail = [s.path || '', s.source ? t('src.sourcePrefix', { source: s.source }) : '', state === 'empty' ? emptyCap : stateWord(state), s.message, s.files !== undefined ? t('src.filesCount', { count: s.files }) : '', s.ms ? t('src.scannedIn', { ms: s.ms }) : '', s.latestRecordAt ? t('src.latestUsage', { time: new Date(s.latestRecordAt).toLocaleString(locale) }) : ''].filter(Boolean).join(' · ')
     const icon = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SOURCE_ICONS[s.kind] || SOURCE_ICONS.local}</svg>`
     const label = sourceLabel(s)
     const inner = `${icon}<span class="state" aria-hidden="true"></span><span class="name">${esc(label)}</span><span class="meta">${esc(meta)}</span>`
     if (s.kind === 'folder' && s.path) {
       const on = state !== 'off'
-      const action = on ? 'Click to leave this folder out' : 'Click to count this folder again'
+      const action = on ? t('src.clickOff') : t('src.clickOn')
       return `<button type="button" class="src ${state}" data-source-path="${esc(s.path)}" aria-pressed="${on}" title="${esc(`${detail} · ${action}`)}" aria-label="${esc(`${label}: ${detail}. ${action}`)}">${inner}</button>`
     }
     return `<span class="src ${state}" title="${esc(detail)}" aria-label="${esc(`${label}: ${detail}`)}">${inner}</span>`
@@ -1702,13 +3072,19 @@ function renderSources(r) {
   const prominent = list.filter((s) => !healthy.includes(s))
   const warnings = folders.length - healthy.length
   const off = folders.filter((s) => s.state === 'off').length
-  const roots = healthy.length ? `<details class="source-details"${wasOpen ? ' open' : ''}><summary>${folders.length} local ${folders.length === 1 ? 'source' : 'sources'}${off ? ` · ${off} off` : ''}${warnings ? ` · ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : ''}</summary><div class="source-roots">${healthy.map(pill).join('')}</div></details>` : ''
-  const hint = multi ? '' : '<span class="hint">Click a folder to leave it out. Add folders or SSH hosts in Settings → Plugins → Usage Insights.</span>'
+  const summary = t('src.localSummary', {
+    count: folders.length,
+    unit: t(folders.length === 1 ? 'src.sourceOne' : 'src.sourceMany'),
+    off: off ? t('src.summaryOff', { count: off }) : '',
+    warn: warnings ? t('src.summaryWarn', { count: warnings, unit: t(warnings === 1 ? 'src.warnOne' : 'src.warnMany') }) : '',
+  })
+  const roots = healthy.length ? `<details class="source-details"${wasOpen ? ' open' : ''}><summary>${esc(summary)}</summary><div class="source-roots">${healthy.map(pill).join('')}</div></details>` : ''
+  const hint = multi ? '' : `<span class="hint">${esc(t('src.hint'))}</span>`
   el.innerHTML = prominent.map(pill).join('') + roots + hint
   const problems = list.filter((s) => s.state === 'error' || s.state === 'warning')
   const notes = []
-  if (r.scopeError) notes.push(`${r.scopeError.replace(/\.?$/, '.')} Showing all usage instead.`)
-  for (const s of problems) notes.push(`${sourceLabel(s)}: ${s.message || STATE_WORDS[s.state]}`)
+  if (r.scopeError) notes.push(t('src.scopeFallback', { err: r.scopeError.replace(/\.?$/, '.') }))
+  for (const s of problems) notes.push(`${sourceLabel(s)}: ${s.message || stateWord(s.state)}`)
   $('notice').hidden = !notes.length
   $('notice').textContent = notes.join('  ·  ')
 }
@@ -1720,7 +3096,7 @@ function renderModels(r) {
   const shown = choices.filter((model) => model.toLowerCase().includes(query))
   const focusedModel = document.activeElement?.dataset?.model
   $('models-all').setAttribute('aria-pressed', String(state.models === null))
-  $('models').innerHTML = shown.length ? shown.map((model) => `<label class="model-option"><input type="checkbox" data-model="${esc(model)}"${state.models === null || state.models.includes(model) ? ' checked' : ''}><span>${esc(model)}</span></label>`).join('') : '<p class="muted model-empty">No matching models.</p>'
+  $('models').innerHTML = shown.length ? shown.map((model) => `<label class="model-option"><input type="checkbox" data-model="${esc(model)}"${state.models === null || state.models.includes(model) ? ' checked' : ''}><span>${esc(model)}</span></label>`).join('') : `<p class="muted model-empty">${esc(t('models.empty'))}</p>`
   if (focusedModel) [...$('models').querySelectorAll('input')].find((el) => el.dataset.model === focusedModel)?.focus()
 }
 
@@ -1730,7 +3106,7 @@ function applyDates() {
   try {
     normalizeQuery({ range: 'custom', startDate, endDate })
   } catch (err) {
-    $('date-error').textContent = `Pick a start date on or after ${MIN_USAGE_DATE} and an end date no later than today, with the start on or before the end (${err.message}).`
+    $('date-error').textContent = t('err.dateRange', { min: MIN_USAGE_DATE, err: err.message })
     $('date-error').hidden = false
     $('start-date').setAttribute('aria-invalid', 'true')
     $('end-date').setAttribute('aria-invalid', 'true')
@@ -1747,7 +3123,7 @@ function applyDates() {
 }
 
 function timeZoneName() {
-  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time' } catch { return 'local time' }
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || t('time.local') } catch { return t('time.local') }
 }
 
 // The worker keeps the turned-off list in its settings; the report is then reloaded without the folder.
@@ -1758,11 +3134,11 @@ async function toggleSource(button) {
   button.disabled = true
   try {
     await request('sources.toggle', { path, enabled })
-    $('live').textContent = enabled ? 'Folder counted again.' : 'Folder left out.'
+    $('live').textContent = enabled ? t('live.folderOn') : t('live.folderOff')
     await load()
     if (state.view === 'breakdown') loadBreakdown()
   } catch (err) {
-    showStatus(`Couldn't change the folder: ${err?.message || err}`, true)
+    showStatus(t('err.toggleFolder', { err: err?.message || err }), true)
     button.disabled = false
   }
 }
@@ -1778,22 +3154,22 @@ function render() {
   renderNote()
   const includeCache = r.includeCache ?? state.cache
   const keys = includeCache ? TOKEN_KEYS : ['input', 'output']
-  const t = r.totals
-  const shownTotal = keys.reduce((s, k) => s + (t[k] || 0), 0)
+  const tot = r.totals
+  const shownTotal = keys.reduce((s, k) => s + (tot[k] || 0), 0)
   const widthOf = (id, min = 280) => Math.max(min, Math.round($(id).clientWidth || 0))
   const hero = $('banner')
   const bw = hero.clientWidth || 360
   const bh = hero.clientHeight || 112
   // One art pixel ≈ 3.3 screen px, so the scene fills any panel width without cropping.
   $('banner').innerHTML = pixelBanner(r, { h: 34, w: Math.max(80, Math.min(400, Math.round((34 * bw) / bh))) })
-  $('updated').textContent = `Updated ${new Date(r.generatedAt).toLocaleString()}`
+  $('updated').textContent = t('hero.updated', { time: new Date(r.generatedAt).toLocaleString(getLocale() === 'zh-CN' ? 'zh-CN' : undefined) })
   $('hero-total').textContent = compact(shownTotal)
-  $('hero-total').title = `${shownTotal.toLocaleString('en-US')} tokens`
+  $('hero-total').title = t('hero.tokensTitle', { count: shownTotal.toLocaleString('en-US') })
   const zone = timeZoneName()
-  const span = r.startDate && r.endDate ? (r.startDate === r.endDate ? r.startDate : `${r.startDate} – ${r.endDate}`) : 'All history'
-  $('selection-summary').textContent = `${span} · ${zone} · ${includeCache ? 'Includes cache tokens' : 'Excludes cache tokens'} · all accounts combined`
-  $('date-hint').textContent = `Inclusive local dates (${zone}). Use the same date for one day.`
-  $('hero-sub').textContent = `tokens · ${money(t.costUsd)}${t.hasUnpriced ? '+' : ''} est.`
+  const span = r.startDate && r.endDate ? (r.startDate === r.endDate ? r.startDate : `${r.startDate} – ${r.endDate}`) : t('hero.allHistory')
+  $('selection-summary').textContent = t('hero.selectionSummary', { span, zone, cache: includeCache ? t('hero.includesCache') : t('hero.excludesCache') })
+  $('date-hint').textContent = t('customRange.hintZone', { zone })
+  $('hero-sub').textContent = t('hero.sub', { cost: money(tot.costUsd), plus: tot.hasUnpriced ? '+' : '' })
 
   // Controls reflect state.
   for (const b of $('ranges').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.range === state.range))
@@ -1807,43 +3183,43 @@ function render() {
   const opt = (attr, value, label, checked) => `<button role="radio" data-${attr}="${esc(value)}" aria-checked="${checked}"><span class="dot" aria-hidden="true"></span><span><b>${esc(label)}</b></span></button>`
   const showHosts = hosts.length > 1 || state.host !== 'all'
   $('sec-hosts').hidden = !showHosts
-  $('hosts').innerHTML = showHosts ? ['all', ...hosts].map((h) => opt('host', h, h === 'all' ? 'All machines' : hostLabel(h), h === state.host)).join('') : ''
+  $('hosts').innerHTML = showHosts ? ['all', ...hosts].map((h) => opt('host', h, h === 'all' ? t('filters.allMachines') : hostLabel(h), h === state.host)).join('') : ''
   const showProviders = providers.length > 1 || state.provider !== 'all'
   $('sec-providers').hidden = !showProviders
-  $('providers').innerHTML = showProviders ? ['all', ...providers].map((p) => opt('provider', p, p === 'all' ? 'All providers' : PROVIDER_LABELS[p] || p, p === state.provider)).join('') : ''
+  $('providers').innerHTML = showProviders ? ['all', ...providers].map((p) => opt('provider', p, p === 'all' ? t('filters.allProviders') : PROVIDER_LABELS[p] || p, p === state.provider)).join('') : ''
   for (const b of $('scope').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.scope === state.scope))
   $('cache').checked = state.cache
   renderModels(r)
   renderChips()
   if (focusGroup && !$('filters-pop').hidden) $(focusGroup)?.querySelector('[aria-checked="true"]')?.focus()
 
-  const empty = t.turns === 0
+  const empty = tot.turns === 0
   $('status').hidden = !empty || state.view === 'breakdown'
   if (empty) {
-    $('status').textContent = 'No recorded usage matches these dates and filters. Try another range, choose All models, or reset the filters.'
+    $('status').textContent = t('status.noUsageMatch')
     $('status').classList.remove('error')
   }
   $('content').hidden = state.view === 'breakdown'
 
   const daySpark = sparkline(r.daily.map((d) => keys.reduce((s, k) => s + (d[k] || 0), 0)))
   $('tiles').innerHTML = [
-    tile('Tokens', compact(shownTotal), `${compact(t.input)} in · ${compact(t.output)} out`, `<div class="spark-wrap">${daySpark}</div>`),
-    tile('Est. cost', money(t.costUsd) + (t.hasUnpriced ? '+' : ''), t.hasUnpriced ? 'some models unpriced' : 'at API list prices'),
-    tile('Today', compact(r.today.total), r.today.costUsd == null ? '—' : money(r.today.costUsd)),
-    cacheTile(t),
-    tile('Sessions / turns', `${t.sessions.toLocaleString()} / ${t.turns.toLocaleString()}`),
-    tile('Streak', `${r.streak.current} day${r.streak.current === 1 ? '' : 's'}`, `longest ${r.streak.longest}`),
+    tile(t('tile.tokens'), compact(shownTotal), t('tile.tokensSub', { in: compact(tot.input), out: compact(tot.output) }), `<div class="spark-wrap">${daySpark}</div>`),
+    tile(t('tile.estCost'), money(tot.costUsd) + (tot.hasUnpriced ? '+' : ''), tot.hasUnpriced ? t('tile.someUnpriced') : t('tile.apiPrices')),
+    tile(t('tile.today'), compact(r.today.total), r.today.costUsd == null ? '—' : money(r.today.costUsd)),
+    cacheTile(tot),
+    tile(t('tile.sessionsTurns'), `${tot.sessions.toLocaleString()} / ${tot.turns.toLocaleString()}`),
+    tile(t('tile.streak'), t(r.streak.current === 1 ? 'tile.streakOne' : 'tile.streakMany', { count: r.streak.current }), t('tile.streakLongest', { count: r.streak.longest })),
   ].join('')
 
   const isCost = state.metric === 'cost'
   if (isCost) {
-    $('daily-sub').textContent = 'Estimated cost by day, at API list prices.'
-    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: money, width: widthOf('daily'), height: 190 })
-    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(t.costUsd))
+    $('daily-sub').textContent = t('daily.subCost')
+    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: t('token.cost') }, fmt: money, width: widthOf('daily'), height: 190 })
+    $('daily-legend').innerHTML = legendItem('var(--s1)', t('token.cost'), money(tot.costUsd))
   } else {
-    $('daily-sub').textContent = includeCache ? 'Input, output, cache read and cache write by day.' : 'Input and output by day (cache tokens left out of every total).'
+    $('daily-sub').textContent = includeCache ? t('daily.subWithCache') : t('daily.subNoCache')
     $('daily').innerHTML = stackedBars(r.daily, { keys, width: widthOf('daily'), height: 190 })
-    $('daily-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], TOKEN_LABELS[k], compact(t[k]))).join('')
+    $('daily-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], tokenLabel(k), compact(tot[k]))).join('')
   }
   renderOverview(r, keys, widthOf)
   renderBreakdown(r)
@@ -1851,11 +3227,11 @@ function render() {
   syncRadioTabs()
   positionMenu()
 
-  $('peak').textContent = r.peakDay ? `Best: ${prettyDay(r.peakDay.day)} · ${compact(r.peakDay.total)}` : ''
+  $('peak').textContent = r.peakDay ? t('activity.best', { day: prettyDay(r.peakDay.day), total: compact(r.peakDay.total) }) : ''
   $('calendar').innerHTML = calendarHeatmap(r.calendar)
   $('punch').innerHTML = punchCard(r.punchCard)
 
-  const segs = keys.map((k) => ({ label: TOKEN_LABELS[k], value: t[k] || 0, color: TOKEN_COLORS[k] }))
+  const segs = keys.map((k) => ({ label: tokenLabel(k), value: tot[k] || 0, color: TOKEN_COLORS[k] }))
   $('donut').innerHTML = donut(segs)
   $('mix-legend').innerHTML = segs.map((s) => legendItem(s.color, s.label, `${compact(s.value)} · ${shownTotal ? ((s.value / shownTotal) * 100).toFixed(1) : '0.0'}%`)).join('')
 
@@ -1864,37 +3240,37 @@ function render() {
 
 // Provider split, smoothed trend, totals strip and the one-line token-type bar.
 function renderOverview(r, keys, widthOf) {
-  const t = r.totals
+  const tStats = r.totals
   const isCost = state.metric === 'cost'
   const fmt = isCost ? money : compact
-  $('ov-total').textContent = isCost ? money(t.costUsd) + (t.hasUnpriced ? '+' : '') : compact(keys.reduce((a, k) => a + (t[k] || 0), 0))
-  $('ov-sessions').textContent = `${t.sessions.toLocaleString()} sessions · ${t.turns.toLocaleString()} turns`
+  $('ov-total').textContent = isCost ? money(tStats.costUsd) + (tStats.hasUnpriced ? '+' : '') : compact(keys.reduce((a, k) => a + (tStats[k] || 0), 0))
+  $('ov-sessions').textContent = t('ov.sessionsTurns', { sessions: tStats.sessions.toLocaleString(), turns: tStats.turns.toLocaleString() })
   $('ov-providers').innerHTML = (r.byProvider || []).map((p, i) => {
-    const sessions = p.sessions !== undefined ? `<small>${p.sessions.toLocaleString()} sessions</small>` : ''
-    const amount = isCost ? (p.costUsd == null ? 'unpriced' : money(p.costUsd)) : compact(p.total)
-    const other = isCost ? `${compact(p.total)} tokens` : p.costUsd == null ? 'cost unpriced' : money(p.costUsd)
-    return `<li><span class="sw" style="background:${providerColor(p.provider, i)}"></span><span class="name">${esc(PROVIDER_LABELS[p.provider] || p.provider)}${sessions}</span><span class="amt">${esc(amount)}</span><span class="meta">${pct(p.share)} of tokens · ${esc(other)}</span></li>`
+    const sessions = p.sessions !== undefined ? `<small>${esc(t('ov.sessions', { count: p.sessions.toLocaleString() }))}</small>` : ''
+    const amount = isCost ? (p.costUsd == null ? t('ov.unpriced') : money(p.costUsd)) : compact(p.total)
+    const other = isCost ? t('ov.tokensUnit', { count: compact(p.total) }) : p.costUsd == null ? t('ov.costUnpriced') : money(p.costUsd)
+    return `<li><span class="sw" style="background:${providerColor(p.provider, i)}"></span><span class="name">${esc(PROVIDER_LABELS[p.provider] || p.provider)}${sessions}</span><span class="amt">${esc(amount)}</span><span class="meta">${esc(t('ov.ofTokens', { pct: pct(p.share) }))} · ${esc(other)}</span></li>`
   }).join('')
   const byHost = r.byHost || []
   $('ov-hosts').hidden = byHost.length < 2
   $('ov-hosts').innerHTML = byHost.length < 2 ? '' : byHost.map((h) => {
-    const amount = isCost ? (h.costUsd == null ? 'unpriced' : money(h.costUsd)) : compact(h.total)
-    return `<li><span class="sw" style="background:var(--muted-fg)"></span><span class="name">${esc(hostLabel(h.host))}<small>${(h.sessions ?? 0).toLocaleString()} sessions</small></span><span class="amt">${esc(amount)}</span><span class="meta">${pct(h.share)} of tokens</span></li>`
+    const amount = isCost ? (h.costUsd == null ? t('ov.unpriced') : money(h.costUsd)) : compact(h.total)
+    return `<li><span class="sw" style="background:var(--muted-fg)"></span><span class="name">${esc(hostLabel(h.host))}<small>${esc(t('ov.sessions', { count: (h.sessions ?? 0).toLocaleString() }))}</small></span><span class="amt">${esc(amount)}</span><span class="meta">${esc(t('ov.ofTokens', { pct: pct(h.share) }))}</span></li>`
   }).join('')
-  $('trend-title').textContent = isCost ? 'Daily cost by provider' : 'Daily tokens by provider'
+  $('trend-title').textContent = isCost ? t('ov.trendCost') : t('ov.trendTokens')
   const all = r.seriesByProvider || [{ provider: r.byProvider?.[0]?.provider || 'claude', daily: r.daily }]
   const live = all.filter((s) => s.daily.some((d) => d.total > 0))
   const series = live.length ? live : all
   $('trend').innerHTML = areaTrend(series, { metric: isCost ? 'costUsd' : 'total', fmt, axisFmt: isCost ? (v) => '$' + compact(v) : compact, width: widthOf('trend'), height: 210 })
   const cells = [
-    ['Processed tokens', compact(t.total)],
-    ...(keys.includes('cacheRead') ? [['Cache read', compact(t.cacheRead)], ['Cache write', compact(t.cacheWrite)]] : []),
-    ['Uncached input', compact(t.input)],
-    ['Output', compact(t.output)],
-    ['Cache savings', t.cacheSavingsUsd === undefined ? '—' : money(t.cacheSavingsUsd)],
+    [t('ov.processedTokens'), compact(tStats.total)],
+    ...(keys.includes('cacheRead') ? [[t('token.cacheRead'), compact(tStats.cacheRead)], [t('token.cacheWrite'), compact(tStats.cacheWrite)]] : []),
+    [t('token.uncachedInput'), compact(tStats.input)],
+    [t('token.output'), compact(tStats.output)],
+    [t('ov.cacheSavings'), tStats.cacheSavingsUsd === undefined ? '—' : money(tStats.cacheSavingsUsd)],
   ]
   $('totals').innerHTML = cells.map(([k, v]) => `<div><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')
-  const segs = keys.map((k) => ({ label: TOKEN_LABELS[k], value: t[k] || 0, color: TOKEN_COLORS[k] }))
+  const segs = keys.map((k) => ({ label: tokenLabel(k), value: tStats[k] || 0, color: TOKEN_COLORS[k] }))
   $('typebar').innerHTML = segmentBar(segs, { width: widthOf('typebar'), id: 'typebar' })
   $('type-legend').innerHTML = segs.map((s) => legendItem(s.color, s.label, compact(s.value))).join('')
 }
@@ -1922,16 +3298,16 @@ function renderBreakdown(r) {
   }
   $('rank-sort').value = state.sort
   $('rank-note').textContent = detailed
-    ? `Exact token counts as recorded. Total ${includeCache ? 'includes' : 'excludes'} cache tokens.`
-    : `Totals ${includeCache ? 'include' : 'exclude'} cache tokens. Hover a token count for its exact value.`
+    ? t('rank.noteDetailed', { cache: includeCache ? t('rank.includes') : t('rank.excludes') })
+    : t('rank.noteSummary', { cache: includeCache ? t('rank.include') : t('rank.exclude') })
   $('breakdown').classList.toggle('detail', detailed)
   if (detailed) {
     const rows = sortRows((r.byDayModel || []).map((row) => ({ ...row, tokens: row.total })))
-    const columns = ['Date', 'Provider', 'Model', 'Input', 'Output', 'Cache read', 'Cache write', 'Total', 'Cost']
-    const head = `<thead><tr>${columns.map((label) => `<th scope="col">${label}</th>`).join('')}</tr></thead>`
+    const columns = [t('rank.colDate'), t('rank.colProvider'), t('rank.colModel'), t('rank.colInput'), t('rank.colOutput'), t('rank.colCacheRead'), t('rank.colCacheWrite'), t('rank.colTotal'), t('rank.colCost')]
+    const head = `<thead><tr>${columns.map((label) => `<th scope="col">${esc(label)}</th>`).join('')}</tr></thead>`
     const body = rows.length
       ? rows.map((row) => `<tr><td>${esc(row.day)}</td><td>${esc(PROVIDER_LABELS[row.provider] || row.provider)}</td><td>${esc(row.model)}</td>${['input', 'output', 'cacheRead', 'cacheWrite', 'total'].map((key) => `<td>${esc(exact(row[key]))}</td>`).join('')}<td${row.costUsd == null ? ' class="muted"' : ''}>${row.costUsd == null ? '—' : money(row.costUsd)}</td></tr>`).join('')
-      : `<tr><td colspan="${columns.length}" class="muted">No recorded usage matches these dates and filters.</td></tr>`
+      : `<tr><td colspan="${columns.length}" class="muted">${esc(t('rank.noRows'))}</td></tr>`
     $('breakdown').innerHTML = head + `<tbody>${body}</tbody>`
     return
   }
@@ -1947,15 +3323,15 @@ function renderBreakdown(r) {
   sortRows(rows)
   const key = (x) => (isCost ? x.cost ?? 0 : x.tokens)
   const top = Math.max(0, ...rows.map(key))
-  const head = `<thead><tr><th scope="col">#</th><th scope="col">${byModel ? 'Model' : 'Day'}</th><th scope="col">Cost</th><th scope="col">Share</th><th scope="col">Tokens</th></tr></thead>`
+  const head = `<thead><tr><th scope="col">#</th><th scope="col">${esc(byModel ? t('rank.colModel') : t('rank.colDay'))}</th><th scope="col">${esc(t('rank.colCost'))}</th><th scope="col">${esc(t('rank.colShare'))}</th><th scope="col">${esc(t('rank.colTokens'))}</th></tr></thead>`
   const body = rows.length
     ? rows.map((x, i) => {
         const color = byModel ? colorOf(x.provider) : 'var(--s1)'
         const width = top > 0 ? Math.max(2, (key(x) / top) * 100) : 0
         const dot = byModel && x.provider ? `<span class="sw" style="background:${color}"></span>` : ''
-        return `<tr><td class="rank">${i + 1}</td><td class="name"><span class="nm">${dot}${esc(x.name)}</span><span class="share-line" style="width:${width.toFixed(1)}%;background:${color}"></span></td><td${x.cost == null ? ' class="muted"' : ''}>${x.cost == null ? '—' : money(x.cost)}</td><td class="muted">${x.share < 0.001 && x.share > 0 ? '&lt;0.1%' : (x.share * 100).toFixed(1) + '%'}</td><td title="${esc(exact(x.tokens))} tokens">${esc(compact(x.tokens))}</td></tr>`
+        return `<tr><td class="rank">${i + 1}</td><td class="name"><span class="nm">${dot}${esc(x.name)}</span><span class="share-line" style="width:${width.toFixed(1)}%;background:${color}"></span></td><td${x.cost == null ? ' class="muted"' : ''}>${x.cost == null ? '—' : money(x.cost)}</td><td class="muted">${x.share < 0.001 && x.share > 0 ? '&lt;0.1%' : (x.share * 100).toFixed(1) + '%'}</td><td title="${esc(t('hero.tokensTitle', { count: exact(x.tokens) }))}">${esc(compact(x.tokens))}</td></tr>`
       }).join('')
-    : `<tr><td colspan="5" class="muted" style="text-align:center">No recorded usage matches these dates and filters.</td></tr>`
+    : `<tr><td colspan="5" class="muted" style="text-align:center">${esc(t('rank.noRows'))}</td></tr>`
   $('breakdown').innerHTML = head + `<tbody>${body}</tbody>`
 }
 
@@ -1980,7 +3356,7 @@ function renderNote() {
   try { seen = globalThis.localStorage?.getItem(NOTE_KEY) === '1' } catch {}
   const el = $('note')
   if (seen || !el.hidden) return
-  el.innerHTML = 'Prices now come from a per-model catalog with tiers and 1-hour cache writes, so some costs differ from earlier versions. <button class="link-btn" id="note-ok">Got it</button>'
+  el.innerHTML = `${esc(t('note.pricing120'))} <button class="link-btn" id="note-ok">${esc(t('note.gotIt'))}</button>`
   el.hidden = false
 }
 
@@ -1989,7 +3365,7 @@ async function loadBreakdown() {
   state.bdBusy = true
   $('bd-stale').hidden = true
   if (!state.bd) {
-    $('bd-status').textContent = 'Splitting your usage by file, command and tool… The first run reads the transcripts in this range and takes a few seconds.'
+    $('bd-status').textContent = t('bd.splitting')
     $('bd-status').classList.remove('error')
     $('bd-status').hidden = false
   }
@@ -1997,7 +3373,7 @@ async function loadBreakdown() {
     const view = await request('usage.breakdown', { ...filterInput(), ...(state.bdPath.length ? { path: state.bdPath } : {}) })
     if (view?.loading) {
       const { done = 0, total = 0 } = view.loading
-      $('bd-status').textContent = `Reading transcripts… ${done.toLocaleString()} of ${total.toLocaleString()} files. This view updates when it's done.`
+      $('bd-status').textContent = t('bd.readingFiles', { done: done.toLocaleString(), total: total.toLocaleString() })
       $('bd-status').classList.remove('error')
       $('bd-status').hidden = false
       state.bdLoading = true
@@ -2008,7 +3384,7 @@ async function loadBreakdown() {
     state.bdPath = view.path || []
     renderBreakdownView()
   } catch (err) {
-    $('bd-status').textContent = `Couldn't build the breakdown: ${err?.message || err}`
+    $('bd-status').textContent = t('err.buildBreakdown', { err: err?.message || err })
     $('bd-status').classList.add('error')
     $('bd-status').hidden = false
   } finally {
@@ -2096,16 +3472,16 @@ async function priceAction(action) {
   if (action === 'sync') return openSync()
   try {
     await request(action === 'undo' ? 'prices.undo' : 'prices.reset')
-    $('live').textContent = action === 'undo' ? 'Previous prices restored.' : 'Bundled prices restored.'
+    $('live').textContent = action === 'undo' ? t('live.pricesUndo') : t('live.pricesReset')
   } catch (err) {
-    showStatus(`Couldn't change prices: ${err?.message || err}`, true)
+    showStatus(t('err.changePrices', { err: err?.message || err }), true)
   }
   await loadPrices()
 }
 
 async function openSync() {
   const dlg = $('sync-dlg')
-  $('sync-body').innerHTML = '<p class="muted">Fetching LiteLLM and models.dev…</p>'
+  $('sync-body').innerHTML = `<p class="muted">${esc(t('sync.fetching'))}</p>`
   $('sync-apply').disabled = true
   state.sync = null
   if (!dlg.open) dlg.showModal?.()
@@ -2114,7 +3490,7 @@ async function openSync() {
     $('sync-body').innerHTML = syncBody(state.sync)
     $('sync-apply').disabled = !changedSyncRows(state.sync.rows).some((r) => r.status !== 'overridden')
   } catch (err) {
-    $('sync-body').innerHTML = `<p class="status error">Couldn't fetch prices: ${esc(err?.message || err)}</p>`
+    $('sync-body').innerHTML = `<p class="status error">${esc(t('err.fetchPrices', { err: err?.message || err }))}</p>`
   }
 }
 
@@ -2125,26 +3501,26 @@ async function applySync() {
   try {
     await request('prices.apply', { diffId: state.sync.diffId, keys })
     $('sync-dlg').close?.()
-    $('live').textContent = `${keys.length} price${keys.length === 1 ? '' : 's'} applied.`
+    $('live').textContent = t(keys.length === 1 ? 'live.pricesAppliedOne' : 'live.pricesAppliedMany', { count: keys.length })
     await loadPrices()
   } catch (err) {
     const stale = err?.code === 'stale_diff' || /stale_diff|out of date/.test(String(err?.message))
-    $('sync-body').insertAdjacentHTML('afterbegin', `<p class="status error">${esc(stale ? 'Prices changed since this sync. Sync again.' : `Couldn't apply: ${err?.message || err}`)}</p>`)
+    $('sync-body').insertAdjacentHTML('afterbegin', `<p class="status error">${esc(stale ? t('err.stalePrices') : t('err.applyPrices', { err: err?.message || err }))}</p>`)
     $('sync-apply').disabled = false
   }
 }
 
 async function openExplain(findingId) {
   const dlg = $('explain-dlg')
-  $('explain-text').value = 'Building the prompt…'
+  $('explain-text').value = t('explain.building')
   $('explain-size').textContent = ''
   if (!dlg.open) dlg.showModal?.()
   try {
     const res = await request('usage.explain', { ...filterInput(), findingId })
     $('explain-text').value = res.prompt
-    $('explain-size').textContent = `≈ ${compact(res.estTokens)} tokens for your agent to read it`
+    $('explain-size').textContent = t('explain.estTokens', { tokens: compact(res.estTokens) })
   } catch (err) {
-    $('explain-text').value = `Couldn't build the prompt: ${err?.message || err}`
+    $('explain-text').value = t('err.buildPrompt', { err: err?.message || err })
   }
 }
 
@@ -2160,8 +3536,8 @@ async function copyExplain() {
   } catch {
     try { ok = document.execCommand('copy') } catch {}
   }
-  $('explain-copy').textContent = ok ? 'Copied' : 'Press Ctrl+C to copy'
-  setTimeout(() => { $('explain-copy').textContent = 'Copy prompt' }, 2000)
+  $('explain-copy').textContent = ok ? t('explain.copied') : t('explain.copyFallback')
+  setTimeout(() => { $('explain-copy').textContent = t('explain.copy') }, 2000)
 }
 
 function bindBreakdown() {
@@ -2213,6 +3589,7 @@ function bindBreakdown() {
 function onChanged() {
   loadPrices()
   if (state.view !== 'breakdown') return load()
+  loadSessions()
   if (state.bdLoading || !state.bd) return loadBreakdown()
   $('bd-stale').hidden = false
   state.report = null
@@ -2226,7 +3603,7 @@ function bindTooltip() {
     let data
     try { data = JSON.parse(el.getAttribute('data-tip')) } catch { return }
     const fmt = (v) => (typeof v === 'number' ? `${compact(v)}${v >= 1000 ? ` (${v.toLocaleString()})` : ''}` : v)
-    tip.innerHTML = `<b>${esc(data.title)}</b>` + data.rows.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span>${esc(fmt(v))}</span></div>`).join('') + (data.total !== undefined ? `<div class="row"><span>Total</span><span>${esc(fmt(data.total))}</span></div>` : '')
+    tip.innerHTML = `<b>${esc(data.title)}</b>` + data.rows.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span>${esc(fmt(v))}</span></div>`).join('') + (data.total !== undefined ? `<div class="row"><span>${esc(t('token.total'))}</span><span>${esc(fmt(data.total))}</span></div>` : '')
     tip.hidden = false
     const pad = 12
     const edge = 4
@@ -2263,7 +3640,7 @@ function bindRadioKeys(group) {
 
 // Only the selected option is in the tab order (roving tabindex).
 function syncRadioTabs() {
-  for (const id of ['view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']) {
+  for (const id of RADIO_GROUPS) {
     const items = [...$(id).querySelectorAll('button[role="radio"]')]
     const checked = items.find((b) => b.getAttribute('aria-checked') === 'true') || items[0]
     for (const b of items) b.tabIndex = b === checked ? 0 : -1
@@ -2271,7 +3648,21 @@ function syncRadioTabs() {
 }
 
 function bindControls() {
-  for (const id of ['view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']) bindRadioKeys($(id))
+  for (const id of RADIO_GROUPS) bindRadioKeys($(id))
+  $('global-panel').hidden = true
+  $('dashboard-mode').addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-dashboard-mode]')
+    if (!button) return
+    const showGlobal = button.dataset.dashboardMode === 'global'
+    if ($('session-panel').hidden === showGlobal) return
+    $('session-panel').hidden = showGlobal
+    $('global-panel').hidden = !showGlobal
+    for (const option of $('dashboard-mode').querySelectorAll('button')) option.setAttribute('aria-checked', String(option === button))
+    syncRadioTabs()
+    if (showGlobal && state.report) render()
+    else if (showGlobal && !state.busy) load()
+    else if (!showGlobal) loadSessions()
+  })
   $('scope').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-scope]')
     if (!b || b.dataset.scope === state.scope) return
@@ -2377,6 +3768,20 @@ function bindControls() {
     load()
   })
   $('refresh').addEventListener('click', () => load('usage.refresh'))
+  $('lang-toggle')?.addEventListener('click', () => {
+    toggleLocale()
+    applyI18n()
+    renderSessionUsage()
+    renderSessionPicker()
+    if (!$('note').hidden) {
+      $('note').hidden = true
+      renderNote()
+    }
+    if (state.report) render()
+    else renderView()
+    if (state.bd && state.view === 'breakdown') renderBreakdownView()
+    if (state.sync && $('sync-dlg')?.open) $('sync-body').innerHTML = syncBody(state.sync)
+  })
   $('sources').addEventListener('click', (e) => toggleSource(e.target.closest?.('button[data-source-path]')))
   host?.plugin?.on?.('usage.changed', onChanged)
   host?.on?.('theme', () => state.report && render())
@@ -2388,13 +3793,15 @@ function bindControls() {
     clearTimeout(timer)
     timer = setTimeout(() => {
       const w = document.body?.clientWidth || 0
-      if (state.report && state.view === 'usage' && Math.abs(w - lastW) > 8) { lastW = w; render() }
+      if (!$('global-panel').hidden && state.report && state.view === 'usage' && Math.abs(w - lastW) > 8) { lastW = w; render() }
     }, 120)
   })
 }
 
 if (typeof document !== 'undefined' && document.getElementById('app')) {
+  applyI18n()
   bindControls()
+  bindSessions()
   bindBreakdown()
   bindTooltip()
   firstLoad()

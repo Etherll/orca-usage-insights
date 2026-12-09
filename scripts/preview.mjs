@@ -61,7 +61,7 @@ const shim = `<script>window.__USAGE_PREVIEW__ = (() => { const R = ${JSON.strin
 const html = readFileSync(new URL('../panel/index.html', import.meta.url), 'utf8')
   .replace('<html lang="en">', `<html lang="en" class="${light ? 'light' : 'dark'}">`)
   .replace('<script>', `${shim}<script>`)
-const click = cost ? `<script>setTimeout(() => document.querySelector('[data-metric=cost]')?.click(), 300)</script>` : showBreakdown ? `<script>setTimeout(() => document.querySelector('[data-view=breakdown]')?.click(), 300)</script>` : ''
-writeFileSync(out, html.replace('</body>', `${click}</body>`))
+const click = cost ? `setTimeout(() => document.querySelector('[data-metric=cost]')?.click(), 300)` : showBreakdown ? `setTimeout(() => document.querySelector('[data-view=breakdown]')?.click(), 300)` : ''
+writeFileSync(out, html.replace('</body>', `<script>document.querySelector('[data-dashboard-mode=global]').click();${click}</script></body>`))
 console.log(`Wrote ${out}`)
 process.exit(0)

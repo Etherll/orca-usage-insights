@@ -29,9 +29,9 @@ const OWN = {
 
 // With `adopt` the fold takes over `state` and state() returns it live, with no copies: for a caller that
 // drops its reference and reads state() only once it has stopped adding.
-export function createFold(info = {}, state = null, { adopt = false } = {}) {
+export function createFold(info = {}, state = null, { adopt = false, contextOnly = false } = {}) {
   const s = state ? (adopt ? state : structuredClone(state)) : fresh(info);
-  return { add, state: () => (adopt ? s : structuredClone(s)), digest };
+  return { add, state: () => (adopt ? s : structuredClone(s)), digest, contextComposition };
 
   function add(event) {
     switch (event?.t) {
@@ -132,12 +132,18 @@ export function createFold(info = {}, state = null, { adopt = false } = {}) {
 
     let fresh = []; // new context entries this turn: { b, t, n, e, rep }
     let reset = false;
-    if (!prev) {
+    if (contextOnly && (!prev || s.reset)) {
+      s.resident = {};
+      // A transcript does not include every input. Attribute only a rough budget to visible arrivals.
+      const visible = Math.min(ctx, Math.round(s.pending.reduce((total, { w }) => total + w, 0) / 4));
+      fresh = splitArrivals(visible);
+      if (ctx > visible) fresh.push({ b: B.unattributed, t: targetIdx(OWN.unattributed), n: ctx - visible, e: 1, rep: 0 });
+    } else if (!prev) {
       if (ctx > 0) fresh.push({ b: B.startup, t: targetIdx(OWN.startup), n: ctx, e: 0, rep: 0 });
       s.pending = [];
     } else {
       const g = ctx - prev.ctx;
-      const implicit = g < -Math.max(2000, 0.05 * prev.ctx);
+      const implicit = contextOnly ? g < 0 : g < -Math.max(2000, 0.05 * prev.ctx);
       if (s.reset) {
         reset = true;
         s.resident = {};
@@ -153,6 +159,11 @@ export function createFold(info = {}, state = null, { adopt = false } = {}) {
       }
     }
     s.reset = false;
+    if (contextOnly) {
+      rememberContext(fresh);
+      s.prev = { ctx, output: u.output };
+      return;
+    }
     const added = fresh.reduce((sum, entry) => sum + entry.n, 0);
 
     // Writes beyond the new context rewrote context the cache had dropped.
@@ -185,13 +196,7 @@ export function createFold(info = {}, state = null, { adopt = false } = {}) {
     }
     if (u.output > 0) put(req, B.output, targetIdx(OWN.output), 0, 0, { output: u.output });
 
-    for (const entry of freshList) {
-      const key = `${entry.b}:${entry.t}`;
-      const cur = s.resident[key] ?? (s.resident[key] = { b: entry.b, t: entry.t, n: 0, e: 0, rep: 0 });
-      cur.n += entry.n;
-      cur.e = cur.e || entry.e;
-    }
-    capResident();
+    rememberContext(freshList);
     commit(req);
 
     s.requests++;
@@ -199,6 +204,25 @@ export function createFold(info = {}, state = null, { adopt = false } = {}) {
     if (ts && (!s.firstTs || ts < s.firstTs)) s.firstTs = ts;
     if (ts && (!s.lastTs || ts > s.lastTs)) s.lastTs = ts;
     s.prev = { ctx, output: u.output, time, model: req.model, cw1h: u.cacheWrite1h };
+  }
+
+  function rememberContext(entries) {
+    for (const entry of entries) {
+      const key = `${entry.b}:${entry.t}`;
+      const cur = s.resident[key] ?? (s.resident[key] = { b: entry.b, t: entry.t, n: 0, e: 0, rep: 0 });
+      cur.n += entry.n;
+      cur.e = cur.e || entry.e;
+    }
+    capResident();
+  }
+
+  function contextComposition() {
+    const counts = new Map();
+    for (const { b, n } of Object.values(s.resident)) {
+      const bucket = BUCKETS[b];
+      counts.set(bucket, (counts.get(bucket) ?? 0) + n);
+    }
+    return Object.fromEntries([...counts].filter(([, tokens]) => tokens > 0));
   }
 
   // One arrival takes all of it (measured); several share it by characters (estimated).
@@ -213,7 +237,7 @@ export function createFold(info = {}, state = null, { adopt = false } = {}) {
     arrivals.forEach((a, i) => {
       if (shares[i] <= 0) return;
       out.push({ b: a.b, t: a.t, n: shares[i], e: est, rep: a.rep });
-      noteBig(a, shares[i]);
+      if (!contextOnly) noteBig(a, shares[i]);
     });
     return out;
   }

@@ -81,7 +81,7 @@ Date.now = () => NOW.getTime();
     .replace('<script>', `${shim}<script>`)
     // Headless virtual time can freeze a CSS transition halfway, leaving a faded highlight in the shot.
     .replace('</head>', '<style>*,*::before,*::after{transition:none!important;animation:none!important}</style></head>')
-    .replace('</body>', `<script>${actions}</script></body>`)
+    .replace('</body>', `<script>document.querySelector('[data-dashboard-mode=global]').click();${actions}</script></body>`)
   const file = join(work, `${name}.html`)
   writeFileSync(file, html)
   return file
