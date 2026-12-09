@@ -94,12 +94,15 @@ p { margin: 0; }
 #session-context { grid-column: 1 / -1; margin-top: 0; }
 .session-context[hidden] { display: none; }
 .session-agent { padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--fg); font-weight: 550; }
-.session-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; border-radius: 8px; background: var(--muted); }
-.session-kpis > div { padding: 10px 12px; min-width: 0; }
-.session-kpis > div + div { border-inline-start: 1px solid var(--border); }
+.session-kpis { border-radius: 8px; background: var(--muted); }
+.session-kpi-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.session-kpi-row > div { padding: 10px 12px; min-width: 0; }
+.session-kpi-row > div + div { border-inline-start: 1px solid var(--border); }
+.session-token-row { grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.session-token-row > div { padding-inline: clamp(6px, 3cqi, 12px); }
 .session-kpis dt, .session-detail dt, .session-activity-reading dt { color: var(--muted-fg); font-size: 12px; }
 .session-kpis dd, .session-detail dd, .session-activity-reading dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.session-kpis dd { margin-top: 3px; font-size: clamp(19px, 6vw, 24px); font-weight: 700; line-height: 1.2; }
+.session-kpis dd { margin-top: 3px; font-size: clamp(18px, 8cqi, 24px); font-weight: 700; line-height: 1.2; }
 .session-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; margin: 8px 0 0; }
 .session-performance-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding-block: 8px; border-block: 1px solid var(--border); }
 .session-performance-grid > div { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding-inline: 8px; }
@@ -119,17 +122,37 @@ details.session-section { border-top: 1px solid var(--border); padding-top: 8px;
 .session-section summary { cursor: pointer; font-weight: 600; padding-block: 2px; }
 .session-section summary:hover { color: var(--fg); background: var(--accent); }
 .session-section summary:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
-.session-activity-row, .session-model { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; font-size: 12px; }
+.session-context-reading { margin: 8px 0 0; }
+.session-context-reading dt, .session-context-percent { color: var(--muted-fg); font-size: 12px; }
+.session-context-reading dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.session-context-reading strong { font-size: 19px; }
+.session-context-percent { margin-inline-start: 8px; }
+.session-context-bar { display: flex; height: 6px; margin-top: 6px; overflow: hidden; border-radius: 4px; background: var(--muted); }
+.session-context-details { margin-top: 7px; }
+.session-context-details summary { color: var(--muted-fg); }
+.session-context-mix { margin: 5px 0 0; padding-inline-start: 10px; }
+.session-context-mix > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 0; }
+.session-context-mix i { display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 2px; }
+.session-context-mix dd { margin: 0; font-variant-numeric: tabular-nums; }
+.session-context-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+.session-context-table :is(th, td) { padding: 5px 3px; border-bottom: 1px solid var(--border); text-align: end; overflow-wrap: anywhere; }
+.session-context-table th:first-child { width: 40%; text-align: start; }
+.session-context-table th { font-weight: 500; }
+.session-context-table thead { color: var(--muted-fg); }
+.session-context-table td:last-child { font-weight: 650; }
+.session-context-marker { display: block; color: var(--muted-fg); }
+.session-activity-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; font-size: 12px; }
 .session-activity-bars { display: grid; grid-template-columns: repeat(var(--bars), minmax(0, 1fr)); align-items: end; gap: 4px; height: 42px; margin-top: 6px; }
 .session-activity-bars i { height: max(1px, var(--height)); background: var(--s1); border-radius: 2px 2px 0 0; opacity: .55; }
 .session-activity-bars .recent { opacity: 1; }
 .session-activity-reading { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; }
 .session-activity-reading > div { display: flex; align-items: baseline; gap: 5px; }
 .session-activity-reading dd { font-weight: 650; }
-.session-models { margin: 6px 0 0; }
-.session-model { padding: 3px 0; }
-.session-model dt { overflow-wrap: anywhere; }
-.session-model dd { margin: 0; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
+.session-models { margin: 6px 0 0; padding-inline-start: 24px; font-size: 12px; }
+.session-models li::marker { color: var(--muted-fg); font-variant-numeric: tabular-nums; }
+.session-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding-block: 4px; }
+.session-model span { overflow-wrap: anywhere; }
+.session-model strong { font-variant-numeric: tabular-nums; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 .scroll-x { overflow-x: auto; }
 .pill { font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--muted-fg); }
@@ -858,13 +881,28 @@ const MESSAGES = {
     'session.clear': 'Clear selection',
     'session.previous': 'Previous',
     'session.next': 'Next',
-    'session.byModel': 'Usage and estimated cost by model',
+    'session.modelRanking': 'Model usage ranking',
     'session.activity': 'Session activity',
     'session.byMinute': '{n}-minute intervals',
     'session.byDay': '{n}-day intervals',
     'session.latestBucket': 'Latest',
     'session.peakBucket': 'Peak',
     'session.peak': 'Peak {total} at {time}',
+    'session.context': 'Context',
+    'session.noContext': 'No request data',
+    'session.contextLatest': 'Latest recorded request',
+    'session.contextMix': 'Composition (estimated)',
+    'session.contextInstructions': 'System and project instructions',
+    'session.contextHistory': 'Conversation history',
+    'session.contextTools': 'Tools',
+    'session.contextSummary': 'Compaction summary',
+    'session.contextOther': 'Other / unknown',
+    'session.contextTurns': 'Usage by turn',
+    'session.contextTurn': 'Turn {n}',
+    'session.contextTurnLabel': 'Turn',
+    'session.contextFirst': 'First request',
+    'session.contextCompacted': 'Compacted',
+    'session.contextCompactions': 'Compactions: {n}',
     'session.performance': 'Performance',
     'session.noPerformance': 'No timings',
     'session.ttft': 'Avg. first token',
@@ -1303,13 +1341,28 @@ const MESSAGES = {
     'session.clear': '清除选择',
     'session.previous': '上一页',
     'session.next': '下一页',
-    'session.byModel': '按模型查看用量和估算费用',
+    'session.modelRanking': '模型用量排行',
     'session.activity': '会话活动',
     'session.byMinute': '每 {n} 分钟',
     'session.byDay': '每 {n} 天',
     'session.latestBucket': '最近用量',
     'session.peakBucket': '峰值',
     'session.peak': '峰值 {total} · {time}',
+    'session.context': '上下文',
+    'session.noContext': '暂无请求数据',
+    'session.contextLatest': '最近一次已记录的请求',
+    'session.contextMix': '占用分布（估算）',
+    'session.contextInstructions': '系统与项目指令',
+    'session.contextHistory': '对话历史',
+    'session.contextTools': '工具',
+    'session.contextSummary': '压缩摘要',
+    'session.contextOther': '其他 / 未知',
+    'session.contextTurns': '每轮占用',
+    'session.contextTurn': '第 {n} 轮',
+    'session.contextTurnLabel': '轮次',
+    'session.contextFirst': '首请求',
+    'session.contextCompacted': '已压缩',
+    'session.contextCompactions': '压缩 {n} 次',
     'session.performance': '性能',
     'session.noPerformance': '暂无计时',
     'session.ttft': '平均首 Token 延时',
@@ -2543,30 +2596,66 @@ function renderSessionUsage() {
     el.innerHTML = ''
     return
   }
-  const estimate = summary.costUsd === null ? '—' : sessionCost(summary)
+  const estimate = summary.costUsd === null ? '—' : money(summary.costUsd) + (summary.hasUnpriced ? '+' : '')
   const costHint = summary.costUsd === null ? ` title="${esc(t('session.unpriced'))}" aria-label="${esc(t('session.unpriced'))}"` : ''
   const exact = (n) => n.toLocaleString(getLocale())
+  const tokenKpi = (label, value) => `<div><dt>${esc(label)}</dt><dd title="${esc(exact(value))}">${esc(compact(value))}</dd></div>`
   const activity = summary.activity ? renderSessionActivity(summary.activity) : ''
-  const modelsOpen = $('session-models')?.open
-  const tokensOpen = $('session-tokens')?.open
-  const focused = ['session-model-toggle', 'session-token-toggle'].includes(document.activeElement?.id) ? document.activeElement.id : null
-  const models = (summary.byModel ?? []).map((row) => `<div class="session-model"><dt>${esc(row.model || t('chart.unknown'))}</dt><dd>${esc(compact(row.total))} · ${esc(sessionCost(row))}</dd></div>`).join('')
-  el.innerHTML = `<dl class="session-kpis">
-      <div><dt>${esc(t('session.totalTokens'))}</dt><dd title="${esc(exact(summary.total))}">${esc(compact(summary.total))}</dd></div>
-      <div><dt>${esc(t('tile.estCost'))}</dt><dd${costHint}>${esc(estimate)}</dd></div>
-    </dl>
+  const modelsOpen = $('session-models')?.open ?? true
+  const focused = document.activeElement?.id
+  const models = (summary.byModel ?? []).map(({ model, total }) => `<li><div class="session-model"><span>${esc(model || t('chart.unknown'))}</span><strong title="${esc(exact(total))}">${esc(compact(total))}</strong></div></li>`).join('')
+  el.innerHTML = `<div class="session-kpis">
+      <dl class="session-kpi-row">
+        ${tokenKpi(t('session.totalTokens'), summary.total)}
+        <div><dt>${esc(t('tile.estCost'))}</dt><dd${costHint}>${esc(estimate)}</dd></div>
+      </dl>
+      <dl class="session-kpi-row session-token-row">
+        ${['input', 'output', 'cacheRead'].map((field) => tokenKpi(tokenLabel(field), summary[field])).join('')}
+      </dl>
+    </div>
+    ${renderContextUsage(summary.context)}
     ${renderSessionPerformance(summary.performance)}
     ${activity}
-    ${models ? `<details class="session-section" id="session-models"${modelsOpen ? ' open' : ''}><summary id="session-model-toggle">${esc(t('session.byModel'))}</summary><dl class="session-models">${models}</dl></details>` : ''}
-    <details class="session-section" id="session-tokens"${tokensOpen ? ' open' : ''}>
-      <summary id="session-token-toggle">${esc(t('overview.tokensByType'))}</summary>
-      <dl class="session-detail">${TOKEN_KEYS.map((field) => `<div><dt>${esc(tokenLabel(field))}</dt><dd title="${esc(exact(summary[field]))}">${esc(compact(summary[field]))}</dd></div>`).join('')}</dl>
-    </details>`
-  if (focused) $(focused)?.focus()
+    ${models ? `<details class="session-section" id="session-models"${modelsOpen ? ' open' : ''}><summary id="session-model-toggle">${esc(t('session.modelRanking'))}</summary><ol class="session-models">${models}</ol></details>` : ''}`
+  if (['session-model-toggle', 'session-context-turn-toggle', 'session-context-mix-toggle'].includes(focused)) $(focused)?.focus()
 }
 
-function sessionCost({ costUsd, hasUnpriced }) {
-  return costUsd === null ? t('session.unpriced') : money(costUsd) + (hasUnpriced ? '+' : '')
+function renderContextUsage(context) {
+  const heading = `<h3 id="session-context-heading">${esc(t('session.context'))}</h3>`
+  if (!context) return `<section class="session-section" aria-labelledby="session-context-heading"><div class="session-section-header">${heading}<span class="muted">${esc(t('session.noContext'))}</span></div></section>`
+  const { latest: { tokens, limit, estimated }, turns, compactions, composition } = context
+  const groups = [
+    ['session.contextInstructions', (composition?.startup ?? 0) + (composition?.injected ?? 0)],
+    ['session.contextHistory', (composition?.messages ?? 0) + (composition?.replies ?? 0)],
+    ['session.contextTools', composition?.tools ?? 0],
+    ['session.contextSummary', composition?.compaction ?? 0],
+    ['session.contextOther', composition?.unattributed ?? 0],
+  ].map(([label, count], i) => ({ label: t(label), count, color: `var(--s${i === 4 ? 7 : i + 1})` })).filter(({ count }) => count > 0)
+  const scale = Math.max(tokens, limit ?? 0)
+  const segments = groups.length ? groups : [{ count: tokens, color: 'var(--s1)' }]
+  const exact = (value) => value.toLocaleString(getLocale())
+  const tokenValue = (value, approximate = false) => value === null ? '—' : `<span title="${esc(exact(value))}">${approximate ? '≈' : ''}${esc(compact(value))}</span>`
+  const percent = limit ? (tokens / limit).toLocaleString(getLocale(), { style: 'percent', maximumFractionDigits: 1 }) : ''
+  const mixOpen = $('session-context-mix')?.open
+  const turnsOpen = $('session-context-turns')?.open
+  const rows = [...turns].reverse().map(({ number, first, peak, firstEstimated, peakEstimated, compactions: count }) => `<tr>
+      <th scope="row">${esc(t('session.contextTurn', { n: exact(number) }))}${count ? `<span class="session-context-marker">${esc(t('session.contextCompacted'))}${count > 1 ? ` ×${esc(exact(count))}` : ''}</span>` : ''}</th>
+      <td>${tokenValue(first, firstEstimated)}</td><td>${tokenValue(peak, peakEstimated)}</td>
+    </tr>`).join('')
+  return `<section class="session-section" aria-labelledby="session-context-heading">
+    <div class="session-section-header">${heading}${compactions ? `<span class="muted">${esc(t('session.contextCompactions', { n: exact(compactions) }))}</span>` : ''}</div>
+    <dl class="session-context-reading">
+      <dt>${esc(t('session.contextLatest'))}</dt>
+      <dd><strong>${tokenValue(tokens, estimated)}</strong>${limit ? `<span class="muted"> / ${tokenValue(limit)}</span><span class="session-context-percent">${esc(percent)}</span>` : `<span class="muted"> Tokens</span>`}</dd>
+    </dl>
+    ${limit || groups.length ? `<div class="session-context-bar" aria-hidden="true">${segments.map(({ count, color }) => `<span style="width:${100 * count / scale}%;background:${color}"></span>`).join('')}</div>` : ''}
+    ${groups.length ? `<details class="session-context-details" id="session-context-mix"${mixOpen ? ' open' : ''}><summary id="session-context-mix-toggle">${esc(t('session.contextMix'))}</summary>
+      <dl class="session-context-mix">${groups.map(({ label, count, color }) => `<div><dt><i style="background:${color}" aria-hidden="true"></i>${esc(label)}</dt><dd>${tokenValue(count)}</dd></div>`).join('')}</dl>
+    </details>` : ''}
+    ${rows ? `<details class="session-context-details" id="session-context-turns"${turnsOpen ? ' open' : ''}><summary id="session-context-turn-toggle">${esc(t('session.contextTurns'))}</summary>
+      <table class="session-context-table"><thead><tr><th scope="col">${esc(t('session.contextTurnLabel'))}</th><th scope="col">${esc(t('session.contextFirst'))}</th><th scope="col">${esc(t('session.peakBucket'))}</th></tr></thead><tbody>${rows}</tbody></table>
+    </details>` : ''}
+  </section>`
 }
 
 function renderSessionPerformance(performance) {

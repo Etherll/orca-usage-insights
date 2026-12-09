@@ -132,14 +132,14 @@ export function createClaudeEvents(ctx = {}, state = null) {
   }
 
   return {
-    push(line, offset, bytes = null) {
+    push(line, offset, bytes = null, parsed = null) {
       const text = String(line);
       // Ignored types (api-request, ...) skip parsing once cwd and session are known and the line names no agent.
       if (cwd && sessionId && (agentId || !text.includes('"agentId"'))) {
         const head = HEAD.exec(text.length > 64 ? text.slice(0, 64) : text);
         if (head && !HANDLED.has(head[1])) return [];
       }
-      const obj = parseJson(text);
+      const obj = parsed ?? parseJson(text);
       if (!obj) return [];
       const where = {
         ts: typeof obj.timestamp === 'string' ? obj.timestamp : null,

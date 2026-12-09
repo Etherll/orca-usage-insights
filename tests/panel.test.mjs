@@ -152,11 +152,15 @@ test('picker safely renders titles and the selected session stays independent of
   const { get, click, calls, settle } = await mountPanel(undefined, undefined, ({ query, selected }) => ({
     choices: query === undefined ? undefined : [session],
     selected: selected ? {
-      ...session, input: 300, output: 200, cacheRead: 1000, cacheWrite: 0, total: 1500, costUsd: 0.12,
+      ...session, input: 300, output: 200, cacheRead: 1000, total: 1500, costUsd: 0.12,
       firstAt: session.latestAt - 300_000, records: 2,
       activity: { unit: 'minute', width: 5, buckets: [{ at: session.latestAt - 300_000, total: 1000 }, { at: session.latestAt, total: 500 }] },
-      byModel: [{ model: 'opencode/gpt-5.4', total: 1500, costUsd: 0.12 }],
+      byModel: [{ model: 'opencode/gpt-5.4', total: 1000, costUsd: 0.08 }, { model: 'opencode/gpt-5.3', total: 500, costUsd: 0.04 }],
       performance: { kind: 'generation', sampleCount: 2, first: { value: 650, samples: 2 }, speed: { value: 125, samples: 1 }, duration: null },
+      context: {
+        latest: { tokens: 68_000, limit: 200_000 }, composition: { tools: 30_000, messages: 38_000 }, compactions: 1,
+        turns: [{ number: 1, first: 51_000, peak: 84_000, compactions: 1 }, { number: 2, first: 68_000, peak: 68_000, compactions: 0 }],
+      },
     } : null,
   }))
   assert.equal(get('global-panel').hidden, true, 'session view is the default')
@@ -172,11 +176,17 @@ test('picker safely renders titles and the selected session stays independent of
   assert.match(get('session-context').innerHTML, /OpenCode.*Console UI/)
   assert.doesNotMatch(get('session-context').innerHTML, /devbox|ses_123|gpt-5\.4/)
   assert.match(get('session-summary').innerHTML, /1\.5k/)
+  assert.match(get('session-summary').innerHTML, /<dt>Total tokens<\/dt>[\s\S]*<dt>Est\. cost<\/dt>[\s\S]*<dl class="session-kpi-row session-token-row">[\s\S]*<dt>Input<\/dt><dd title="300">300<\/dd>[\s\S]*<dt>Output<\/dt><dd title="200">200<\/dd>[\s\S]*<dt>Cache read<\/dt><dd title="1,000">1k<\/dd>/)
+  assert.doesNotMatch(get('session-summary').innerHTML, /Cache write|session-token-toggle/)
   assert.match(get('session-summary').innerHTML, /<dt>Latest<\/dt><dd>500<\/dd>/)
-  assert.match(get('session-summary').innerHTML, /opencode\/gpt-5\.4/)
+  assert.match(get('session-summary').innerHTML, /id="session-models" open><summary[^>]*>Model usage ranking<\/summary>/)
+  assert.match(get('session-summary').innerHTML, /<ol class="session-models">.*opencode\/gpt-5\.4.*opencode\/gpt-5\.3.*<\/ol>/)
   assert.match(get('session-summary').innerHTML, /650 ms/)
   assert.match(get('session-summary').innerHTML, /125 tok\/s/)
   assert.deepEqual(get('session-summary').innerHTML.match(/\d+ samples/g), ['2 samples'])
+  assert.match(get('session-summary').innerHTML, /Latest recorded request[\s\S]*68k[\s\S]*200k[\s\S]*34%/)
+  assert.match(get('session-summary').innerHTML, /Composition \(estimated\)[\s\S]*Conversation history[\s\S]*38k/)
+  assert.match(get('session-summary').innerHTML, /Usage by turn[\s\S]*First request[\s\S]*Turn 2[\s\S]*Turn 1[\s\S]*Compacted[\s\S]*51k[\s\S]*84k/)
   click('dashboard-mode', { dashboardMode: 'global' })
   assert.equal(get('session-panel').hidden, true)
   assert.equal(get('global-panel').hidden, false)

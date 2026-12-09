@@ -106,7 +106,7 @@ export function searchSessionChoices(recent, annotations, query = '', offset = 0
 }
 
 function totalsFor(parts, catalog) {
-  const totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, costUsd: null, hasUnpriced: false };
+  const totals = { input: 0, output: 0, cacheRead: 0, total: 0, costUsd: null, hasUnpriced: false };
   const unique = new Map();
   const models = new Map();
   const activity = [];
@@ -129,11 +129,11 @@ function totalsFor(parts, catalog) {
 
   function add(table, i) {
     const record = table.recordAt(i);
-    totals.input += record.input || 0;
-    totals.output += record.output || 0;
-    totals.cacheRead += record.cacheRead || 0;
-    totals.cacheWrite += record.cacheWrite || 0;
-    const tokens = (record.input || 0) + (record.output || 0) + (record.cacheRead || 0) + (record.cacheWrite || 0);
+    const { input = 0, output = 0, cacheRead = 0 } = record;
+    totals.input += input;
+    totals.output += output;
+    totals.cacheRead += cacheRead;
+    const tokens = input + output + cacheRead;
     totals.total += tokens;
     const at = table.ms[i];
     firstAt = Math.min(firstAt, at);

@@ -9,6 +9,7 @@ import activate, { compact, deactivate, startWorker } from '../src/worker.mjs';
 import { buildReport } from '../src/core/report.mjs';
 import { asTable } from '../src/core/table.mjs';
 import { sessionKey } from '../src/core/sessions.mjs';
+import { estimateCostUsd } from '../src/core/pricing.mjs';
 import { cacheDir } from '../src/node/paths.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -77,7 +78,7 @@ test('session picker uses source rows before global deduplication and labels exa
   const restored = usageRecord({
     provider: 'codex', model: 'gpt-6-sol', project: 'insights',
     sessionId: `rollout-2026-10-02T08-30-10-${id}`, ts: '2026-10-02T08:30:10Z', key: 'copied-turn',
-    input: 40, output: 10, cacheRead: 50,
+    input: 40, output: 10, cacheRead: 50, cacheWrite: 25,
   });
   const original = { ...restored, sessionId: 'original' };
   const mock = mockOrca({ agents: [{ sessionId: id, agent: 'codex', title: 'Session picker' }] });
@@ -95,9 +96,9 @@ test('session picker uses source rows before global deduplication and labels exa
   const selected = sessionKey('codex', 'local', id);
   const initial = await sessions({ query: 'picker insights', selected });
   assert.deepEqual(initial.choices.map(({ key, open, title }) => ({ key, open, title })), [{ key: selected, open: true, title: 'Session picker' }]);
-  assert.equal(initial.selected.total, 100, 'a copied turn remains visible in its own session, exactly once');
+  assert.equal(initial.selected.total, 100, 'a copied turn counts once, excluding cache writes from tokens');
   assert.equal(initial.selected.cacheRead, 50);
-  assert.ok(initial.selected.costUsd > 0);
+  assert.equal(initial.selected.costUsd, estimateCostUsd(restored));
   assert.equal(initial.selected.records, 1);
   assert.deepEqual(initial.selected.byModel.map(({ model, total }) => [model, total]), [['gpt-6-sol', 100]]);
   assert.equal(initial.selected.activity.buckets[0].total, 100);

@@ -24,7 +24,7 @@ test('Antigravity CLI reads usage metadata, skips invalid counts, and updates a 
   db.exec(`
     CREATE TABLE gen_metadata(idx INTEGER PRIMARY KEY, data BLOB);
     CREATE TABLE trajectory_metadata_blob(id TEXT PRIMARY KEY, data BLOB);
-    CREATE TABLE steps(idx INTEGER PRIMARY KEY, metadata BLOB, step_payload BLOB);
+    CREATE TABLE steps(idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB);
   `);
   const first = new Date(2026, 9, 1, 10).getTime();
   const next = new Date(2026, 9, 2, 11).getTime();
@@ -32,10 +32,11 @@ test('Antigravity CLI reads usage metadata, skips invalid counts, and updates a 
   const cwd = path.join(home, 'example-project');
   db.prepare('INSERT INTO trajectory_metadata_blob VALUES (?, ?)').run('main', wire([1, wire([1, pathToFileURL(cwd).href])], [2, stamp(first)]));
   const usage = (id, output = 20) => wire([2, 100], [3, output], [4, 7], [5, 50], [9, 5], [10, 15], [11, id]);
-  const generation = (usage, { id = 'gemini-4-hydrogen', at } = {}) => wire([1, wire(
+  const generation = (usage, { id = 'gemini-4-hydrogen', at, window } = {}) => wire([1, wire(
     [4, usage],
     [19, id],
     ...(at ? [[9, wire([4, stamp(at)])], [11, wire([1, 5])], [12, wire([1, 1])]] : []),
+    ...(window ? [[9, wire([10, window])]] : []),
   )]);
   const insert = db.prepare('INSERT INTO gen_metadata VALUES (?, ?)');
   insert.run(1, generation(usage('one'), { at: first }));
@@ -50,8 +51,16 @@ test('Antigravity CLI reads usage metadata, skips invalid counts, and updates a 
     project: 'example-project', sessionId: id, input: 100, output: 20, cacheRead: 50, cacheWrite: 7, cacheWrite1h: 0, cwd, host: 'local',
   });
 
-  insert.run(3, generation(usage('two'), { id: 'gemini-4-neon' }));
-  db.prepare('INSERT INTO steps VALUES (?, ?, ?)').run(1, wire([1, stamp(next)], [6, stamp(next + 2_000)], [7, stamp(next + 4_000)], [9, usage('two')]), Buffer.from('not read'));
+  const category = (name, tokens) => wire([1, name], [4, tokens]);
+  const mix = wire([1, category('System Prompt', 70)], [1, category('Chat Messages', 120)], [2, 190]);
+  insert.run(3, generation(usage('two'), { id: 'gemini-4-neon', window: wire([1, 190], [3, mix], [4, 512_000]) }));
+  const step = db.prepare('INSERT INTO steps VALUES (?, ?, ?, ?, ?)');
+  step.run(0, 14, 3, null, null);
+  step.run(1, 15, 3, wire([1, stamp(first)], [9, usage('one')]), null);
+  step.run(2, 23, 3, null, null);
+  step.run(3, 14, 3, null, null);
+  step.run(4, 15, 3, wire([1, stamp(next)], [6, stamp(next + 2_000)], [7, stamp(next + 4_000)], [9, usage('two')]), Buffer.from('not read'));
+  step.run(5, 23, 6, null, null);
   await fs.utimes(file, new Date(), new Date(Date.now() + 1000));
   const refreshed = await scanner.scan({ force: true });
   assert.equal(refreshed.records.length, 2);
@@ -59,16 +68,24 @@ test('Antigravity CLI reads usage metadata, skips invalid counts, and updates a 
   index.update(refreshed.sources.map(({ table }) => table));
   const summary = index.summarize(sessionKey('antigravity', 'local', id));
   assert.equal(summary.latestAt, next, 'step timestamp is joined by response ID');
-  assert.equal(summary.total, 354);
+  assert.equal(summary.total, 340);
   assert.equal(summary.records, 2);
   assert.equal(summary.activity.unit, 'day');
-  assert.deepEqual(summary.activity.buckets.map(({ total }) => total), [177, 177]);
+  assert.deepEqual(summary.activity.buckets.map(({ total }) => total), [170, 170]);
   assert.deepEqual(summary.byModel.map(({ model }) => model), ['gemini-4-hydrogen', 'gemini-4-neon']);
   const details = createSessionDetails();
   const samples = await details.performance(summary, index.parts(summary.key), new Map(refreshed.sources.map((file) => [file.table, file])));
   assert.deepEqual(samples.first, { value: 1_500, samples: 2 });
   assert.deepEqual(samples.duration, { value: 4_500, samples: 2 });
   assert.equal(samples.speed.value, 40 / 6);
+  const context = await details.context(summary, index.parts(summary.key), new Map(refreshed.sources.map((file) => [file.table, file])));
+  assert.deepEqual(context.latest, { at: next, tokens: 190, limit: 512_000, estimated: true });
+  assert.deepEqual(context.composition, { injected: 70, messages: 120 });
+  assert.equal(context.compactions, 1);
+  assert.deepEqual(context.turns, [
+    { number: 1, first: 157, peak: 157, compactions: 1 },
+    { number: 2, first: 190, firstEstimated: true, peak: 190, peakEstimated: true, compactions: 0 },
+  ]);
 
   scanner.setExtraRoots({ disabled: [dir] });
   const disabled = await scanner.scan();

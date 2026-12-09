@@ -5,6 +5,8 @@ import { summarizePerformance } from '../core/session-performance.mjs';
 import { pathFor } from './paths.mjs';
 import { sqliteFileKey } from './sqlite-files.mjs';
 import { readTranscript } from './transcript-files.mjs';
+import { readOpenCodeContext, readTranscriptContext } from './session-context.mjs';
+import { readAntigravityContext } from './antigravity-source.mjs';
 
 const TITLE_LIMIT = 16 << 20;
 const TURN_MARKERS = ['"task_complete"', '"turn_complete"'].map((marker) => Buffer.from(marker));
@@ -13,6 +15,7 @@ export function createSessionDetails(platform = process.platform) {
   const paths = pathFor(platform);
   const indexes = new Map();
   const timing = new Map();
+  const contexts = new Map();
 
   async function titles(files, folders) {
     const jobs = new Map();
@@ -103,10 +106,7 @@ export function createSessionDetails(platform = process.platform) {
     } else if (isTurn) {
       for (const { id: file } of sourceFiles) {
         if (!paths.isAbsolute(file) || !/\.jsonl(?:\.zst)?$/i.test(file)) continue;
-        mergeSamples(samples, await fileMemo(timing, file, async () => {
-          const stats = await fs.stat(file);
-          return stats.isFile() ? `${stats.mtimeMs}:${stats.size}` : null;
-        }, () => readCodexTimes(file)));
+        mergeSamples(samples, await fileMemo(timing, file, () => transcriptKey(file), () => readCodexTimes(file)));
       }
       const counted = new Set();
       for (const { table, rows } of parts) for (const i of rows) {
@@ -122,7 +122,25 @@ export function createSessionDetails(platform = process.platform) {
     return summarizePerformance(samples.values(), isTurn ? 'turn' : 'generation');
   }
 
-  return { titles, performance };
+  async function context(summary, parts, files) {
+    const { provider, host, id } = summary;
+    if (host !== 'local') return null;
+    const pathsOfSession = new Set(parts.map(({ table }) => files.get(table)?.id).filter((file) => file && paths.isAbsolute(file)));
+    const reports = await Promise.all([...pathsOfSession].map((file) => {
+      const key = JSON.stringify([file, id]);
+      if (provider === 'opencode') return fromDb(contexts, key, file, (db) => readOpenCodeContext(db, id));
+      if (provider === 'antigravity') return fromDb(contexts, key, file, readAntigravityContext);
+      if ((provider === 'claude' || provider === 'codex') && /\.jsonl(?:\.zst)?$/i.test(file)) {
+        return fileMemo(contexts, key, () => transcriptKey(file), () => readTranscriptContext(file, provider, id));
+      }
+      return null;
+    }));
+    while (contexts.size > 24) contexts.delete(contexts.keys().next().value);
+    // Account copies can carry the same session. Prefer the freshest snapshot and its coherent history.
+    return reports.filter(Boolean).sort((a, b) => b.latest.at - a.latest.at || b.turns.length - a.turns.length)[0] ?? null;
+  }
+
+  return { titles, performance, context };
 }
 
 function addTitle(titles, id, title) {
@@ -146,6 +164,11 @@ function fromDb(cache, key, file, read) {
       db.close();
     }
   });
+}
+
+async function transcriptKey(file) {
+  const stats = await fs.stat(file);
+  return stats.isFile() ? `${stats.mtimeMs}:${stats.size}` : null;
 }
 
 async function fileMemo(cache, key, stat, read) {

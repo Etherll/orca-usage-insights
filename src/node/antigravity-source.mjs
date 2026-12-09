@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { createContextTimeline } from '../core/session-context.mjs';
 import { RecordTable } from '../core/table.mjs';
 import { homeDir, isTurnedOff, pathFor } from './paths.mjs';
 import { sqliteFileKey } from './sqlite-files.mjs';
@@ -108,9 +109,7 @@ function readConversation(DatabaseSync, path, names, platform, mtime, sessionId)
     const project = pathFor(platform).basename(cwd);
     const generations = [];
     let skipped = 0;
-    for (const row of db.prepare('SELECT idx, CASE WHEN length(data) <= ? THEN data END AS data FROM gen_metadata ORDER BY idx').iterate(BLOB_LIMIT)) {
-      const model = fields(fields(row.data)?.get(1));
-      const usage = fields(model?.get(4));
+    for (const { idx, model, usage } of generationMetadata(db)) {
       const input = count(usage, 2);
       const output = count(usage, 3);
       const cacheWrite = count(usage, 4);
@@ -124,7 +123,7 @@ function readConversation(DatabaseSync, path, names, platform, mtime, sessionId)
       }
       if (input + output + cacheRead + cacheWrite === 0) continue;
       generations.push({
-        idx: row.idx, response: text(usage.get(11)), at: timestamp(fields(model.get(9))?.get(4)),
+        idx, response: text(usage.get(11)), at: timestamp(fields(model.get(9))?.get(4)),
         model: modelName(text(model.get(21)), text(model.get(19))), input, output, cacheRead, cacheWrite,
         durationMs: duration(model.get(11)), firstMs: duration(model.get(12)),
       });
@@ -173,10 +172,114 @@ function readConversation(DatabaseSync, path, names, platform, mtime, sessionId)
   }
 }
 
+function* generationMetadata(db) {
+  for (const { idx, data } of db.prepare('SELECT idx, CASE WHEN length(data) <= ? THEN data END AS data FROM gen_metadata ORDER BY idx').iterate(BLOB_LIMIT)) {
+    const generation = fields(data);
+    const model = fields(generation?.get(1));
+    yield { idx, generation, model, usage: fields(model?.get(4)) };
+  }
+}
+
+export function readAntigravityContext(db) {
+  const timeline = createContextTimeline();
+  const columns = new Set(db.prepare("SELECT name FROM pragma_table_info('steps')").all().map(({ name }) => name));
+  const steps = new Map();
+  const responses = new Map();
+  const markers = [];
+  // USER_INPUT=14, PLANNER_RESPONSE=15, CHECKPOINT=23 (DONE=3). The step payload is not needed.
+  if (columns.has('step_type')) {
+    const completed = columns.has('status') ? 'OR (step_type = 23 AND status = 3)' : '';
+    for (const { idx, step_type, metadata } of db.prepare(`
+      SELECT idx, step_type, CASE WHEN step_type = 15 AND length(metadata) <= ? THEN metadata END AS metadata
+      FROM steps WHERE step_type IN (14, 15) ${completed} ORDER BY idx
+    `).iterate(BLOB_LIMIT)) {
+      if (step_type !== 15) {
+        markers.push({ idx, compacted: step_type === 23 });
+        continue;
+      }
+      const step = fields(metadata);
+      const response = text(fields(step?.get(9))?.get(11));
+      const at = timestamp(step?.get(1));
+      steps.set(idx, { idx, at });
+      if (response) responses.set(response, { idx, at });
+    }
+  }
+  let next = 0;
+  const seen = new Set();
+  let lastStep = -1;
+  let composition = null;
+  function advance(before) {
+    while (next < markers.length && markers[next].idx < before) {
+      const marker = markers[next++];
+      if (marker.compacted) timeline.compact();
+      else timeline.start(marker.idx);
+    }
+  }
+  for (const { generation, model, usage } of generationMetadata(db)) {
+    const input = count(usage, 2);
+    const output = count(usage, 3);
+    const tokens = input + count(usage, 4) + count(usage, 5);
+    if (!Number.isFinite(output) || output !== count(usage, 9) + count(usage, 10) || !(tokens > 0)) continue;
+    const response = text(usage.get(11));
+    if (response && seen.has(response)) continue;
+    if (response) seen.add(response);
+    const step = responses.get(response) ?? steps.get(firstStepIndex(generation.get(2)));
+    const grouped = Boolean(step && step.idx >= lastStep);
+    if (grouped) {
+      advance(step.idx);
+      lastStep = step.idx;
+    }
+    const started = fields(model.get(9));
+    const window = fields(started?.get(10));
+    const estimate = count(window, 1);
+    const limit = count(window, 4);
+    const estimated = estimate > 0;
+    if (timeline.request(timestamp(started?.get(4)) ?? step?.at ?? 0, estimated ? estimate : tokens, limit, { grouped, estimated })) {
+      composition = estimated ? contextBreakdown(window.get(3), estimate) : null;
+    }
+  }
+  advance(Infinity);
+  return timeline.result(composition);
+}
+
+// The native categories are only useful when they describe this exact snapshot.
+function contextBreakdown(value, tokens) {
+  const breakdown = fields(value, 1);
+  if (count(breakdown, 2) !== tokens) return null;
+  const groups = { 'system prompt': 'injected', 'tools': 'tools', 'chat messages': 'messages' };
+  const composition = {};
+  let total = 0;
+  const categories = breakdown.get(1);
+  if (!Array.isArray(categories)) return null;
+  for (const blob of categories) {
+    const category = fields(blob);
+    const name = text(category?.get(1)).toLowerCase();
+    const countTokens = count(category, 4);
+    if (!name || !Number.isFinite(countTokens)) return null;
+    const group = Object.hasOwn(groups, name) ? groups[name] : 'unattributed';
+    composition[group] = (composition[group] ?? 0) + countTokens;
+    total += countTokens;
+  }
+  return total === tokens ? composition : null;
+}
+
+// step_indices is a packed uint32 array; the first index is normally the planner step.
+function firstStepIndex(value) {
+  if (typeof value === 'bigint') return value <= 0xffff_ffffn ? Number(value) : null;
+  if (!(value instanceof Uint8Array)) return null;
+  let index = 0;
+  for (let i = 0; i < Math.min(5, value.length); i++) {
+    const byte = value[i];
+    index += (byte & 127) * 128 ** i;
+    if (byte < 128) return index <= 0xffff_ffff ? index : null;
+  }
+  return null;
+}
+
 // Private protobuf layout cross-checked against agy 1.5.25 and
 // https://github.com/miiiiiiich/agent-walker/blob/master/docs/agy.md.
 // Only the metadata columns above are queried. The conversation's step payloads are not loaded.
-function fields(blob) {
+function fields(blob, repeatedField) {
   if (!(blob instanceof Uint8Array)) return null;
   const values = new Map();
   let at = 0;
@@ -200,7 +303,13 @@ function fields(blob) {
         case 2: {
           const length = Number(varint());
           if (length > blob.length - at) return null;
-          values.set(field, blob.subarray(at, at + length));
+          const fieldValue = blob.subarray(at, at + length);
+          if (field === repeatedField) {
+            if (!values.has(field)) values.set(field, []);
+            const repeated = values.get(field);
+            if (!Array.isArray(repeated)) return null;
+            repeated.push(fieldValue);
+          } else values.set(field, fieldValue);
           at += length;
           break;
         }

@@ -37,8 +37,9 @@ Needs Orca 1.4.248 or newer.
 The panel reads your Claude Code and Codex transcripts, plus local OpenCode and Antigravity CLI databases, and turns them into:
 
 * **Totals** for today, 7 days, 30 days, 90 days, everything or dates you pick: tokens, estimated cost, today, cache hit rate, sessions and your streak.
-* **Selected session** opens by default: search and choose a session to see its lifetime tokens, activity timeline, per-model usage, estimated cost and cache usage. Recognized open sessions in the current workspace come first. The sidebar switch opens **Global usage** as a separate view.
+* **Selected session** opens by default: search and choose a session to see its lifetime tokens (input, output and cache reads), estimated cost, activity timeline and model usage ranking. Cache writes are included in estimated cost. Recognized open sessions in the current workspace come first. The sidebar switch opens **Global usage** as a separate view.
   * The picker shows and searches agent-saved titles when available. OpenCode and Antigravity CLI show measured first-token latency, generation TPS and request duration. Codex shows turn timing where recorded; its end-to-end TPS includes tool calls and waits.
+  * **Context** shows occupancy for the latest recorded model request. Expand **Usage by turn** for first-request occupancy, per-turn peaks, and recorded compactions. The percentage requires a known window size. When the logs support it, estimated composition is also available.
 * **Daily charts** of tokens or cost, per token type and per provider.
 * **A 26-week activity calendar** and a weekday by hour chart of when you work.
 * **Rankings** by model, project and machine, and a sortable **Date × model** table with exact input, output and cache token counts.
