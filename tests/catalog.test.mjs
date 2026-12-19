@@ -41,6 +41,13 @@ test('a broken bundled list or junk layers never throw and are named in problems
   ]);
 });
 
+test('the bundled catalog prices the Mistral ids Pi writes, with no cache-write charge', () => {
+  for (const id of ['zai-glm-5-3', 'mistral-large-4', 'deepseek-v4-1-flash-1017']) {
+    assert.equal(resolveModel(id, DEFAULT_CATALOG)?.provider, 'mistral', id);
+    assert.equal(requestCost({ model: id, input: 0, output: 0, cacheRead: 0, cacheWrite: 1_000_000 }, DEFAULT_CATALOG), 0, id);
+  }
+});
+
 test('an overlay patch replaces the fields it sets and keeps the rest of the bundled entry', () => {
   const overlay = { entries: { 'claude-opus-5-5': { asOf: '2027-01-01', input: 4.5, source: 'litellm' } } };
   const built = buildCatalog(BUNDLED, overlay);
