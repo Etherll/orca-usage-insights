@@ -10,9 +10,9 @@ import { timestampParser } from './time.mjs';
 const CLAUDE_MARKER = '"usage"';
 export const CLAUDE_MARKERS = [CLAUDE_MARKER];
 export const CODEX_MARKERS = ['token_count', 'turn_context', 'session_meta'];
-// Pi keeps usage on assistant message lines and the project on a first session line, so both are markers.
-// The other line types (user, toolResult, compaction, custom entries) never carry them as keys.
-export const PI_MARKERS = ['"type":"session"', '"role":"assistant"'];
+// Pi keeps the project on a first session line and writes a `usage` object on every line that spent tokens:
+// assistant and tool result messages, compaction and branch summaries, and `usage` entries.
+export const PI_MARKERS = ['"type":"session"', '"usage":{'];
 const TOTAL_KEYS = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 const MIN_YEAR = 2020;
 
@@ -131,15 +131,16 @@ export function createCodexParser(ctx, state, { names } = {}) {
   };
 }
 
-// Pi session JSONL: a first `session` line holds the session id and cwd, and every later line type except
-// assistant messages (compaction, tool results, custom entries) is skipped. Usage counts are clamped like
-// the others; `message.timestamp` is epoch ms, the envelope `timestamp` ISO, and either one sets the record.
+// Pi session JSONL: a first `session` line holds the session id and cwd; a record is any later line that
+// carries usage (see piUsageOf). `message.timestamp` is epoch ms, the envelope `timestamp` ISO, and either one
+// sets the record.
 export function createPiParser(ctx, state, { names } = {}) {
   const { sessionId = '', project = '' } = ctx ?? {};
   const host = ctx?.host ?? 'local';
   let currentSession = nonEmptyString(state?.session) ?? sessionId;
   let currentProject = state?.project ?? project;
   let currentCwd = state?.cwd ?? '';
+  let lastModel = state?.model ?? 'unknown';
   const table = restoreTable(state, names);
   const parse = timestampParser();
   const inRange = yearCheck();
@@ -151,32 +152,33 @@ export function createPiParser(ctx, state, { names } = {}) {
       currentCwd = rawCwd(obj.cwd);
       return;
     }
-    if (obj?.type !== 'message') return;
-    const message = obj.message;
-    if (message?.role !== 'assistant') return;
-    const usage = message.usage;
-    if (!isObject(usage)) return;
-    const ms = typeof message.timestamp === 'number' && Number.isFinite(message.timestamp)
-      ? message.timestamp
+    if (obj?.type === 'message' && obj.message?.role === 'assistant') lastModel = nonEmptyString(obj.message.model) ?? lastModel;
+    const spent = piUsageOf(obj, lastModel);
+    if (!spent) return;
+    const { usage, model, at } = spent;
+    const ms = typeof at === 'number' && Number.isFinite(at)
+      ? at
       : typeof obj.timestamp === 'string'
         ? parse(obj.timestamp)
         : NaN;
     if (!inRange(ms)) return;
-    const key = piKey(obj);
-    const model = nonEmptyString(message.model) ?? 'unknown';
     const input = count(usage.input);
     const output = count(usage.output);
     const cacheRead = count(usage.cacheRead);
     const cacheWrite = count(usage.cacheWrite);
+    // A failed or aborted request is written with all-zero usage: it spent nothing.
+    if (input + output + cacheRead + cacheWrite === 0) return;
+    const cacheWrite1h = Math.min(cacheWrite, count(usage.cacheWrite1h));
+    const key = piKey(obj, ms);
     if (key === null) {
-      table.push(undefined, ms, 'pi', model, currentProject, currentSession, currentCwd, host, input, output, cacheRead, cacheWrite, 0);
+      table.push(undefined, ms, 'pi', model, currentProject, currentSession, currentCwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h);
       return;
     }
     // A message written again (a replayed or copied line) replaces its row.
     if (rowOf === null) rowOf = keyRows(table);
-    const at = rowOf.get(key);
-    if (at === undefined) rowOf.set(key, table.push(key, ms, 'pi', model, currentProject, currentSession, currentCwd, host, input, output, cacheRead, cacheWrite, 0));
-    else table.replace(at, ms, 'pi', model, currentProject, currentSession, currentCwd, host, input, output, cacheRead, cacheWrite, 0);
+    const row = rowOf.get(key);
+    if (row === undefined) rowOf.set(key, table.push(key, ms, 'pi', model, currentProject, currentSession, currentCwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h));
+    else table.replace(row, ms, 'pi', model, currentProject, currentSession, currentCwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h);
   };
   return {
     push(text) {
@@ -189,8 +191,23 @@ export function createPiParser(ctx, state, { names } = {}) {
     pushObject: add,
     table: () => table,
     records: () => table.toRecords(),
-    state: ({ binary = false } = {}) => ({ session: currentSession, project: currentProject, cwd: currentCwd, table: encodeTable(table, { binary }) }),
+    state: ({ binary = false } = {}) => ({ session: currentSession, project: currentProject, cwd: currentCwd, model: lastModel, table: encodeTable(table, { binary }) }),
   };
+}
+
+// The tokens one Pi line spent, or null. Pi names no model for a summary (made with the session's model)
+// or for a tool's own model calls, which may have used any model.
+function piUsageOf(obj, lastModel) {
+  if (obj?.type === 'message') {
+    const message = obj.message;
+    if (!isObject(message?.usage) || (message.role !== 'assistant' && message.role !== 'toolResult')) return null;
+    const model = message.role === 'assistant' ? nonEmptyString(message.model) ?? 'unknown' : 'unknown';
+    return { usage: message.usage, model, at: message.timestamp };
+  }
+  if (!isObject(obj?.usage)) return null;
+  if (obj.type === 'usage') return { usage: obj.usage, model: nonEmptyString(obj.model) ?? 'unknown' };
+  if (obj.type === 'compaction' || obj.type === 'branch_summary') return { usage: obj.usage, model: lastModel };
+  return null;
 }
 // Which Codex token_count lines are usage, and their keys. The records parser and the Breakdown adapter
 // share it, so both count the same events. A key identifies an event across copies of a transcript:
@@ -239,6 +256,49 @@ export function createCodexIdentity(ctx, state) {
       return { key: JSON.stringify(['codex', ...id, occurrence]), usage };
     },
     state: () => ({ lastTotal, session, turn, lastScope, lastEventId, occurrences: [...occurrences] }),
+  };
+}
+
+export function createAntigravityParser(ctx, state, { names } = {}) {
+  const { sessionId = '', project = '' } = ctx ?? {};
+  const host = ctx?.host ?? 'local';
+  const table = restoreTable(state, names);
+  const inRange = yearCheck();
+  let rowOf = null;
+  const add = (obj) => {
+    if (obj?.type !== 'antigravity_usage') return;
+    const ms = typeof obj.ms === 'number' && Number.isFinite(obj.ms) ? obj.ms : NaN;
+    if (!inRange(ms)) return;
+    const input = count(obj.input);
+    const output = count(obj.output);
+    const cacheRead = count(obj.cacheRead);
+    const cacheWrite = count(obj.cacheWrite);
+    if (input === 0 && output === 0 && cacheRead === 0 && cacheWrite === 0) return;
+    const model = nonEmptyString(obj.model) ?? 'unknown';
+    const cwd = rawCwd(obj.cwd);
+    const recordProject = lastSegment(cwd) || project;
+    const recordSession = nonEmptyString(obj.sessionId) ?? sessionId;
+    const key = nonEmptyString(obj.key) ?? null;
+    if (key === null) {
+      table.push(undefined, ms, 'antigravity', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, 0);
+      return;
+    }
+    if (rowOf === null) rowOf = keyRows(table);
+    const at = rowOf.get(key);
+    if (at === undefined) rowOf.set(key, table.push(key, ms, 'antigravity', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, 0));
+    else table.replace(at, ms, 'antigravity', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, 0);
+  };
+  return {
+    push(text) {
+      for (const line of completeLines(text)) {
+        const obj = parseJson(line);
+        if (obj) add(obj);
+      }
+    },
+    pushObject: add,
+    table: () => table,
+    records: () => table.toRecords(),
+    state: ({ binary = false } = {}) => ({ table: encodeTable(table, { binary }) }),
   };
 }
 
@@ -299,9 +359,11 @@ export function claudeKey(obj) {
   return `${id}:${nonEmptyString(obj.requestId) ?? ''}`;
 }
 
-// The message line's own id, null without one, so a transcript copied elsewhere counts once.
-export function piKey(obj) {
-  return nonEmptyString(obj?.id);
+// Forked and copied sessions keep an entry's id and time, so a copy counts once. The id alone is 8 hex
+// characters, unique only within its session, so two sessions can share one. Null without an id.
+export function piKey(obj, ms) {
+  const id = nonEmptyString(obj?.id);
+  return id === null ? null : `pi:${id}:${ms}`;
 }
 
 // cacheWrite1h is the part of cacheWrite with the 1-hour TTL; 0 when usage has no cache_creation split.

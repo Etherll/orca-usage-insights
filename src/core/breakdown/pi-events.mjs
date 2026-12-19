@@ -1,10 +1,10 @@
 // Pi (the `pi` coding agent) lines to breakdown events: sizes, offsets and targets, never transcript
-// text. Pure: no Node built-ins. Pi writes a session header line, then one line per message; usage sits
-// on assistant messages, tool results arrive as user-role messages with toolResult blocks. Where Pi
-// has no signal (compaction, attachments, cwd changes mid-session) nothing is emitted.
+// text. Pure: no Node built-ins. Pi writes a session header line, then one line per entry; assistant
+// messages carry usage and toolCall blocks, each tool result is a message with the toolResult role, and a
+// compaction entry holds the summary that replaced the context.
 import { EXPLAIN_MARKER } from './claude-events.mjs';
 import {
-  agentTarget, commandTarget, messagesTarget, pathTarget, searchTarget,
+  agentTarget, commandTarget, messagesTarget, pathTarget, searchTarget, summaryTarget,
   toolTarget, webSearchTarget, webTarget,
 } from './targets.mjs';
 
@@ -27,6 +27,7 @@ export function createPiEvents(ctx = {}, state = null) {
   let sessionId = state?.sessionId ?? '';
   const seen = new Set(state?.seen ?? []);
   const calls = new Map(state?.calls ?? []);
+  let lastModel = state?.lastModel ?? 'unknown';
 
   function learn(obj, out) {
     const meta = {};
@@ -41,16 +42,19 @@ export function createPiEvents(ctx = {}, state = null) {
     if (Object.keys(meta).length > 0) out.push({ t: 'meta', ...meta });
   }
 
-  // Pi lines carry no message id, so a request's key is its stable content: copies of a transcript
-  // (resumed sessions, moved files) replay the same line and count once.
+  // A request's key is what a copy of its line keeps (entry id, time, usage), so a replayed line counts once.
   function assistant(obj, where, out) {
     const message = isObject(obj.message) ? obj.message : {};
-    if (isObject(message.usage) && isTimestamp(obj.timestamp)) {
+    // The records parser's time, so both file a request under the same day.
+    const ts = isoTime(message.timestamp) ?? obj.timestamp;
+    lastModel = nonBlank(message.model) ?? lastModel;
+    if (isObject(message.usage) && isTimestamp(ts)) {
       const usage = piUsage(message.usage);
-      const key = `pi:${sessionId || fallbackSession}:${obj.timestamp}:${message.model ?? ''}:${usage.input},${usage.output},${usage.cacheRead},${usage.cacheWrite}`;
-      if (!seen.has(key)) {
+      const key = `pi:${sessionId || fallbackSession}:${obj.id ?? ''}:${ts}:${message.model ?? ''}:${usage.input},${usage.output},${usage.cacheRead},${usage.cacheWrite}`;
+      // A failed request's all-zero usage is not a request: folding it would empty the context.
+      if (usage.input + usage.output + usage.cacheRead + usage.cacheWrite > 0 && !seen.has(key)) {
         remember(key);
-        out.push({ t: 'request', key, ts: obj.timestamp, model: nonBlank(message.model) ?? 'unknown', usage });
+        out.push({ t: 'request', key, ts, model: nonBlank(message.model) ?? 'unknown', usage });
       }
     }
     for (const block of blocksOf(message.content)) {
@@ -61,20 +65,29 @@ export function createPiEvents(ctx = {}, state = null) {
 
   function user(obj, where, out) {
     const message = isObject(obj.message) ? obj.message : {};
-    const rest = [];
-    for (const block of blocksOf(message.content)) {
-      if (block.type !== 'toolResult') {
-        rest.push(block);
-        continue;
-      }
-      const id = nonBlank(block.toolCallId);
-      const target = id ? (calls.get(id) ?? null) : null;
-      out.push(arrival('tools', target, contentStats(block.content), where, id));
-    }
-    if (rest.length === 0) return;
-    const event = arrival('messages', messagesTarget(), contentStats(rest), where);
-    if (startsWithMarker(rest)) event.explain = true;
+    const blocks = blocksOf(message.content);
+    if (blocks.length === 0) return;
+    const event = arrival('messages', messagesTarget(), contentStats(blocks), where);
+    if (startsWithMarker(blocks)) event.explain = true;
     out.push(event);
+  }
+
+  function toolResult(obj, where, out) {
+    const id = nonBlank(obj.message.toolCallId);
+    const target = id ? (calls.get(id) ?? null) : null;
+    spend(obj, obj.message.usage, 'unknown', 'unattributed', out);
+    out.push(arrival('tools', target, contentStats(obj.message.content), where, id));
+  }
+
+  // Usage that is no request of the conversation; the records parser counts the same lines.
+  function spend(obj, raw, model, bucket, out) {
+    const ts = isoTime(obj.message?.timestamp) ?? obj.timestamp;
+    if (!isObject(raw) || !isTimestamp(ts)) return;
+    const usage = piUsage(raw);
+    const key = `pi:${obj.id ?? ''}:${ts}`;
+    if (usage.input + usage.output + usage.cacheRead + usage.cacheWrite === 0 || seen.has(key)) return;
+    remember(key);
+    out.push({ t: 'spend', ts, model, bucket, target: bucket === 'compaction' ? summaryTarget() : null, usage });
   }
 
   function call(block, out) {
@@ -96,12 +109,16 @@ export function createPiEvents(ctx = {}, state = null) {
     }
     switch (name) {
       case 'bash':
+      case 'powershell':
       case 'shell':
       case 'exec':
         return { target: commandTarget(input.command ?? input.cmd ?? ''), op: 'shell' };
       case 'grep':
       case 'glob':
-        return { target: searchTarget(input.path ?? input.pattern, cwd, home), op: 'search' };
+      case 'find':
+      case 'ls':
+        // Never input.pattern: it is what the agent searched for, not a path.
+        return { target: searchTarget(input.path, cwd, home), op: 'search' };
       case 'web_fetch':
       case 'webfetch':
         return { target: webTarget(input.url), op: 'web' };
@@ -138,16 +155,26 @@ export function createPiEvents(ctx = {}, state = null) {
         bytes: bytes ?? encoder.encode(text).length,
       };
       const out = [];
-      learn(obj, out);
-      if (obj.type === 'session') return out;
-      if (obj.type !== 'message') return out;
-      const role = isObject(obj.message) ? obj.message.role : null;
-      if (role === 'assistant') assistant(obj, where, out);
-      else if (role === 'user') user(obj, where, out);
+      if (obj.type === 'session') {
+        learn(obj, out);
+      } else if (obj.type === 'usage') {
+        spend(obj, obj.usage, nonBlank(obj.model) ?? 'unknown', 'unattributed', out);
+      } else if (obj.type === 'branch_summary') {
+        spend(obj, obj.usage, lastModel, 'compaction', out);
+      } else if (obj.type === 'compaction') {
+        spend(obj, obj.usage, lastModel, 'compaction', out);
+        out.push({ t: 'reset' });
+        out.push(arrival('compaction', summaryTarget(), { chars: lengthOf(obj.summary), images: 0 }, where));
+      } else if (obj.type === 'message') {
+        const role = isObject(obj.message) ? obj.message.role : null;
+        if (role === 'assistant') assistant(obj, where, out);
+        else if (role === 'toolResult') toolResult(obj, where, out);
+        else if (role === 'user') user(obj, where, out);
+      }
       return out;
     },
     state() {
-      return { cwd, sessionId, seen: [...seen], calls: [...calls] };
+      return { cwd, sessionId, lastModel, seen: [...seen], calls: [...calls] };
     },
   };
 }
@@ -171,16 +198,23 @@ function arrival(bucket, target, stats, where, callId) {
   };
 }
 
-// Pi usage fields map one-to-one; there is no 1-hour cache write split.
+// cacheWrite1h is the part of cacheWrite with the 1-hour TTL.
 function piUsage(usage) {
   const n = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : 0);
+  const cacheWrite = n(usage.cacheWrite);
   return {
     input: n(usage.input),
     output: n(usage.output),
     cacheRead: n(usage.cacheRead),
-    cacheWrite: n(usage.cacheWrite),
-    cacheWrite1h: 0,
+    cacheWrite,
+    cacheWrite1h: Math.min(cacheWrite, n(usage.cacheWrite1h)),
   };
+}
+
+// An epoch-ms message time as ISO, else undefined.
+function isoTime(ms) {
+  const date = new Date(typeof ms === 'number' ? ms : NaN);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
 function blocksOf(content) {
@@ -203,7 +237,7 @@ function parseArgs(value) {
 }
 
 const HEAD = /^\{"type":"([^"\\]*)/;
-const HANDLED = new Set(['session', 'message']);
+const HANDLED = new Set(['session', 'message', 'compaction', 'branch_summary', 'usage']);
 
 function lengthOf(value) {
   return typeof value === 'string' ? value.length : 0;

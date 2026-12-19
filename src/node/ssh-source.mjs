@@ -4,10 +4,11 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { createClaudeParser, createCodexParser, createPiParser } from '../core/records.mjs';
+import { createAntigravityParser, createClaudeParser, createCodexParser, createPiParser } from '../core/records.mjs';
 import { createRecordStore } from '../core/record-store.mjs';
 import { NameDict } from '../core/table.mjs';
 import { LIST_SCRIPT, createReadParser, parseListing, readScript } from './ssh-script.mjs';
+import { fileSession } from './transcript-files.mjs';
 
 const CACHE_VERSION = 5;
 // Version 3 held parser states as packed rows; the parsers convert them when restored. Codex entries from
@@ -98,9 +99,11 @@ export function createSshSource({
         // Same rule as the local scanner: a grown file is read from its stored offset; anything
         // else (new, shrunk, rewritten) is read from the start with a fresh parser.
         // A tail needs the entry's parser now: lines arrive before collect() would build it.
-        const tail = entry && entry.kind === file.kind && file.size >= entry.offset && grew(entry.key, file.key) && ensureParser(entry);
+        const tail = file.kind !== 'antigravity' && entry && entry.kind === file.kind && file.size >= entry.offset && grew(entry.key, file.key) && ensureParser(entry);
         const target = tail ? entry : freshEntry(file);
-        if (!tail) files.set(file.path, target);
+        // A database read can fail while agy writes it, so what was already pulled stays until the new read arrives.
+        if (!tail && file.kind === 'antigravity' && entry) entry.next = target;
+        else if (!tail) files.set(file.path, target);
         target.pendingKey = file.key;
         jobs.push({ path: file.path, kind: file.kind, offset: target.offset, size: file.size });
       }
@@ -125,6 +128,7 @@ export function createSshSource({
       // A file whose read didn't finish may have pushed some lines without advancing its offset.
       // Start it over so nothing is counted twice.
       for (const [p, e] of files) {
+        delete e.next;
         if ('pendingKey' in e) files.set(p, freshEntry({ path: p, kind: e.kind }));
       }
       const { sources, records, rows } = collect();
@@ -141,10 +145,20 @@ export function createSshSource({
 
   async function readFiles(jobs) {
     const parser = createReadParser({
-      onLines: (p, text) => files.get(p)?.parser?.push(text),
-      onDone: (p, bytes) => {
+      onLines: (p, text) => {
         const entry = files.get(p);
+        (entry?.next ?? entry)?.parser?.push(text);
+      },
+      onDone: (p, bytes) => {
+        let entry = files.get(p);
         if (!entry) return;
+        if (entry.next) {
+          const { next } = entry;
+          delete entry.next;
+          if (bytes < 0) return;
+          files.set(p, next);
+          entry = next;
+        }
         if (bytes < 0) {
           // Shrank, rewritten, vanished or unreadable since the listing: read it whole on the next scan.
           files.set(p, { ...freshEntry({ path: p, kind: entry.kind }) });
@@ -235,13 +249,14 @@ export function createSshSource({
   }
 
   function freshEntry(file) {
-    const ctx = { sessionId: path.posix.basename(file.path).replace(/\.jsonl$/i, ''), project: path.posix.basename(path.posix.dirname(file.path)), host: id };
+    const ctx = { sessionId: fileSession(file.kind, path.posix.basename(file.path).replace(/\.(jsonl|db)$/i, '')), project: file.kind === 'antigravity' ? '' : path.posix.basename(path.posix.dirname(file.path)), host: id };
     return { key: null, offset: 0, kind: file.kind, ctx, state: null, parser: makeParser(file.kind, ctx) };
   }
 
   // Every row's host is this source's id; an older cache's state may name another, so restores are relabelled.
   function makeParser(kind, ctx, state) {
-    const parser = kind === 'pi' ? createPiParser(ctx, state, { names }) : kind === 'claude' ? createClaudeParser(ctx, state, { names }) : createCodexParser(ctx, state, { names });
+    const create = kind === 'claude' ? createClaudeParser : kind === 'pi' ? createPiParser : kind === 'antigravity' ? createAntigravityParser : createCodexParser;
+    const parser = create(ctx, state, { names });
     if (state) {
       const table = parser.table();
       table.host.fill(names.id(id), 0, table.length);
@@ -279,7 +294,7 @@ export function createSshSource({
       const legacy = LEGACY_CACHE_VERSIONS.has(raw?.version);
       if ((raw?.version !== CACHE_VERSION && !legacy) || raw.host !== host || typeof raw.files !== 'object' || raw.files === null) return;
       for (const [p, e] of Object.entries(raw.files)) {
-        if (!e || (e.kind !== 'claude' && e.kind !== 'codex' && e.kind !== 'pi') || !Number.isSafeInteger(e.offset) || e.offset < 0 || !e.state || typeof e.state !== 'object') continue;
+        if (!e || (e.kind !== 'claude' && e.kind !== 'codex' && e.kind !== 'pi' && e.kind !== 'antigravity') || !Number.isSafeInteger(e.offset) || e.offset < 0 || !e.state || typeof e.state !== 'object') continue;
         if (legacy && e.kind === 'codex') continue;
         files.set(p, { key: typeof e.key === 'string' ? e.key : null, offset: e.offset, kind: e.kind, ctx: { ...e.ctx, host: id }, state: e.state, parser: null });
       }

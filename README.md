@@ -3,7 +3,7 @@
   Usage Insights
 </h1>
 
-<h3 align="center">See how much Claude Code, Codex, OpenCode and Pi you actually use, inside Orca.</h3>
+<h3 align="center">See how much Claude Code, Codex, OpenCode, Pi and Antigravity you actually use, inside Orca.</h3>
 
 <p align="center">
   <a href="#install">Install</a> •
@@ -30,7 +30,7 @@ Needs Orca 1.4.248 or newer.
 
 ## What you get
 
-The panel reads your Claude Code, Codex and Pi transcripts, plus the local OpenCode database, and turns them into:
+The panel reads your Claude Code, Codex and Pi transcripts, plus the local OpenCode and Antigravity (`agy`) databases, and turns them into:
 
 * **Totals** for today, 7 days, 30 days, 90 days, everything or dates you pick: tokens, estimated cost, today, cache hit rate, sessions and your streak.
 * **Daily charts** of tokens or cost, per token type and per provider.
@@ -56,7 +56,7 @@ One **Filters** menu narrows it down: only sessions that ran in an Orca worktree
   </tr>
 </table>
 
-Cost is an estimate at list API prices, so it's what the same tokens would cost on the API, not your bill. Claude, OpenAI, OpenCode and Pi models are priced, per exact model, with long-prompt tiers and 1-hour cache writes ([more below](#prices)). OpenCode model names keep their channel (`opencode/` for Console, `opencode-go/` for Go), since the same model can cost different amounts on each; Pi keeps Mistral's own ids (`mistral-large-4`, `zai-glm-5-3`, ...), which models.dev prices under `mistral`. A model with no price counts toward tokens, and its cost shows as `+`.
+Cost is an estimate at list API prices, so it's what the same tokens would cost on the API, not your bill. Claude, OpenAI, OpenCode and Mistral models are priced, per exact model, with long-prompt tiers and 1-hour cache writes ([more below](#prices)). OpenCode model names keep their channel (`opencode/` for Console, `opencode-go/` for Go), since the same model can cost different amounts on each; Pi keeps Mistral's own ids (`mistral-large-4`, `zai-glm-5-3`, ...), which models.dev prices under `mistral` and **Sync prices** downloads. A model with no price counts toward tokens, and its cost shows as `+`.
 
 ## Breakdown
 
@@ -79,7 +79,7 @@ Each pattern has an **Explain** button. It gives you a prompt to paste into Clau
   <img src="images/screenshot-explain.png" alt="The Explain dialog with a prompt for one pattern, ready to copy" width="720">
 </p>
 
-`≈` marks a split that is estimated (several tool results in one turn are split by size). Spend that can't be split, such as usage on SSH hosts or in OpenCode, is listed under **Not analysed** with the reason. Breakdown follows the range, custom dates included, but not the model or cache-token filters. The first Breakdown reads the transcripts changed within the range, which takes a few seconds on a big history; after that only new lines are read.
+`≈` marks a split that is estimated (several tool results in one turn are split by size). Spend that can't be split, such as usage on SSH hosts, in OpenCode or in Antigravity, is listed under **Not analysed** with the reason. Breakdown follows the range, custom dates included, but not the model or cache-token filters. The first Breakdown reads the transcripts changed within the range, which takes a few seconds on a big history; after that only new lines are read.
 
 ## Prices
 
@@ -115,6 +115,8 @@ The first entry changes one price of a known model, the second adds a new model,
 By default the plugin reads this machine's `~/.claude`, `~/.config/claude`, `~/.codex` and `~/.pi/agent`, plus `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `PI_CODING_AGENT_DIR` when they're set, and every Claude profile and Codex account home Orca manages. A new account shows up on the next scan.
 
 OpenCode 2.x is read from `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db` (on Windows, `%USERPROFILE%\.local\share\opencode`, not `%APPDATA%`), or from the file `OPENCODE_DB` names. Channel builds such as `opencode-dev.db` count too, and installs older than 2.x are read from their old tables. The database is opened read-only and only changed messages are read. **Refresh** also drops messages deleted in OpenCode. It needs `node:sqlite` (Node 22.5 or newer, which Orca ships); without it the source shows a warning and everything else still works. SSH hosts don't read OpenCode yet.
+
+Antigravity (`agy`) is read from `~/.gemini/antigravity-cli/conversations/*.db`, or from the `conversations` folder under `ANTIGRAVITY_APP_DATA_DIR` (or `ANTIGRAVITY_CLI_DIR`) when one is set. Each conversation database is opened read-only and queried incrementally past the last generation index read; SSH hosts with `python3` read remote Antigravity conversation databases too. Gemini models have no bundled price yet, so their tokens count and their cost shows as `+`.
 
 Histories from all of them are combined. A transcript that several accounts share counts once, and so does a hard link or a copied Codex turn. Codex turns are matched by turn ID, so a session resumed or copied under a new session ID still counts once. Older Codex logs have no turn IDs and can't be matched across sessions. The transcripts don't say which subscription paid for a turn, so the totals cover all accounts together. The source strip under the filters shows each folder's status, files, turns and latest usage, and a transcript that several folders share is counted in each of them there.
 
@@ -157,11 +159,11 @@ The first open after updating from 1.1.0 reads everything once, like a first ins
 
 Your transcripts stay on your machines. The plugin makes no network requests of its own, with two exceptions you start yourself: the SSH connections you add, and **Sync prices**, which downloads the public price lists from `raw.githubusercontent.com` (LiteLLM) and `models.dev` when you click it. Nothing about your usage is sent with those requests.
 
-**What it reads:** your Claude Code, Codex and Pi transcripts, including Codex's compressed `.jsonl.zst` files, and your local OpenCode SQLite database. Breakdown does not read OpenCode yet, so its spend shows under **Not analysed**.
+**What it reads:** your Claude Code, Codex and Pi transcripts, including Codex's compressed `.jsonl.zst` files, plus your OpenCode and Antigravity SQLite databases. Breakdown does not read OpenCode or Antigravity yet, so their spend shows under **Not analysed**.
 
 **What it keeps** in its cache folder, so later opens are fast:
 
-* token counts, times, model names and project folders (for OpenCode, in a file of its own);
+* token counts, times, model names and project folders (OpenCode and Antigravity each in a file of their own);
 * for Breakdown, a small file per transcript (plus one with where to read on from, for transcripts that can grow) with token counts per bucket, file paths (relative to the project or under `~`; any other absolute path keeps at most its first five folders, such as `/usr/lib/node_modules/typescript/lib`, with a user name under `home` or `Users` replaced by `*`), and command families. A command family is the program and, for a few tools like `git` or `npm`, the subcommand (`$ git status`). Arguments are dropped.
 
 It never stores message text, tool output, command arguments or file contents. The Explain prompt only contains numbers, paths and read commands; it is shown for you to copy, and nothing is sent anywhere until you paste it into an agent.

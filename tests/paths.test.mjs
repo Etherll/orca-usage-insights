@@ -177,4 +177,6 @@ test('CODEX_HOME is one directory even when its name includes a comma', async ()
 test('PI_CODING_AGENT_DIR names the Pi agent dir and supplements the default root', async () => {
   const roots = await resolveRoots({ platform: 'linux', home: '/fixture', env: { PI_CODING_AGENT_DIR: ' /pi/dir ' }, readdir: noAccounts, realpath: identity });
   assert.deepEqual(roots.pi, ['/fixture/.pi/agent', '/pi/dir']);
+  const tilde = await resolveRoots({ platform: 'linux', home: '/fixture', env: { PI_CODING_AGENT_DIR: '~/other' }, readdir: noAccounts, realpath: identity });
+  assert.deepEqual(tilde.pi, ['/fixture/.pi/agent', '/fixture/other']);
 });

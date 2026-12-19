@@ -42,7 +42,8 @@ export async function rootSpecs({
     { path: p.join(base, '.pi', 'agent'), kind: 'pi', source: 'default' },
     ...splitList(env.CLAUDE_CONFIG_DIR).map((path) => ({ path, kind: 'claude', source: 'environment' })),
     ...(nonEmpty(env.CODEX_HOME) ? [{ path: nonEmpty(env.CODEX_HOME), kind: 'codex', source: 'environment' }] : []),
-    ...(nonEmpty(env.PI_CODING_AGENT_DIR) ? [{ path: nonEmpty(env.PI_CODING_AGENT_DIR), kind: 'pi', source: 'environment' }] : []),
+    // Pi expands a leading ~ in this variable itself, so a value set as a quoted ~/dir works there.
+    ...(nonEmpty(env.PI_CODING_AGENT_DIR) ? [{ path: nonEmpty(env.PI_CODING_AGENT_DIR).replace(/^~(?=$|[\\/])/, () => base), kind: 'pi', source: 'environment' }] : []),
   ];
   const userData = nonEmpty(env.ORCA_USER_DATA_PATH) ?? (platform === 'darwin'
     ? p.join(base, 'Library', 'Application Support', 'orca')

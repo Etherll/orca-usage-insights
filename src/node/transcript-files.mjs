@@ -9,6 +9,8 @@ const LF_BYTES = Buffer.from('\n');
 const EMPTY = Buffer.alloc(0);
 const CHUNK_BYTES = 4 << 20;
 const TRANSCRIPT = /\.jsonl(\.zst)?$/i;
+// Pi names a file <time>_<session id>; records and digests name the session by the id alone.
+export const fileSession = (kind, name) => (kind === 'pi' ? name.replace(/^\d{4}-\d{2}-\d{2}T[\d-]+Z?_/, '') : name);
 const COMPRESSED = /\.zst$/i;
 
 const STAT_LIMIT = 64;
@@ -152,7 +154,7 @@ export async function listTranscripts({ fs, platform = process.platform, roots, 
         out.push({
           path,
           kind,
-          ctx: { sessionId: p.basename(path).replace(TRANSCRIPT, ''), project: p.basename(p.dirname(path)) },
+          ctx: { sessionId: fileSession(kind, p.basename(path).replace(TRANSCRIPT, '')), project: p.basename(p.dirname(path)) },
           compressed: COMPRESSED.test(path),
           fileId: inodeOf(fileStat),
         });

@@ -53,7 +53,7 @@ function localSource(home, extra = {}) {
   const source = createSshSource({
     host: 'box',
     command: () => ['sh', ['-s']],
-    env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', PI_CODING_AGENT_DIR: '', XDG_CONFIG_HOME: path.join(home, '.config') },
+    env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', PI_CODING_AGENT_DIR: '', ANTIGRAVITY_APP_DATA_DIR: '', ANTIGRAVITY_CLI_DIR: '', XDG_CONFIG_HOME: path.join(home, '.config') },
     spawn: (cmd, args, opts) => {
       const child = spawn(cmd, args, opts);
       const end = child.stdin.end.bind(child.stdin);
@@ -110,6 +110,9 @@ test('remote script lists and reads Pi sessions', { skip: isWin }, async (t) => 
     piLine('a1', { input: 100, output: 7 }),
     JSON.stringify({ type: 'message', id: 'r1', timestamp: TS, message: { role: 'toolResult', toolName: 'bash', content: [] } }),
     piLine('a2', { input: 50, output: 3, model: 'mistral-large-4', at: 1_796_200_001_000 }),
+    JSON.stringify({ type: 'message', id: 'r2', timestamp: TS, message: { role: 'toolResult', toolName: 'task', content: [], usage: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 } } }),
+    JSON.stringify({ type: 'compaction', id: 'k1', timestamp: TS, summary: 'summary', usage: { input: 3, output: 4, cacheRead: 0, cacheWrite: 9, cacheWrite1h: 6 } }),
+    JSON.stringify({ type: 'usage', id: 'w1', timestamp: TS, kind: 'cache_warm', model: 'mistral-large-4', usage: { input: 0, output: 0, cacheRead: 8, cacheWrite: 0 } }),
   ].join('\n') + '\n';
   await fsp.writeFile(path.join(fx.pi, 's1.jsonl'), session);
   const { source } = localSource(fx.home);
@@ -118,13 +121,24 @@ test('remote script lists and reads Pi sessions', { skip: isWin }, async (t) => 
   const records = table.toRecords();
   assert.equal(status.state, 'ok', status.message);
   assert.equal(status.files, 1);
-  assert.equal(records.length, 2);
   assert.ok(records.every((r) => r.provider === 'pi' && r.host === 'ssh:box'));
-  assert.deepEqual(records.map((r) => r.model).sort(), ['mistral-large-4', 'zai-glm-5-3']);
-  assert.deepEqual([records[0].input, records[0].output], [100, 7]);
+  assert.deepEqual(records.map((r) => [r.input, r.output, r.cacheRead, r.cacheWrite1h]).sort((a, b) => a[0] - b[0]), [[0, 0, 8, 0], [1, 2, 0, 0], [3, 4, 0, 6], [50, 3, 0, 0], [100, 7, 0, 0]]);
   // The remote reader forwards the session line, so the project and the session id match a local scan.
   assert.equal(records[0].project, 'pi-proj');
   assert.equal(records[0].sessionId, 'pi-session-1', 'the session line id survives the remote read');
+});
+
+test('a remote PI_CODING_AGENT_DIR with a leading ~ is read', { skip: isWin }, async (t) => {
+  const fx = await fixture(t);
+  const dir = path.join(fx.home, 'moved', 'sessions', '-p');
+  await fsp.mkdir(dir, { recursive: true });
+  await fsp.writeFile(path.join(dir, '2026-11-03T10-00-00-000Z_tilde-id.jsonl'), `${piLine('a1')}\n`);
+  const { source } = localSource(fx.home, { env: { ...process.env, HOME: fx.home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_CONFIG_HOME: path.join(fx.home, '.config'), PI_CODING_AGENT_DIR: '~/moved' } });
+  t.after(() => source.close());
+  const { records, status } = await source.scan();
+  assert.equal(status.state, 'ok', status.message);
+  // With no session line the file names the session, by its id alone, as a local scan does.
+  assert.deepEqual(records.toRecords().map((r) => r.sessionId), ['tilde-id']);
 });
 
 test('a Pi transcript read over SSH counts once next to the same local transcript', { skip: isWin }, async (t) => {
@@ -403,6 +417,7 @@ test('a Pi session reads on a host without python3', { skip: isWin }, async (t) 
     JSON.stringify({ type: 'session', version: 3, id: 'fb-session', timestamp: TS, cwd: '/srv/pi' }),
     JSON.stringify({ type: 'message', id: 'u1', timestamp: TS, message: { role: 'user', content: 'hi' } }),
     piLine('a1', { input: 21, output: 4 }),
+    JSON.stringify({ type: 'compaction', id: 'k1', timestamp: TS, summary: 'summary', usage: { input: 3, output: 4, cacheRead: 0, cacheWrite: 0 } }),
   ].join('\n') + '\n';
   await fsp.writeFile(file, text);
   const size = Buffer.byteLength(text);
@@ -420,6 +435,6 @@ test('a Pi session reads on a host without python3', { skip: isWin }, async (t) 
   const reader = createReadParser({ onLines: (p, lines) => kept.push(lines), onDone: () => {} });
   reader.push(out);
   const records = parsePiTranscript(kept.join(''), { sessionId: 'file-name' });
-  assert.equal(records.length, 1, 'one assistant line, not the user line');
+  assert.deepEqual(records.map((r) => r.input), [21, 3], 'the assistant line and the summary usage, not the user line');
   assert.deepEqual([records[0].model, records[0].input, records[0].output, records[0].sessionId], ['zai-glm-5-3', 21, 4, 'fb-session']);
 });

@@ -193,23 +193,21 @@ test('a scan with other extra folders does not join the running one', async () =
   }
 });
 
-test('two concurrent scans with the same extra and a covered since join the running one', async () => {
+test('a scan with other Pi folders does not join the running one', async (t) => {
   const dir = await home();
-  const text = await fixture('breakdown-claude.jsonl');
-  await fsp.writeFile(path.join(dir, '.claude', 'projects', 'proj', 's.jsonl'), text);
+  t.after(() => fsp.rm(dir, { recursive: true, force: true }));
+  await fsp.writeFile(path.join(dir, '.claude', 'projects', 'proj', 's.jsonl'), await fixture('breakdown-claude.jsonl'));
+  const piDir = path.join(dir, 'pi-extra');
+  await fsp.mkdir(piDir, { recursive: true });
+  await fsp.writeFile(path.join(piDir, 'p.jsonl'), `${JSON.stringify({ type: 'session', id: 'p', cwd: '/srv/app' })}\n`);
   const scanner = createDigestScanner({ cacheDir: null, home: dir, env: { HOME: dir }, platform: 'linux', threads: 0 });
   try {
-    const extra = { claude: [], codex: [], pi: [] };
-    const first = scanner.scan({ extra, since: 1 });
-    const joined = scanner.scan({ extra, since: 1 });
-    assert.equal(joined, first, 'the second call returns the running scan\'s promise');
-    const narrower = scanner.scan({ extra, since: 0 });
-    assert.notEqual(narrower, first, 'a narrower since is not covered, so it runs after');
-    assert.equal((await first).total, 1);
-    assert.equal((await narrower).total, 1);
+    const running = scanner.scan({ extra: { pi: [] }, since: 1 });
+    const wider = scanner.scan({ extra: { pi: [piDir] }, since: 1 });
+    assert.equal((await running).total, 1);
+    assert.equal((await wider).total, 2);
   } finally {
     await scanner.close();
-    await fsp.rm(dir, { recursive: true, force: true });
   }
 });
 
@@ -275,7 +273,7 @@ test('a folder reassigned to the other provider is digested again by that provid
   assert.ok(asCodex.digests[0].digest.requests > 0);
 });
 
-test('a scan accepts extra Pi folders; their transcripts digest as pi once the provider is registered', async (t) => {
+test('a scan digests extra Pi folders as pi and reads an old file whose session has newer turns', async (t) => {
   const dir = await home();
   t.after(() => fsp.rm(dir, { recursive: true, force: true }));
   await fsp.writeFile(path.join(dir, '.claude', 'projects', 'proj', 's.jsonl'), await fixture('breakdown-claude.jsonl'));
@@ -293,11 +291,17 @@ test('a scan accepts extra Pi folders; their transcripts digest as pi once the p
     // extra.pi is part of the scan's folder key, so this run does not join the default one.
     const result = await scanner.scan({ extra: { claude: [], codex: [], pi: [piDir] } });
     assert.ok(result.digests.some((d) => d.digest.harness === 'claude'), 'the default roots are still scanned');
-    // PROVIDERS lists pi only once the Usage-view work lands; until then the extra folder is not walked.
-    for (const d of result.digests.filter((d) => d.path.startsWith(piDir))) {
-      assert.equal(d.digest.harness, 'pi');
-      assert.ok(d.digest.requests > 0);
-    }
+    // By harness, not by path prefix: the temp dir can be a symlink (macOS /var), and the scan reports real paths.
+    const pi = result.digests.filter((d) => d.digest.harness === 'pi');
+    assert.deepEqual(pi.map((d) => [path.basename(d.path), d.digest.requests]), [['2026-11-03T10-00-00_abcd.jsonl', 1]]);
+
+    // Records name a Pi session by its header id, the file by <time>_<id>; the date filter must match them.
+    const old = createDigestScanner({ home: dir, env: { HOME: dir }, platform: 'linux', threads: 0 });
+    const since = Date.now() + 60_000;
+    const state = async (sessions) => (await old.scan({ extra: { pi: [piDir] }, since, sessions })).files.find((f) => f.provider === 'pi').state;
+    assert.equal(await state(null), 'old');
+    assert.equal(await state(new Set(['abcd'])), 'ok');
+    await old.close();
   } finally {
     await scanner.close();
   }

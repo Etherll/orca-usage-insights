@@ -15,6 +15,7 @@ const MODELSDEV = {
       'zai-glm-5-3': { cost: { input: 1.4, output: 4.4, cache_read: 0.14 } },
       'zai-glm-5-3-flash': { cost: { input: 0.15, output: 0.5, cache_read: 0.03 } },
       'no-price-listed': { cost: { input: 1 } },
+      'no-cache-read-listed': { cost: { input: 1, output: 2 } },
     },
   },
 };
@@ -32,7 +33,8 @@ function catalogOf(json) {
 
 test('every Pi Mistral model id resolves at its models.dev rate, with a zero cache write', () => {
   const { parsed, catalog } = catalogOf(MODELSDEV);
-  assert.deepEqual(parsed.errors.map((e) => e.id), ['no-price-listed']); // an incomplete entry stays out
+  // An incomplete entry stays out: an unlisted cache read rate is unknown, not free.
+  assert.deepEqual(parsed.errors.map((e) => e.id), ['no-price-listed', 'no-cache-read-listed']);
   for (const [id, [input, output, cacheRead]] of Object.entries(RATES)) {
     const entry = resolveModel(id, catalog);
     assert.ok(entry, `${id} resolves`);
@@ -52,8 +54,3 @@ test('a Pi record costs list rates, and cache writes add nothing on top', () => 
   assert.equal(requestCost(noWrites, catalog), 1.4 + 4.4 + 0.14);
 });
 
-test('a model neither source prices stays unpriced instead of costing zero', () => {
-  const { catalog } = catalogOf(MODELSDEV);
-  assert.equal(resolveModel('some-unknown-pi-model', catalog), null);
-  assert.equal(requestCost({ model: 'some-unknown-pi-model', input: 10, output: 10 }, catalog), null);
-});

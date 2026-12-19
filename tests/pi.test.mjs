@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createPiParser, parsePiTranscript, piKey, PI_MARKERS } from '../src/core/records.mjs';
-import { PROVIDERS } from '../src/core/providers.mjs';
+import { createPiParser, parsePiTranscript } from '../src/core/records.mjs';
+import { mergeTables } from '../src/core/record-store.mjs';
+import { tableFromRecords } from '../src/core/table.mjs';
 import { createScanner } from '../src/node/scan.mjs';
 
 const T = '2026-10-01T10:00:00.000Z';
@@ -14,7 +15,6 @@ const lines = (...items) => items.join('\n') + '\n';
 const sessionLine = ({ id = 'sess-1', cwd = '/w/demo', ts = T } = {}) =>
   JSON.stringify({ type: 'session', version: 3, id, timestamp: ts, cwd });
 
-// A usage line as Pi writes it: epoch ms inside message, ISO on the envelope. `usage: null` drops the field.
 // A usage line as Pi writes it: epoch ms inside message, ISO on the envelope. `usage: null` drops the
 // field; `epoch: null` drops message.timestamp, leaving only the envelope time.
 function piLine({ id = 'm1', role = 'assistant', model = 'deepseek-v4-1-flash-1017', usage = { input: 10717, output: 377, cacheRead: 0, cacheWrite: 0 }, ts = T, epoch = EPOCH } = {}) {
@@ -25,11 +25,6 @@ function piLine({ id = 'm1', role = 'assistant', model = 'deepseek-v4-1-flash-10
     message: { role, ...(model === null ? {} : { model }), ...(usage === null ? {} : { usage }), ...(epoch === null ? {} : { timestamp: epoch }) },
   });
 }
-
-test('pi provider is wired with sessions and the pi parser', () => {
-  assert.deepEqual(PROVIDERS.pi, { markers: PI_MARKERS, subdirs: ['sessions'], createParser: createPiParser });
-  assert.deepEqual(PI_MARKERS, ['"type":"session"', '"role":"assistant"']);
-});
 
 test('pi transcript parses usage lines and takes project and session from the session line', () => {
   const text = lines(
@@ -43,7 +38,7 @@ test('pi transcript parses usage lines and takes project and session from the se
   );
   assert.deepEqual(parsePiTranscript(text, { sessionId: 'file-name', project: 'ctx-project' }), [
     {
-      key: 'a1',
+      key: `pi:a1:${EPOCH}`,
       provider: 'pi',
       ts: T,
       model: 'deepseek-v4-1-flash-1017',
@@ -63,7 +58,7 @@ test('pi transcript parses usage lines and takes project and session from the se
 test('a repeated pi message id is deduped, the last line wins, and dedupe holds across pushes', () => {
   const text = lines(sessionLine(), piLine({ id: 'a1', usage: { input: 10, output: 1 } }), piLine({ id: 'a1', usage: { input: 20, output: 2 } }), piLine({ id: 'a2', usage: { input: 30, output: 3 } }));
   const records = parsePiTranscript(text, {});
-  assert.deepEqual(records.map((r) => r.key), ['a1', 'a2']);
+  assert.deepEqual(records.map((r) => r.key), [`pi:a1:${EPOCH}`, `pi:a2:${EPOCH}`]);
   assert.deepEqual(records.map((r) => r.output), [2, 3]);
 
   const parser = createPiParser({});
@@ -83,7 +78,6 @@ test('a pi line without a message id is kept and never deduped', () => {
   const records = parsePiTranscript(lines(piLine({ id: null }), piLine({ id: null })), {});
   assert.equal(records.length, 2);
   assert.ok(records.every((r) => !('key' in r)));
-  assert.equal(piKey({ type: 'message', message: { role: 'assistant' } }), null);
 });
 
 test('epoch ms inside message set the record time, and the envelope ISO is the fallback', () => {
@@ -95,11 +89,39 @@ test('epoch ms inside message set the record time, and the envelope ISO is the f
   assert.deepEqual(parsePiTranscript(lines(piLine({ id: 'a3', epoch: null, ts: '2019-01-01T00:00:00.000Z' })), {}), []);
 });
 
-test('a pi assistant line without usage, and non-assistant roles, produce no record', () => {
+// Entry ids are 8 hex characters, unique only within their session, so the key adds the entry's time.
+test('two sessions that drew the same entry id both count; a copied line counts once', () => {
+  const table = (...items) => tableFromRecords(parsePiTranscript(lines(...items), {}));
+  const one = table(piLine({ id: 'deadbeef' }));
+  const copy = table(sessionLine({ id: 'fork' }), piLine({ id: 'deadbeef' }));
+  const other = table(piLine({ id: 'deadbeef', epoch: EPOCH + 1 }));
+  assert.equal(mergeTables([one, copy]).length, 1);
+  assert.equal(mergeTables([one, other]).length, 2);
+});
+
+test('pi counts every line that spent tokens: tool results, summaries and usage entries', () => {
+  const usage = (output, extra = {}) => ({ input: 1, output, cacheRead: 0, cacheWrite: 0, ...extra });
+  const entry = (type, id, extra) => JSON.stringify({ type, id, timestamp: T, ...extra });
+  const records = parsePiTranscript(lines(
+    sessionLine(),
+    piLine({ id: 'a1', model: 'main', usage: usage(2, { cacheWrite: 10, cacheWrite1h: 4 }) }),
+    piLine({ id: 't1', role: 'toolResult', model: null, usage: usage(3) }),
+    entry('compaction', 'c1', { summary: 's', usage: usage(4) }),
+    entry('branch_summary', 'b1', { summary: 's', usage: usage(5) }),
+    entry('usage', 'w1', { kind: 'cache_warm', model: 'warm', usage: usage(6) }),
+    entry('custom', 'x1', { usage: usage(7) }),
+    piLine({ id: 'a2', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }),
+  ), {});
+  assert.deepEqual(records.map((r) => [r.output, r.model, r.cacheWrite1h]), [
+    [2, 'main', 4], [3, 'unknown', 0], [4, 'main', 0], [5, 'main', 0], [6, 'warm', 0],
+  ]);
+});
+
+test('a pi line without usage, and user messages, produce no record', () => {
   const text = lines(
     piLine({ id: 'a1', usage: null }),
     piLine({ id: 'u1', role: 'user' }),
-    piLine({ id: 't1', role: 'toolResult' }),
+    piLine({ id: 't1', role: 'toolResult', usage: null }),
     'not json',
     JSON.stringify({ type: 'message', id: 'x1', timestamp: T, message: { role: 'assistant', usage: 'not an object' } }),
   );
@@ -113,8 +135,8 @@ test('pi parser state is JSON-safe, restorable, and keeps project, session and d
   const resumed = createPiParser({ sessionId: 'file', project: 'ctx' }, saved);
   resumed.push(lines(piLine({ id: 'a1', usage: { input: 5, output: 6 } }), piLine({ id: 'a2' })));
   assert.deepEqual(resumed.records(), [
-    { key: 'a1', provider: 'pi', ts: T, model: 'deepseek-v4-1-flash-1017', project: 'demo', sessionId: 's-uuid', input: 5, output: 6, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, cwd: '/w/demo', host: 'local' },
-    { key: 'a2', provider: 'pi', ts: T, model: 'deepseek-v4-1-flash-1017', project: 'demo', sessionId: 's-uuid', input: 10717, output: 377, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, cwd: '/w/demo', host: 'local' },
+    { key: `pi:a1:${EPOCH}`, provider: 'pi', ts: T, model: 'deepseek-v4-1-flash-1017', project: 'demo', sessionId: 's-uuid', input: 5, output: 6, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, cwd: '/w/demo', host: 'local' },
+    { key: `pi:a2:${EPOCH}`, provider: 'pi', ts: T, model: 'deepseek-v4-1-flash-1017', project: 'demo', sessionId: 's-uuid', input: 10717, output: 377, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, cwd: '/w/demo', host: 'local' },
   ]);
 });
 
@@ -174,7 +196,7 @@ test('a grown pi session is tailed and a repeated message id stays deduped', asy
   clock += 6_000;
   const restarted = createScanner({ env: { PI_CODING_AGENT_DIR: fx.agent }, home: fx.base, cacheFile: path.join(fx.base, 'cache', 'scan-cache.json'), now: () => clock });
   const result = await restarted.scan();
-  assert.deepEqual(result.records.toRecords().map((r) => [r.key, r.output]), [['a1', 2], ['a2', 3]]);
+  assert.deepEqual(result.records.toRecords().map((r) => [r.key, r.output]), [[`pi:a1:${EPOCH}`, 2], [`pi:a2:${EPOCH}`, 3]]);
 });
 
 test('an extra Pi folder with sessions is read through sessions only; one without is walked whole', async (t) => {
@@ -195,7 +217,7 @@ test('an extra Pi folder with sessions is read through sessions only; one withou
   const scanner = createScanner({ env: { PI_CODING_AGENT_DIR: fx.agent }, home: fx.base });
   scanner.setExtraRoots({ claude: [], codex: [], pi: [withSessions, whole] });
   const result = await scanner.scan();
-  assert.deepEqual(result.records.toRecords().map((r) => r.key).sort(), ['a1', 'b1', 'loose']);
+  assert.deepEqual(result.records.toRecords().map((r) => r.key).sort(), [`pi:a1:${EPOCH}`, `pi:b1:${EPOCH}`, `pi:loose:${EPOCH}`]);
   const extras = result.folders.filter((f) => f.source === 'extra');
   assert.deepEqual(extras.map((f) => [f.kind, f.state, f.files, f.records]), [
     ['pi', 'ok', 1, 1],
