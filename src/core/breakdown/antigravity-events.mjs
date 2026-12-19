@@ -12,7 +12,13 @@ const MIN_YEAR = 2020;
 
 export function antigravityEvents({ sessionId = '', cwd = '', home = '', fallbackMs = NaN, steps = [], generations = [] } = {}) {
   const out = [];
-  if (cwd || sessionId) out.push({ t: 'meta', ...(cwd ? { cwd } : {}), ...(sessionId ? { sessionId } : {}) });
+  const rows = [...generations].sort((a, b) => (a?.idx ?? 0) - (b?.idx ?? 0));
+  const gens = rows.map((row) => row?.data instanceof Uint8Array ? parseGenMetadata(row.data) : row);
+  const effectiveSessionId = gens.find((gen) => gen
+    && gen.input + gen.output + gen.cacheRead + gen.cacheWrite !== 0 && gen.cascadeId)?.cascadeId || sessionId;
+  if (cwd || effectiveSessionId) {
+    out.push({ t: 'meta', ...(cwd ? { cwd } : {}), ...(effectiveSessionId ? { sessionId: effectiveSessionId } : {}) });
+  }
 
   const stepRows = [...steps].filter((step) => step && Number.isInteger(step.idx))
     .sort((a, b) => a.idx - b.idx);
@@ -31,17 +37,16 @@ export function antigravityEvents({ sessionId = '', cwd = '', home = '', fallbac
   const seen = new Set();
   const pending = new Map();
   const unmatched = [];
-  const rows = [...generations].sort((a, b) => (a?.idx ?? 0) - (b?.idx ?? 0));
   for (let idx = 0; idx < rows.length; idx += 1) {
     const row = rows[idx];
     if (!row) continue;
-    const gen = row.data instanceof Uint8Array ? parseGenMetadata(row.data) : row;
+    const gen = gens[idx];
     if (!gen || gen.input + gen.output + gen.cacheRead + gen.cacheWrite === 0) continue;
     const indices = Array.isArray(gen.stepIndices)
       ? gen.stepIndices.filter((index) => Number.isInteger(index) && index >= 0) : [];
     const attachIdx = indices.length > 0 ? Math.min(...indices)
       : Number.isInteger(gen.stepIndex) && gen.stepIndex >= 0 ? gen.stepIndex : -1;
-    const sid = gen.cascadeId || sessionId;
+    const sid = gen.cascadeId || effectiveSessionId;
     const key = `antigravity:${gen.requestId || `${sid}:${row.idx ?? idx}`}`;
     if (seen.has(key)) continue;
     seen.add(key);

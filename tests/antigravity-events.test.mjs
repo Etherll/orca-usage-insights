@@ -187,7 +187,7 @@ test('timestamps match database fallback, attach-step rescue, and implausible-ro
   assert.deepEqual(events.filter((event) => event.t === 'request').map((event) => event.ts),
     [new Date(old + 100).toISOString(), new Date(old + 300).toISOString(), new Date(old + 300).toISOString()]);
   const invalid = antigravityEvents({ fallbackMs: NaN, generations: [generation({ idx: 4, stepIndices: [88] })] });
-  assert.deepEqual(invalid, []);
+  assert.deepEqual(invalid, [{ t: 'meta', sessionId: 'session-db' }]);
 });
 
 test('EXPLAIN marker sets only the flag and tool arguments never leak into serialized events', () => {
