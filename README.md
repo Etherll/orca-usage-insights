@@ -56,7 +56,7 @@ One **Filters** menu narrows it down: only sessions that ran in an Orca worktree
   </tr>
 </table>
 
-Cost is an estimate at list API prices, so it's what the same tokens would cost on the API, not your bill. Claude, OpenAI, OpenCode and Mistral models are priced, per exact model, with long-prompt tiers and 1-hour cache writes ([more below](#prices)). OpenCode model names keep their channel (`opencode/` for Console, `opencode-go/` for Go), since the same model can cost different amounts on each; Pi keeps Mistral's own ids (`mistral-large-4`, `zai-glm-5-3`, ...), which models.dev prices under `mistral` and **Sync prices** downloads. A model with no price counts toward tokens, and its cost shows as `+`.
+Cost is an estimate at list API prices, so it's what the same tokens would cost on the API, not your bill. Claude, OpenAI, OpenCode, Mistral and Google Gemini models are priced, per exact model, with long-prompt tiers and 1-hour cache writes ([more below](#prices)). OpenCode model names keep their channel (`opencode/` for Console, `opencode-go/` for Go), since the same model can cost different amounts on each; Pi keeps Mistral's own ids (`mistral-large-4`, `zai-glm-5-3`, ...), which models.dev prices under `mistral` and **Sync prices** downloads. A model with no price counts toward tokens, and its cost shows as `+`.
 
 ## Breakdown
 
@@ -83,7 +83,7 @@ Each pattern has an **Explain** button. It gives you a prompt to paste into Clau
 
 ## Prices
 
-Prices ship with the plugin, taken from [LiteLLM](https://github.com/BerriAI/litellm) and [models.dev](https://models.dev) (for OpenCode's Console and Go prices). The line at the bottom of the panel says which prices are in use.
+Prices ship with the plugin, taken from [LiteLLM](https://github.com/BerriAI/litellm) and [models.dev](https://models.dev) (for OpenCode's Console and Go, Mistral and Google Gemini prices). The line at the bottom of the panel says which prices are in use.
 
 **Sync prices** fetches the current lists from LiteLLM and [models.dev](https://models.dev) and shows what would change, and by how much for your last 30 days. Only the rows you tick are applied. Rows where the two sources agree come pre-ticked; big jumps and anything odd never are. **Undo** puts the previous prices back, and **Reset** goes back to the bundled ones.
 
@@ -108,7 +108,7 @@ Prices are USD per million tokens:
 }
 ```
 
-The first entry changes one price of a known model, the second adds a new model, and the alias prices a model name as another. A new model needs its `provider` unless its name starts with `claude-`: `anthropic` splits cache writes into `5m` and `1h`, and every other provider (including `openai`, the default) takes one `default` rate. Use an `opencode/` or `opencode-go/` name to set a channel price. Your file always wins over the bundled and synced prices, and Sync, Undo and Reset never change it. The panel picks up edits on the next refresh and lists any line it couldn't use.
+The first entry changes one price of a known model, the second adds a new model, and the alias prices a model name as another. A new model needs its `provider` unless its name starts with `claude-` or `gemini-`: `anthropic` splits cache writes into `5m` and `1h`, and every other provider (including `openai`, the default) takes one `default` rate. Gemini ids use `google`. Use an `opencode/` or `opencode-go/` name to set a channel price. Your file always wins over the bundled and synced prices, and Sync, Undo and Reset never change it. The panel picks up edits on the next refresh and lists any line it couldn't use.
 
 ## More machines and folders
 
@@ -116,7 +116,7 @@ By default the plugin reads this machine's `~/.claude`, `~/.config/claude`, `~/.
 
 OpenCode 2.x is read from `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db` (on Windows, `%USERPROFILE%\.local\share\opencode`, not `%APPDATA%`), or from the file `OPENCODE_DB` names. Channel builds such as `opencode-dev.db` count too, and installs older than 2.x are read from their old tables. The database is opened read-only and only changed messages are read. **Refresh** also drops messages deleted in OpenCode. It needs `node:sqlite` (Node 22.5 or newer, which Orca ships); without it the source shows a warning and everything else still works. SSH hosts don't read OpenCode yet.
 
-Antigravity (`agy`) is read from `~/.gemini/antigravity-cli/conversations/*.db`, or from the `conversations` folder under `ANTIGRAVITY_APP_DATA_DIR` (or `ANTIGRAVITY_CLI_DIR`) when one is set. Each conversation database is opened read-only and queried incrementally past the last generation index read; SSH hosts with `python3` read remote Antigravity conversation databases too. Gemini models have no bundled price yet, so their tokens count and their cost shows as `+`.
+Antigravity (`agy`) is read from `~/.gemini/antigravity-cli/conversations/*.db`, or from the `conversations` folder under `ANTIGRAVITY_APP_DATA_DIR` (or `ANTIGRAVITY_CLI_DIR`) when one is set. Each conversation database is opened read-only and queried incrementally past the last generation index read; SSH hosts with `python3` read remote Antigravity conversation databases too.
 
 Histories from all of them are combined. A transcript that several accounts share counts once, and so does a hard link or a copied Codex turn. Codex turns are matched by turn ID, so a session resumed or copied under a new session ID still counts once. Older Codex logs have no turn IDs and can't be matched across sessions. The transcripts don't say which subscription paid for a turn, so the totals cover all accounts together. The source strip under the filters shows each folder's status, files, turns and latest usage, and a transcript that several folders share is counted in each of them there.
 

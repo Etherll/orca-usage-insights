@@ -70,7 +70,7 @@ export function createFold(info = {}, state = null, { adopt = false } = {}) {
 
   function onCall({ id, target, op }) {
     // Read tracking feeds the repeat-reads finding; harnesses without read/edit ops skip it.
-    if ((s.harness !== 'claude' && s.harness !== 'pi') || !target?.key) return;
+    if ((s.harness !== 'claude' && s.harness !== 'pi' && s.harness !== 'antigravity') || !target?.key) return;
     if (op === 'read') {
       if (s.reads.includes(target.key) && id) s.repeats.push(id);
       else s.reads.push(target.key);

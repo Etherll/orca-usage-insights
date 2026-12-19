@@ -1,13 +1,13 @@
 // Regenerates src/core/catalog-data.mjs, the bundled price table, from a LiteLLM price snapshot and,
-// optionally, a models.dev snapshot for the OpenCode channels.
+// optionally, a models.dev snapshot for the OpenCode channels, Mistral and Google Gemini.
 // Usage: node scripts/prices.mjs <litellm.json> [modelsdev.json] [--write]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bundledSubset, inBundleScope, parseLiteLLM, parseModelsDev, today } from '../src/core/price-sources.mjs'
 
-// Models.dev providers whose entries are bundled: the OpenCode channels and Mistral, which is where Pi's
-// model ids (zai-glm-5-3, mistral-large-4, ...) are priced.
-const BUNDLED_PROVIDERS = ['opencode', 'opencode-go', 'mistral']
+// Models.dev providers whose entries are bundled: the OpenCode channels, Mistral (which prices Pi's model
+// ids), and Google Gemini. Prefer models.dev when LiteLLM also lists the same Google id.
+const BUNDLED_PROVIDERS = ['opencode', 'opencode-go', 'mistral', 'google']
 const OUT = fileURLToPath(new URL('../src/core/catalog-data.mjs', import.meta.url))
 const args = process.argv.slice(2)
 const files = args.filter((arg) => !arg.startsWith('--'))
@@ -30,7 +30,8 @@ const dev = files[1]
   : { entries: [], errors: [] }
 if (!files[1]) console.error('no models.dev file: OpenCode prices will not be bundled')
 
-const bundled = [...bundledSubset(lite.entries), ...dev.entries].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+const bundled = [...new Map([...bundledSubset(lite.entries), ...dev.entries].map((entry) => [entry.id, entry])).values()]
+  .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 const next = render(bundled)
 if (write) {
   writeFileSync(OUT, next)

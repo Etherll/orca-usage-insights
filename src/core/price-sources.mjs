@@ -3,14 +3,14 @@
 
 import { PROMPT_BANDS } from './bands.mjs';
 
-const PROVIDERS = ['anthropic', 'openai', 'opencode', 'opencode-go', 'mistral'];
+const PROVIDERS = ['anthropic', 'openai', 'opencode', 'opencode-go', 'mistral', 'google'];
 // OpenCode prices depend on the channel (Console or Go) and share model ids, so their catalog ids are
 // qualified. A channel rate that is not listed means no charge.
 const CHANNELS = new Set(['opencode', 'opencode-go']);
 // Vendors that bill no cache write, so models.dev lists no cache_write rate for them: a missing write is 0,
 // not an incomplete entry. A missing cache read rate is still unknown.
-const FREE_WRITES = new Set(['mistral']);
-const PREFIX = /^(anthropic\/|openai\/|us\.anthropic\.|eu\.anthropic\.|anthropic\.)/;
+const FREE_WRITES = new Set(['mistral', 'google']);
+const PREFIX = /^(anthropic\/|openai\/|gemini\/|google\/|us\.anthropic\.|eu\.anthropic\.|anthropic\.)/;
 const SUFFIX = /(\[1m\]|-v\d+:\d+|@\d{8}|-\d{8})$/;
 const DATED = /^(.*)-\d{8}$/;
 const TIER = /^(.*)_above_(\d+)k_tokens$/;
@@ -62,11 +62,14 @@ export function parseLiteLLM(json, { ids, asOf = today(), source = 'litellm' } =
   const entries = [];
   const errors = [];
   const unknownFields = {};
-  for (const [id, row] of Object.entries(json)) {
-    if (id.includes('/') || !row || typeof row !== 'object') continue;
-    const provider = row.litellm_provider;
+  for (const [key, row] of Object.entries(json)) {
+    if (!row || typeof row !== 'object') continue;
+    const gemini = row.litellm_provider === 'gemini' && /^gemini\/([^/]+)$/.exec(key);
+    if (key.includes('/') && !gemini) continue;
+    const provider = gemini ? 'google' : row.litellm_provider;
+    const id = gemini ? gemini[1] : key;
     if (!PROVIDERS.includes(provider) || (wanted && !wanted.has(normalizeModelId(id)))) continue;
-    const read = readLiteLLM(row, provider);
+    const read = readLiteLLM(row, provider, { fillWrite: FREE_WRITES.has(provider) });
     if (read.unknown.length) unknownFields[id] = read.unknown;
     collect(build({ id, provider, ...read, source, asOf }), { id, provider }, entries, errors);
   }
@@ -75,7 +78,7 @@ export function parseLiteLLM(json, { ids, asOf = today(), source = 'litellm' } =
 
 // The 1-hour write rate is not in models.dev, so anthropic entries get a `5m` write only.
 // A missing rate that means "no charge" instead of "unknown" is 0: both cache rates for OpenCode (whose ids
-// are also qualified by channel), the cache write for Mistral.
+// are also qualified by channel), the cache write for Mistral and Google Gemini.
 export function parseModelsDev(json, { ids, asOf = today(), source = 'manual', providers = PROVIDERS } = {}) {
   const wanted = wantedSet(ids);
   const entries = [];
@@ -101,7 +104,7 @@ const round6 = (v) => Math.round(v * 1e6) / 1e6;
 const wantedSet = (ids) => (ids ? new Set(ids.map(normalizeModelId)) : null);
 
 // Values are per token; they come out per 1M, rounded to 6 decimals.
-function readLiteLLM(row, provider) {
+function readLiteLLM(row, provider, { fillWrite = false } = {}) {
   const base = {};
   const tiers = new Map();
   const unknown = [];
@@ -111,7 +114,8 @@ function readLiteLLM(row, provider) {
     const tier = TIER.exec(field);
     const slot = LITELLM_SLOTS[tier ? tier[1] : field];
     if (!slot || (slot === 'write1h' && provider !== 'anthropic')) {
-      unknown.push(field);
+      // Audio, image, video and reasoning have their own rates, not an unknown text-token price.
+      if (provider !== 'google' || !/(?:audio|image|video|reasoning)/.test(field)) unknown.push(field);
       continue;
     }
     if (!isRate(value)) {
@@ -126,7 +130,13 @@ function readLiteLLM(row, provider) {
     }
     target[slot] = round6(value * 1e6);
   }
-  return { base, tiers: [...tiers], unknown, invalid };
+  const complete = (slots) => ({ ...slots, ...(fillWrite ? { write: slots.write ?? 0 } : {}) });
+  return {
+    base: complete(base),
+    tiers: [...tiers].map(([above, slots]) => [above, complete(slots)]),
+    unknown,
+    invalid,
+  };
 }
 
 function readModelsDev(cost, { fillRead = false, fillWrite = false } = {}) {
