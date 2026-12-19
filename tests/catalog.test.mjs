@@ -41,8 +41,15 @@ test('a broken bundled list or junk layers never throw and are named in problems
   ]);
 });
 
+test('the bundled catalog prices the Mistral ids Pi writes, with no cache-write charge', () => {
+  for (const id of ['zai-glm-5-3', 'mistral-large-4', 'deepseek-v4-1-flash-1017']) {
+    assert.equal(resolveModel(id, DEFAULT_CATALOG)?.provider, 'mistral', id);
+    assert.equal(requestCost({ model: id, input: 0, output: 0, cacheRead: 0, cacheWrite: 1_000_000 }, DEFAULT_CATALOG), 0, id);
+  }
+});
+
 test('an overlay patch replaces the fields it sets and keeps the rest of the bundled entry', () => {
-  const overlay = { entries: { 'claude-opus-5-5': { asOf: '2026-12-01', input: 4.5, source: 'litellm' } } };
+  const overlay = { entries: { 'claude-opus-5-5': { asOf: '2027-01-01', input: 4.5, source: 'litellm' } } };
   const built = buildCatalog(BUNDLED, overlay);
   assert.deepEqual(built.problems, []);
   const entry = built.entries.get('claude-opus-5-5');
@@ -50,11 +57,11 @@ test('an overlay patch replaces the fields it sets and keeps the rest of the bun
   assert.equal(entry.output, 20);
   assert.equal(entry.cacheRead, 0.2);
   assert.deepEqual(entry.cacheWrite, { '5m': 5, '1h': 8 });
-  assert.equal(entry.asOf, '2026-12-01');
+  assert.equal(entry.asOf, '2027-01-01');
 });
 
 test('a partial override beats the bundled price and a newer overlay, keeping untouched fields', () => {
-  const overlay = { entries: { 'claude-opus-5-5': { asOf: '2026-12-01', input: 4.5, source: 'litellm' } } };
+  const overlay = { entries: { 'claude-opus-5-5': { asOf: '2027-01-01', input: 4.5, source: 'litellm' } } };
   const overrides = { models: { 'claude-opus-5-5': { input: 3, output: 30 } } };
   const built = buildCatalog(BUNDLED, overlay, overrides);
   assert.deepEqual(built.problems, []);
@@ -64,7 +71,7 @@ test('a partial override beats the bundled price and a newer overlay, keeping un
   assert.equal(entry.cacheRead, 0.2);
   assert.deepEqual(entry.cacheWrite, { '5m': 5, '1h': 8 });
   assert.equal(entry.source, 'user');
-  assert.equal(entry.asOf, '2026-12-01');
+  assert.equal(entry.asOf, '2027-01-01');
 });
 
 test('an override partial cacheWrite merges one level into the existing rates', () => {
