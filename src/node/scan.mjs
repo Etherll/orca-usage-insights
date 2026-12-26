@@ -62,8 +62,8 @@ export function createScanner({
   // OpenCode and Antigravity databases are separate sources; their tables intern into the same dictionary.
   const opencode = createOpencodeSource({ platform, env, home, fs, names, cacheFile: opencodeCacheFile });
   const antigravity = createAntigravitySource({ platform, env, home, fs, names, cacheFile: antigravityCacheFile });
-  let extra = { claude: [], codex: [], pi: [], disabled: [] }; // folders from settings, see setExtraRoots
-  let extraKey = JSON.stringify([[], [], [], []]);
+  let extra = { claude: [], codex: [], pi: [], antigravity: [], disabled: [] }; // folders from settings, see setExtraRoots
+  let extraKey = JSON.stringify([[], [], [], [], []]);
   let rootsGen = 0;
   let dirty = false;
   const touched = new Set(); // paths read or dropped since the last save
@@ -88,11 +88,12 @@ export function createScanner({
     const claude = listOfStrings(next?.claude);
     const codex = listOfStrings(next?.codex);
     const pi = listOfStrings(next?.pi);
+    const antigravity = listOfStrings(next?.antigravity);
     const disabled = listOfStrings(next?.disabled);
-    const key = JSON.stringify([claude, codex, pi, disabled]);
+    const key = JSON.stringify([claude, codex, pi, antigravity, disabled]);
     if (key === extraKey) return;
     extraKey = key;
-    extra = { claude, codex, pi, disabled };
+    extra = { claude, codex, pi, antigravity, disabled };
     rootsGen++;
     last = null;
   }
@@ -161,7 +162,7 @@ export function createScanner({
     );
     const [opencodeRun, antigravityRun] = await Promise.all([
       opencode.scan({ force, disabled: folderSpecs.disabled }),
-      antigravity.scan({ force, disabled: folderSpecs.disabled }),
+      antigravity.scan({ force, extra: folderSpecs.antigravity, disabled: folderSpecs.disabled }),
     ]);
     run.errors += opencodeRun.errors + antigravityRun.errors;
     if (opencodeRun.changed || antigravityRun.changed) run.changed = true;
@@ -197,7 +198,9 @@ export function createScanner({
       return publicFolder({ ...folder, files: folder.paths.size, records: rows, latestRecordAt: latest > -Infinity ? new Date(latest).toISOString() : null });
     });
     statuses.push(publicFolder(opencodeRun.folder));
-    statuses.push(publicFolder(antigravityRun.folder));
+    for (const agFolder of antigravityRun.folders ?? (antigravityRun.folder ? [antigravityRun.folder] : [])) {
+      statuses.push(publicFolder(agFolder));
+    }
     return {
       records,
       sources,
