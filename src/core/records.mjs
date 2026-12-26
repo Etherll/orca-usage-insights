@@ -13,6 +13,8 @@ export const CODEX_MARKERS = ['token_count', 'turn_context', 'session_meta'];
 // Pi keeps the project on a first session line and writes a `usage` object on every line that spent tokens:
 // assistant and tool result messages, compaction and branch summaries, and `usage` entries.
 export const PI_MARKERS = ['"type":"session"', '"usage":{'];
+// Antigravity transcript.jsonl writes token counts directly on PLANNER_RESPONSE and CHECKPOINT lines.
+export const ANTIGRAVITY_TRANSCRIPT_MARKERS = ['"input_tokens"', '"output_tokens"', '"cache_read_tokens"', '"cache_write_tokens"'];
 const TOTAL_KEYS = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 const MIN_YEAR = 2020;
 
@@ -30,6 +32,12 @@ export function parseCodexTranscript(text, ctx) {
 
 export function parsePiTranscript(text, ctx) {
   const parser = createPiParser(ctx);
+  parser.push(`${text}\n`);
+  return parser.records();
+}
+
+export function parseAntigravityTranscript(text, ctx) {
+  const parser = createAntigravityTranscriptParser(ctx);
   parser.push(`${text}\n`);
   return parser.records();
 }
@@ -302,6 +310,56 @@ export function createAntigravityParser(ctx, state, { names } = {}) {
   };
 }
 
+// Local Antigravity transcript JSONL (`brain/<id>/.system_generated/logs/transcript.jsonl`).
+// Each model turn or checkpoint carries `step_index`, `created_at`, optional `model`, and token counts.
+// Keyed by `(sessionId, step_index)` so replayed or updated steps replace in place and never double-count.
+export function createAntigravityTranscriptParser(ctx, state, { names } = {}) {
+  const { sessionId = '', project = '', cwd: defaultCwd = '' } = ctx ?? {};
+  const host = ctx?.host ?? 'local';
+  const table = restoreTable(state, names);
+  const parse = timestampParser();
+  const inRange = yearCheck();
+  let rowOf = null;
+  const add = (obj) => {
+    if (!isObject(obj)) return;
+    const input = nonNegCount(obj.input_tokens);
+    const output = nonNegCount(obj.output_tokens);
+    const cacheRead = nonNegCount(obj.cache_read_tokens);
+    const cacheWrite = nonNegCount(obj.cache_write_tokens ?? obj.cache_creation_input_tokens);
+    if (input === 0 && output === 0 && cacheRead === 0 && cacheWrite === 0) return;
+    const rawTs = typeof obj.created_at === 'string' ? obj.created_at : typeof obj.timestamp === 'string' ? obj.timestamp : null;
+    const ms = rawTs ? parse(rawTs) : NaN;
+    if (!inRange(ms)) return;
+    const model = nonEmptyString(obj.model) ?? 'unknown';
+    const cwd = rawCwd(obj.cwd) || rawCwd(defaultCwd);
+    const recordProject = lastSegment(cwd) || project;
+    const recordSession = nonEmptyString(obj.session_id) ?? nonEmptyString(obj.sessionId) ?? nonEmptyString(obj.cascade_id) ?? sessionId;
+    const step = Number.isInteger(obj.step_index) && obj.step_index >= 0 ? obj.step_index : null;
+    const key = step === null ? null : recordSession ? `antigravity-step:${recordSession}:${step}` : `antigravity-step::${step}:${ms}`;
+    if (key === null) {
+      table.push(undefined, ms, 'antigravity', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, 0);
+      return;
+    }
+    if (rowOf === null) rowOf = keyRows(table);
+    const at = rowOf.get(key);
+    if (at === undefined) rowOf.set(key, table.push(key, ms, 'antigravity', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, 0));
+    else table.replace(at, ms, 'antigravity', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, 0);
+  };
+  return {
+    push(text) {
+      for (const line of completeLines(text)) {
+        if (!ANTIGRAVITY_TRANSCRIPT_MARKERS.some((marker) => line.includes(marker))) continue;
+        const obj = parseJson(line);
+        if (obj) add(obj);
+      }
+    },
+    pushObject: add,
+    table: () => table,
+    records: () => table.toRecords(),
+    state: ({ binary = false } = {}) => ({ table: encodeTable(table, { binary }) }),
+  };
+}
+
 function restoreTable(state, names = new NameDict()) {
   if (state?.table) return decodeTable(state.table, names);
   const table = tableFromRecords(state?.packed ? unpackRecords(state.packed) : Array.isArray(state?.records) ? state.records : [], names);
@@ -449,6 +507,10 @@ function nonEmptyString(value) {
 
 function count(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function nonNegCount(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
 // The cwd exactly as the transcript wrote it, or '' when there is none.

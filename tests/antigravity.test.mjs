@@ -14,7 +14,9 @@ import {
 } from '../src/node/antigravity-db.mjs';
 import { createAntigravitySource } from '../src/node/antigravity-source.mjs';
 import { createScanner } from '../src/node/scan.mjs';
-import { createAntigravityParser } from '../src/core/records.mjs';
+import { createAntigravityParser, createAntigravityTranscriptParser, parseAntigravityTranscript } from '../src/core/records.mjs';
+import { buildReport } from '../src/core/report.mjs';
+import { analyzeBreakdown } from '../src/core/breakdown/analyze.mjs';
 import { createSshSource } from '../src/node/ssh-source.mjs';
 import { createReadParser, readScript } from '../src/node/ssh-script.mjs';
 
@@ -403,4 +405,218 @@ sshTest('SSH readScript decodes Antigravity SQLite DB via python3 and parses int
     cwd: '/srv/work/alpha',
     host: 'ssh:iriscore',
   });
+});
+
+function transcriptLine(fields = {}) {
+  return JSON.stringify({
+    step_index: 1,
+    source: 'MODEL',
+    type: 'PLANNER_RESPONSE',
+    status: 'DONE',
+    created_at: new Date(T0_MS).toISOString(),
+    model: 'gemini-4-neon-high',
+    input_tokens: 1000,
+    output_tokens: 250,
+    cache_read_tokens: 5000,
+    ...fields,
+  });
+}
+
+test('Antigravity transcript.jsonl parser parses turns, dedupes steps, and handles malformed or truncated lines', () => {
+  const input = [
+    // Non-usage steps are skipped
+    JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', created_at: new Date(T0_MS).toISOString(), content: 'hello' }),
+    JSON.stringify({ step_index: 2, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: new Date(T0_MS + 1000).toISOString(), content: 'tool output' }),
+    // Step 1 written as RUNNING then updated to DONE -> must NOT double-count
+    transcriptLine({ step_index: 1, status: 'RUNNING', input_tokens: 100, output_tokens: 10, cache_read_tokens: 0 }),
+    transcriptLine({ step_index: 1, status: 'DONE', input_tokens: 1200, output_tokens: 300, cache_read_tokens: 4000 }),
+    // Checkpoint without model -> recorded with model 'unknown'
+    JSON.stringify({ step_index: 3, source: 'SYSTEM', type: 'CHECKPOINT', status: 'DONE', created_at: new Date(T0_MS + 5000).toISOString(), input_tokens: 500, output_tokens: 80, cache_read_tokens: 9000 }),
+    // Null / negative / zero token fields are safely sanitized
+    JSON.stringify({ step_index: 4, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: new Date(T0_MS + 6000).toISOString(), model: 'gemini-4-neon-high', input_tokens: null, output_tokens: -5, cache_read_tokens: 0 }),
+    JSON.stringify({ step_index: 5, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'CANCELED', created_at: new Date(T0_MS + 7000).toISOString(), model: 'gemini-4-neon-medium', input_tokens: 300, output_tokens: null, cache_read_tokens: 1500 }),
+    // Malformed JSON line is skipped without throwing
+    '{not valid json "input_tokens": 999',
+  ].join('\n');
+
+  const records = parseAntigravityTranscript(input, { sessionId: 'sess-syn-1' });
+  assert.equal(records.length, 3);
+  assert.deepEqual(records[0], {
+    key: 'antigravity-step:sess-syn-1:1',
+    provider: 'antigravity',
+    ts: new Date(T0_MS).toISOString(),
+    model: 'gemini-4-neon-high',
+    project: '',
+    sessionId: 'sess-syn-1',
+    input: 1200,
+    output: 300,
+    cacheRead: 4000,
+    cacheWrite: 0,
+    cacheWrite1h: 0,
+    cwd: '',
+    host: 'local',
+  });
+  assert.equal(records[1].model, 'unknown');
+  assert.equal(records[1].input, 500);
+  assert.equal(records[1].output, 80);
+  assert.equal(records[1].cacheRead, 9000);
+  assert.equal(records[2].model, 'gemini-4-neon-medium');
+  assert.equal(records[2].input, 300);
+  assert.equal(records[2].output, 0);
+  assert.equal(records[2].cacheRead, 1500);
+
+  // Truncated trailing line without LF is ignored until completed on a subsequent push.
+  const parser = createAntigravityTranscriptParser({ sessionId: 'sess-syn-2' });
+  const partial = transcriptLine({ step_index: 7, input_tokens: 777, output_tokens: 11, cache_read_tokens: 0 });
+  parser.push(partial.slice(0, 40));
+  assert.equal(parser.records().length, 0);
+  parser.push(`${partial}\n`);
+  assert.equal(parser.records().length, 1);
+  assert.equal(parser.records()[0].input, 777);
+});
+
+test('scanner discovers Orca agy-sessions transcripts, tails appends, caches across restarts, and honors disabledFolders', async (t) => {
+  const base = await temp(t);
+  const orcaData = path.join(base, 'orca-data');
+  const sessionId = '11111111-2222-4333-8444-555555555555';
+  const trDir = path.join(orcaData, 'agy-sessions', 'sessionhash001', 'brain', sessionId, '.system_generated', 'logs');
+  await fsp.mkdir(trDir, { recursive: true });
+  const trFile = path.join(trDir, 'transcript.jsonl');
+  await fsp.writeFile(trFile, `${transcriptLine({ step_index: 1, input_tokens: 1000, output_tokens: 200, cache_read_tokens: 3000 })}\n`);
+
+  const cacheFile = path.join(base, 'cache', 'scan-cache.json');
+  const env = { ORCA_USER_DATA_PATH: orcaData };
+  const scanner1 = createScanner({ home: base, env, cacheFile, threads: 0 });
+  const run1 = await scanner1.scan();
+  const recs1 = run1.records.toRecords();
+  assert.equal(recs1.length, 1);
+  assert.equal(recs1[0].provider, 'antigravity');
+  assert.equal(recs1[0].sessionId, sessionId);
+  assert.equal(recs1[0].input, 1000);
+  assert.equal(recs1[0].cacheRead, 3000);
+  const orcaFolder = run1.folders.find((f) => f.kind === 'antigravity' && f.source === 'orca');
+  assert.equal(orcaFolder?.state, 'ok');
+  assert.equal(orcaFolder?.records, 1);
+
+  // Append a new step and confirm tail read picks it up without double-counting step 1.
+  await fsp.appendFile(trFile, `${transcriptLine({ step_index: 3, input_tokens: 500, output_tokens: 100, cache_read_tokens: 4200, created_at: new Date(T0_MS + 10_000).toISOString() })}\n`);
+  await bumpMtime(trFile);
+  const run2 = await scanner1.scan({ force: true });
+  assert.equal(run2.records.length, 2);
+  await scanner1.flush();
+
+  // Turn off Orca agy-sessions via disabledFolders.
+  scanner1.setExtraRoots({ disabled: [path.join(orcaData, 'agy-sessions')] });
+  const runOff = await scanner1.scan({ force: true });
+  assert.equal(runOff.records.length, 0);
+  assert.equal(runOff.folders.find((f) => f.kind === 'antigravity' && f.source === 'orca')?.state, 'off');
+
+  // Fresh scanner loads persisted transcript cache across restart.
+  const scanner2 = createScanner({ home: base, env, cacheFile, threads: 0 });
+  const run3 = await scanner2.scan();
+  assert.equal(run3.records.length, 2);
+  assert.equal(run3.errors, 0);
+});
+
+test('~/.gemini/antigravity is checked only when local transcript.jsonl files exist there', async (t) => {
+  const base = await temp(t);
+  const agyDir = path.join(base, '.gemini', 'antigravity');
+  await fsp.mkdir(agyDir, { recursive: true });
+  // Only unrelated non-transcript files -> ~/.gemini/antigravity is not listed or read
+  await fsp.writeFile(path.join(agyDir, 'onboarding.json'), '{"done":true}\n');
+  const scanner1 = createScanner({ home: base, env: {}, threads: 0 });
+  const run1 = await scanner1.scan();
+  assert.equal(run1.folders.filter((f) => f.kind === 'antigravity' && f.path === agyDir).length, 0);
+  assert.equal(run1.records.length, 0);
+
+  // Once a local transcript.jsonl exists under ~/.gemini/antigravity/brain/<id>/..., it is picked up.
+  const sid = '22222222-3333-4444-8555-666666666666';
+  const trDir = path.join(agyDir, 'brain', sid, '.system_generated', 'logs');
+  await fsp.mkdir(trDir, { recursive: true });
+  await fsp.writeFile(path.join(trDir, 'transcript.jsonl'), `${transcriptLine({ step_index: 1, input_tokens: 450, output_tokens: 50, cache_read_tokens: 1000 })}\n`);
+  const run2 = await scanner1.scan({ force: true });
+  assert.equal(run2.records.length, 1);
+  assert.equal(run2.records.toRecords()[0].sessionId, sid);
+  assert.equal(run2.folders.find((f) => f.kind === 'antigravity' && f.path === agyDir)?.state, 'ok');
+});
+
+sqliteTest('DB and transcript.jsonl for the same conversation never double-count, and corrupted DB falls back to transcript.jsonl', async (t) => {
+  const base = await temp(t);
+  const orcaData = path.join(base, 'orca-data');
+  const sessionRoot = path.join(orcaData, 'agy-sessions', 'hash-pair');
+  const sid = '33333333-4444-4555-8666-777777777777';
+  const convDir = path.join(sessionRoot, 'conversations');
+  const trDir = path.join(sessionRoot, 'brain', sid, '.system_generated', 'logs');
+  await fsp.mkdir(convDir, { recursive: true });
+  await fsp.mkdir(trDir, { recursive: true });
+
+  const dbFile = path.join(convDir, `${sid}.db`);
+  createConvDb(dbFile, {
+    trajMeta: makeTrajMeta({ uri: 'file:///work/synth-repo', createdSec: T0_SEC, cascadeId: sid }),
+    steps: [{ idx: 1, metadata: makeStepMeta(T0_SEC, 0) }],
+    gens: [{ idx: 0, data: makeGenBlob({ model: 'gemini-4-neon', input: 1000, output: 200, cacheRead: 5000, cacheWrite: 40, requestId: 'syn-req-1', cascadeId: sid, stepIndex: 1 }) }],
+  });
+  await fsp.writeFile(path.join(trDir, 'transcript.jsonl'), `${transcriptLine({ step_index: 1, input_tokens: 1000, output_tokens: 200, cache_read_tokens: 5000 })}\n`);
+
+  // Even if ANTIGRAVITY_APP_DATA_DIR also points to this same session root, it counts ONCE!
+  const env = { ORCA_USER_DATA_PATH: orcaData, ANTIGRAVITY_APP_DATA_DIR: sessionRoot };
+  const scanner = createScanner({ home: base, env, threads: 0 });
+  const run1 = await scanner.scan();
+  const recs1 = run1.records.toRecords();
+  assert.equal(recs1.length, 1);
+  assert.equal(recs1[0].cwd, '/work/synth-repo');
+  assert.equal(recs1[0].cacheWrite, 40);
+  assert.equal(recs1[0].input, 1000);
+
+  // If the DB becomes corrupted/unreadable, the scanner automatically falls back to transcript.jsonl without error.
+  await fsp.writeFile(dbFile, 'not a sqlite db');
+  await bumpMtime(dbFile);
+  const run2 = await scanner.scan({ force: true });
+  const recs2 = run2.records.toRecords();
+  assert.equal(recs2.length, 1);
+  assert.equal(recs2[0].input, 1000);
+  assert.equal(recs2[0].output, 200);
+  assert.equal(recs2[0].cacheRead, 5000);
+  assert.equal(run2.errors, 0);
+});
+
+test('extraAntigravityFolders reads standalone transcripts and reports missing or invalid folders', async (t) => {
+  const base = await temp(t);
+  const extraDir = path.join(base, 'extra-agy');
+  const notADir = path.join(base, 'plain-file.txt');
+  await fsp.mkdir(extraDir, { recursive: true });
+  await fsp.writeFile(path.join(extraDir, 'custom-session.jsonl'), `${transcriptLine({ step_index: 1, input_tokens: 800, output_tokens: 150, cache_read_tokens: 2000 })}\n`);
+  await fsp.writeFile(notADir, 'hello');
+
+  const missingDir = path.join(base, 'does-not-exist');
+  const scanner = createScanner({ home: base, env: {}, threads: 0 });
+  scanner.setExtraRoots({ antigravity: [extraDir, missingDir, notADir] });
+  const run = await scanner.scan();
+
+  assert.equal(run.records.length, 1);
+  assert.equal(run.records.toRecords()[0].sessionId, 'custom-session');
+  assert.equal(run.folders.find((f) => f.path === extraDir)?.state, 'ok');
+  assert.equal(run.folders.find((f) => f.path === missingDir)?.state, 'warning');
+  assert.equal(run.folders.find((f) => f.path === missingDir)?.message, 'Folder not found');
+  assert.equal(run.folders.find((f) => f.path === notADir)?.state, 'warning');
+  assert.equal(run.folders.find((f) => f.path === notADir)?.message, 'Not a folder');
+});
+
+test('Antigravity unpriced models aggregate cleanly in buildReport and Breakdown without inventing prices', () => {
+  const records = parseAntigravityTranscript([
+    transcriptLine({ step_index: 1, model: 'gemini-4-neon-high', input_tokens: 2000, output_tokens: 400, cache_read_tokens: 10000 }),
+    JSON.stringify({ step_index: 2, source: 'SYSTEM', type: 'CHECKPOINT', status: 'DONE', created_at: new Date(T0_MS + 1000).toISOString(), input_tokens: 500, output_tokens: 100, cache_read_tokens: 0 }),
+  ].join('\n'), { sessionId: '44444444-5555-4666-8777-888888888888' });
+
+  const report = buildReport(records, { range: '7d', now: new Date(T0_MS + 3_600_000), providers: ['antigravity'] });
+  assert.equal(report.totals.turns, 2);
+  assert.equal(report.totals.total, 13_000);
+  assert.equal(report.totals.hasUnpriced, true);
+  assert.equal(report.totals.costUsd, 0);
+  assert.deepEqual(report.providers, ['antigravity']);
+  assert.equal(report.byModel.every((m) => m.costUsd === null), true);
+
+  const bd = analyzeBreakdown({ records, digests: [], files: [], range: '7d', now: new Date(T0_MS + 3_600_000), providers: ['antigravity'] });
+  assert.ok(bd.totals.notAnalysed.some((r) => r.reason === 'unpriced' && r.turns === 2));
+  assert.deepEqual(bd.totals.unpricedModels.map((m) => m.model), ['gemini-4-neon-high', 'unknown']);
 });

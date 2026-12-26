@@ -113,7 +113,7 @@ export function startWorker(orca, scanner, {
   let pending = null;
   const inFlight = new Set();
 
-  let lastExtra = { claude: [], codex: [], pi: [], disabled: [] };
+  let lastExtra = { claude: [], codex: [], pi: [], antigravity: [], disabled: [] };
   let digestScanner = null;
   let digestJob = null;
   let lastDigests = null;
@@ -361,6 +361,7 @@ export function startWorker(orca, scanner, {
       claude: folderList(settings?.extraClaudeFolders, 'Extra Claude Code folder'),
       codex: folderList(settings?.extraCodexFolders, 'Extra Codex folder'),
       pi: folderList(settings?.extraPiFolders, 'Extra Pi folder'),
+      antigravity: folderList(settings?.extraAntigravityFolders, 'Extra Antigravity folder'),
       hosts: sshEntries(settingLines(settings?.sshHosts)),
       disabled: [...new Set(settingLines(settings?.disabledFolders).map((line) => expandHome(line, { platform, home })))],
     };
@@ -490,7 +491,7 @@ export function startWorker(orca, scanner, {
   // status bar poll (detach) never waits for SSH.
   async function gather({ force, detach, forceLocal = force }) {
     const config = await readConfig();
-    lastExtra = { claude: config.claude, codex: config.codex, pi: config.pi, disabled: config.disabled };
+    lastExtra = { claude: config.claude, codex: config.codex, pi: config.pi, antigravity: config.antigravity, disabled: config.disabled };
     scanner.setExtraRoots(lastExtra);
     reconcile(config.hosts);
     const hosts = [...sources];
