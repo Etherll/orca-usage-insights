@@ -354,15 +354,15 @@ test('usage.refresh forces a rescan without dropping the file cache, for the req
   await worker.stop();
 });
 
-test('status bar shows today tokens and estimated cost on start', async () => {
+test('status bar excludes cache tokens but includes their cost and hit rate', async () => {
   const mock = mockOrca();
-  const records = [usageRecord({ input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 })];
+  const records = [usageRecord({ input: 100_000, output: 10_000, cacheRead: 50_000, cacheWrite: 50_000 })];
   const worker = startWorker(mock.orca, fakeScanner(() => result(records)), { statusBar: true, now: NOON, pollMs: 60_000 });
   await worker.ready;
   const [update] = mock.statusUpdates();
   assert.equal(update.id, 'today');
-  assert.equal(update.text, '1M today');
-  assert.match(update.tooltip, /^Today: 1M tokens · \$3\.00 est\./);
+  assert.equal(update.text, '110k today');
+  assert.match(update.tooltip, /^Today: 110k uncached tokens · \$0\.65 est\. · 25\.0% cache hits/);
   await worker.stop();
 });
 
@@ -373,7 +373,7 @@ test('status bar shows $0.00 when today has only unpriced usage', async () => {
   await worker.ready;
   const [update] = mock.statusUpdates();
   assert.equal(update.text, '1.2k today');
-  assert.match(update.tooltip, /^Today: 1\.2k tokens · \$0\.00 est\./);
+  assert.match(update.tooltip, /^Today: 1\.2k uncached tokens · \$0\.00 est\./);
   await worker.stop();
 });
 
@@ -876,7 +876,7 @@ test('statusText shows today tokens, cost and cache hit rate', async () => {
   const { statusText } = await import('../src/worker.mjs');
   const t = statusText({ today: { total: 4_200_000_000, costUsd: 271.9 }, daily: [{ input: 10, cacheRead: 990, cacheWrite: 0 }] });
   assert.equal(t.text, '4.2B today');
-  assert.equal(t.tooltip, 'Today: 4.2B tokens · $271.90 est. · 99.0% cache hits. Click to show or hide the sidebar.');
+  assert.equal(t.tooltip, 'Today: 4.2B uncached tokens · $271.90 est. · 99.0% cache hits. Click to show or hide the sidebar.');
   assert.match(statusText({}).tooltip, /no cache use yet/);
 });
 

@@ -483,7 +483,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
           <div class="opt-list" role="radiogroup" aria-labelledby="hosts-title" id="hosts"></div>
         </section>
         <section class="pop-section" id="sec-cache">
-          <label class="toggle"><input type="checkbox" id="cache" checked> Include cache tokens</label>
+          <label class="toggle"><input type="checkbox" id="cache"> Include cache tokens</label>
         </section>
         <footer class="pop-foot"><button class="link-btn" id="filters-reset">Reset filters</button><button class="link-btn" id="filters-done">Done</button></footer>
       </div>
@@ -619,6 +619,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
 // src/core/query.mjs
 // Shared by the pure report builder, worker boundary and panel. Dates are local calendar
 // dates represented as whole days, never parsed as UTC instants or added as 24-hour durations.
+const DEFAULT_INCLUDE_CACHE = false;
 const RANGE_DAYS = new Map([['1d', 1], ['7d', 7], ['30d', 30], ['90d', 90]]);
 // Match the transcript parser's supported history and bound daily chart allocation.
 const MIN_USAGE_DATE = '2020-01-01';
@@ -638,7 +639,7 @@ function parseDateDay(value) {
   if (dayKey(day) !== value) throw new RangeError('date must be a real calendar date');
   return day;
 }
-function normalizeQuery({ range = '7d', startDate, endDate, models, includeCache = true } = {}, now = new Date()) {
+function normalizeQuery({ range = '7d', startDate, endDate, models, includeCache = DEFAULT_INCLUDE_CACHE } = {}, now = new Date()) {
   if (range !== 'all' && range !== 'custom' && !RANGE_DAYS.has(range)) throw new RangeError(`Unknown range: ${range}`);
   if (typeof includeCache !== 'boolean') throw new TypeError('includeCache must be a boolean');
   if (models !== undefined && (!Array.isArray(models) || !models.every((m) => typeof m === 'string' && m.trim() !== ''))) throw new TypeError('models must be an array of non-empty strings');
@@ -1452,7 +1453,7 @@ function syncBody(result) {
 
 const $ = (id) => document.getElementById(id)
 const host = globalThis.orca
-const state = { view: 'usage', range: '7d', defaultRange: '7d', rangePicked: false, startDate: '', endDate: '', models: null, modelSearch: '', provider: 'all', host: 'all', scope: 'all', cache: true, metric: 'tokens', breakdown: 'model', sort: 'default', report: null, busy: false, bd: null, bdPath: [], prices: null, sync: null }
+const state = { view: 'usage', range: '7d', defaultRange: '7d', rangePicked: false, startDate: '', endDate: '', models: null, modelSearch: '', provider: 'all', host: 'all', scope: 'all', cache: DEFAULT_INCLUDE_CACHE, metric: 'tokens', breakdown: 'model', sort: 'default', report: null, busy: false, bd: null, bdPath: [], prices: null, sync: null }
 const NOTE_KEY = 'usage-insights.prices-note.1.2.0'
 
 function money(n) {
@@ -1575,7 +1576,7 @@ function activeFilters() {
   // Breakdown splits cost by what it went on, so the model and cache-token options don't apply there.
   if (state.view !== 'breakdown') {
     if (state.models !== null) out.push({ key: 'models', label: state.models.length ? `Models: ${state.models.join(', ')}` : 'No models selected' })
-    if (!state.cache) out.push({ key: 'cache', label: 'No cache tokens' })
+    if (state.cache) out.push({ key: 'cache', label: 'Include cache tokens' })
   }
   return out
 }
@@ -1594,7 +1595,7 @@ function clearFilter(key) {
   if (key === 'scope' || key === 'all') state.scope = 'all'
   if (key === 'provider' || key === 'all') state.provider = 'all'
   if (key === 'host' || key === 'all') state.host = 'all'
-  if (key === 'cache' || key === 'all') state.cache = true
+  if (key === 'cache' || key === 'all') state.cache = DEFAULT_INCLUDE_CACHE
   if (key === 'models' || key === 'all') {
     state.models = null
     state.modelSearch = ''
@@ -1792,7 +1793,7 @@ function render() {
   $('hero-total').title = `${shownTotal.toLocaleString('en-US')} tokens`
   const zone = timeZoneName()
   const span = r.startDate && r.endDate ? (r.startDate === r.endDate ? r.startDate : `${r.startDate} – ${r.endDate}`) : 'All history'
-  $('selection-summary').textContent = `${span} · ${zone} · ${includeCache ? 'Includes cache tokens' : 'Excludes cache tokens'} · all accounts combined`
+  $('selection-summary').textContent = `${span} · ${zone} · ${includeCache ? 'Includes cache tokens' : 'Excludes cache tokens from totals'} · all accounts combined`
   $('date-hint').textContent = `Inclusive local dates (${zone}). Use the same date for one day.`
   $('hero-sub').textContent = `tokens · ${money(t.costUsd)}${t.hasUnpriced ? '+' : ''} est.`
 

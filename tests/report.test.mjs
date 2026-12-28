@@ -20,8 +20,8 @@ function rec(date, over = {}) {
 const build = (records, range = '7d', extra = {}) => buildReport(records, { range, now: NOW, ...extra });
 const model = (r, name) => r.byModel.find((m) => m.model === name);
 
-test('totals sum the four token kinds and derive cache reuse', () => {
-  const r = build([rec(ago(0), { input: 100, output: 50, cacheRead: 300, cacheWrite: 10 })]);
+test('with cache enabled, totals sum the four token kinds and derive cache reuse', () => {
+  const r = build([rec(ago(0), { input: 100, output: 50, cacheRead: 300, cacheWrite: 10 })], '7d', { includeCache: true });
   assert.deepEqual(
     { input: r.totals.input, output: r.totals.output, cacheRead: r.totals.cacheRead, cacheWrite: r.totals.cacheWrite, total: r.totals.total, sessions: r.totals.sessions, turns: r.totals.turns },
     { input: 100, output: 50, cacheRead: 300, cacheWrite: 10, total: 460, sessions: 1, turns: 1 },
@@ -543,11 +543,15 @@ test('model options follow source scope but survive selected models and dates', 
 
 test('includeCache changes every token aggregate while retaining raw components and costs', () => {
   const records = [rec(ago(0), { model: 'claude-sonnet-4-5', input: 2, output: 3, cacheRead: 100, cacheWrite: 20 }), rec(ago(1), { model: 'other', input: 5, cacheRead: 500 })];
-  const full = build(records);
-  const r = build(records, '7d', { includeCache: false });
+  const full = build(records, '7d', { includeCache: true });
+  assert.equal(full.totals.total, 630);
+  const r = build(records);
   assert.equal(r.includeCache, false);
   assert.equal(r.totals.total, 10);
   assert.equal(r.totals.cacheRead, 600);
+  assert.equal(r.totals.cacheWrite, 20);
+  assert.equal(r.totals.cacheHitRate, 600 / 627);
+  assert.equal(r.totals.cacheSavingsUsd, full.totals.cacheSavingsUsd);
   assert.equal(r.totals.costUsd, full.totals.costUsd);
   assert.equal(r.today.total, 5);
   assert.equal(r.peakDay.total, 5);

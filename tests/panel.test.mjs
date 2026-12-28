@@ -7,7 +7,7 @@ import vm from 'node:vm'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 
-function sampleReport(range = '7d', includeCache = true) {
+function sampleReport(range = '7d', includeCache = false) {
   const daily = Array.from({ length: 7 }, (_, i) => ({ day: `2026-10-${String(28 + i).padStart(2, '0')}`.replace('2026-10-32', '2026-11-01').replace('2026-10-33', '2026-11-02').replace('2026-10-34', '2026-11-03'), input: 1000 * i, output: 500 * i, cacheRead: 9000 * i, cacheWrite: 300 * i, total: 10800 * i, costUsd: i }))
   const report = {
     includeCache, startDate: '2026-10-28', endDate: '2026-11-03', models: ['claude-opus-5-5', 'gpt-5-codex'],
@@ -79,9 +79,9 @@ test('panel requests a report and renders every section', async () => {
   const ctx = vm.createContext({ document, orca, window: { innerWidth: 800, innerHeight: 600 }, console, Date, Intl, JSON, Math })
   vm.runInContext(script, ctx)
   await new Promise((r) => setTimeout(r, 20))
-  assert.equal(JSON.stringify(calls.find(([name]) => name === 'usage.report')), JSON.stringify(['usage.report', { range: '7d', includeCache: true }]))
+  assert.equal(JSON.stringify(calls.find(([name]) => name === 'usage.report')), JSON.stringify(['usage.report', { range: '7d', includeCache: false }]))
   const get = (id) => els.get(id)
-  assert.match(get('tiles').innerHTML, /226\.8k/)
+  assert.match(get('tiles').innerHTML, /31\.5k/)
   assert.match(get('tiles').innerHTML, /Cache hit rate/)
   assert.match(get('tiles').innerHTML, /reuse/)
   assert.match(get('tiles').innerHTML, /\$21\.00\+/)
@@ -109,12 +109,12 @@ test('panel requests a report and renders every section', async () => {
   assert.equal(get('ov-hosts').hidden, false)
   assert.match(html, /data-range="7d" aria-checked="true">7d/)
   assert.match(html, /data-range="1d" aria-checked="false" tabindex="-1">Today/)
-  get('ranges').listeners.click({ target: { closest: () => ({ dataset: { range: '1d', includeCache: true } }) } })
+  get('ranges').listeners.click({ target: { closest: () => ({ dataset: { range: '1d' } }) } })
   await new Promise((r) => setTimeout(r, 20))
-  assert.equal(JSON.stringify(calls.at(-1)), JSON.stringify(['usage.report', { range: '1d', includeCache: true }]))
-  get('ranges').listeners.click({ target: { closest: () => ({ dataset: { range: '7d', includeCache: true } }) } })
+  assert.equal(JSON.stringify(calls.at(-1)), JSON.stringify(['usage.report', { range: '1d', includeCache: false }]))
+  get('ranges').listeners.click({ target: { closest: () => ({ dataset: { range: '7d' } }) } })
   await new Promise((r) => setTimeout(r, 20))
-  assert.equal(JSON.stringify(calls.at(-1)), JSON.stringify(['usage.report', { range: '7d', includeCache: true }]))
+  assert.equal(JSON.stringify(calls.at(-1)), JSON.stringify(['usage.report', { range: '7d', includeCache: false }]))
 })
 
 test('panel shows an error state when the worker fails', async () => {
@@ -164,13 +164,13 @@ test('custom dates validate before requesting, allow one local day, and presets 
   get('start-date').value = get('end-date').value = '2026-11-03'
   get('date-apply').listeners.click()
   await settle()
-  assert.deepEqual(calls.at(-1), { name: 'usage.report', input: { range: 'custom', includeCache: true, startDate: '2026-11-03', endDate: '2026-11-03' } })
+  assert.deepEqual(calls.at(-1), { name: 'usage.report', input: { range: 'custom', includeCache: false, startDate: '2026-11-03', endDate: '2026-11-03' } })
   assert.equal(get('date-error').hidden, true)
   assert.match(get('chips').innerHTML, /2026-11-03/)
   assert.match(get('date-hint').textContent, /Inclusive local dates/)
   click('ranges', { range: '30d' })
   await settle()
-  assert.deepEqual(calls.at(-1).input, { range: '30d', includeCache: true })
+  assert.deepEqual(calls.at(-1).input, { range: '30d', includeCache: false })
 })
 
 test('model checkboxes query multiple or zero models, search options, and All models resets', async () => {
@@ -198,8 +198,7 @@ test('model checkboxes query multiple or zero models, search options, and All mo
 
 test('cache switch requests consistent totals and token charts, and reset queries the worker', async () => {
   const { calls, get, settle } = await mountPanel()
-  get('cache').listeners.change({ target: { checked: false } })
-  await settle()
+  assert.equal(get('cache').checked, false)
   assert.equal(calls.at(-1).input.includeCache, false)
   assert.equal(get('hero-total').textContent, '31.5k')
   assert.match(get('totals').innerHTML, /Processed tokens<\/span><strong>31.5k/)
@@ -208,15 +207,22 @@ test('cache switch requests consistent totals and token charts, and reset querie
   assert.doesNotMatch(get('daily-legend').innerHTML, /Cache read|Cache write/)
   assert.doesNotMatch(get('mix-legend').innerHTML, /Cache read|Cache write/)
   assert.match(get('selection-summary').textContent, /Excludes cache tokens/)
+  get('cache').listeners.change({ target: { checked: true } })
+  await settle()
+  assert.equal(calls.at(-1).input.includeCache, true)
+  assert.equal(get('hero-total').textContent, '226.8k')
+  assert.match(get('daily-legend').innerHTML, /Cache read/)
+  assert.match(get('selection-summary').textContent, /Includes cache tokens/)
+  assert.match(get('chips').innerHTML, /data-clear="cache"/)
   get('filters-reset').listeners.click()
   await settle()
-  assert.deepEqual(calls.at(-1).input, { range: '7d', includeCache: true })
+  assert.deepEqual(calls.at(-1).input, { range: '7d', includeCache: false })
   assert.equal(get('chips').innerHTML, '')
 })
 
 test('the Default range setting picks the opening range and the one a cleared custom range returns to', async () => {
   const { calls, get, click, settle } = await mountPanel(undefined, { get: async (key) => (key === 'defaultRange' ? '1d' : undefined) })
-  assert.deepEqual(calls, [{ name: 'usage.report', input: { range: '1d', includeCache: true } }])
+  assert.deepEqual(calls, [{ name: 'usage.report', input: { range: '1d', includeCache: false } }])
   click('ranges', { range: 'custom' })
   get('start-date').value = get('end-date').value = '2026-11-03'
   get('date-apply').listeners.click()
@@ -224,13 +230,13 @@ test('the Default range setting picks the opening range and the one a cleared cu
   assert.equal(calls.at(-1).input.range, 'custom')
   get('chips').listeners.click({ target: { closest: () => ({ dataset: { clear: 'range' } }) } })
   await settle()
-  assert.deepEqual(calls.at(-1).input, { range: '1d', includeCache: true })
+  assert.deepEqual(calls.at(-1).input, { range: '1d', includeCache: false })
 })
 
 test('an unknown or unreadable Default range opens on 7d, and a range picked before it is read is kept', async () => {
   for (const settings of [{ get: async () => '1y' }, { get: async () => { throw new Error('settings offline') } }]) {
     const { calls } = await mountPanel(undefined, settings)
-    assert.deepEqual(calls, [{ name: 'usage.report', input: { range: '7d', includeCache: true } }])
+    assert.deepEqual(calls, [{ name: 'usage.report', input: { range: '7d', includeCache: false } }])
   }
   let answer
   const { calls, click, settle } = await mountPanel(undefined, { get: () => new Promise((resolve) => { answer = resolve }) })
@@ -282,7 +288,7 @@ test('a Default range changed while the panel is open is where a cleared custom 
   await settle()
   get('chips').listeners.click({ target: { closest: () => ({ dataset: { clear: 'range' } }) } })
   await settle()
-  assert.deepEqual(calls.at(-1).input, { range: '90d', includeCache: true })
+  assert.deepEqual(calls.at(-1).input, { range: '90d', includeCache: false })
 })
 
 test('an older Default range read that answers last does not win over a newer one', async () => {
@@ -396,10 +402,12 @@ test('date and model detail shows exact escaped rows and visible sort choices', 
   assert.ok(position('2026-11-02') < position('2026-11-03'))
   get('rank-sort').listeners.change({ target: { value: 'tokens-asc' } })
   assert.ok(position('2026-11-03') < position('2026-11-02'))
-  get('cache').listeners.change({ target: { checked: false } })
-  await settle()
   assert.match(get('rank-note').textContent, /Total excludes cache tokens/)
   assert.match(get('breakdown').innerHTML, /1,238,567/)
+  get('cache').listeners.change({ target: { checked: true } })
+  await settle()
+  assert.match(get('rank-note').textContent, /Total includes cache tokens/)
+  assert.match(get('breakdown').innerHTML, /1,258,657/)
 })
 
 test('history empty state retains controls, source coverage and model options', async () => {
@@ -484,7 +492,7 @@ test('Breakdown takes the custom dates but not the model and cache-token options
   get('end-date').value = '2026-11-02'
   get('date-apply').listeners.click()
   await settle()
-  get('cache').listeners.change({ target: { checked: false } })
+  get('cache').listeners.change({ target: { checked: true } })
   await settle()
   click('view', { view: 'breakdown' })
   await settle()
@@ -492,7 +500,7 @@ test('Breakdown takes the custom dates but not the model and cache-token options
   const request = calls.find((c) => c.name === 'usage.breakdown')
   assert.deepEqual(request.input, { range: 'custom', startDate: '2026-11-01', endDate: '2026-11-02' })
   assert.equal(get('sec-models').hidden, true)
-  assert.doesNotMatch(get('chips').innerHTML, /No cache tokens/)
+  assert.doesNotMatch(get('chips').innerHTML, /data-clear="cache"/)
   assert.match(get('chips').innerHTML, /2026-11-01/)
 })
 
