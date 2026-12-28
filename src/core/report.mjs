@@ -9,6 +9,7 @@ import { normalizeQuery } from './query.mjs';
 
 const CALENDAR_DAYS = 182;
 const TOP_PROJECTS = 8;
+const TOP_SESSIONS = 10;
 
 // The query is { range, startDate?, endDate?, models?, includeCache? } (query.mjs). Without cache tokens,
 // every total, share and chart counts input and output only; the cache fields still report what was used.
@@ -32,6 +33,7 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
   const punchCard = new Array(168).fill(0);
   const models = new Map();
   const projects = new Map();
+  const sessionBuckets = new Map(); // provider * sessionStride + sessionId + 1 -> session ranking bucket
   const providerBuckets = new Map();
   const hostBuckets = new Map();
   const unpricedByModel = new Map(); // model id -> { model, turns, tokens }, in-range records only
@@ -80,6 +82,26 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
     const detail = getOrSet(getOrSet(dayModels, day, newMap), model * sessionStride + provider + 1, () => ({ ...blank(), day, model, provider, sessions: new Set() }));
     add(detail, input, output, cacheRead, cacheWrite, cost);
     detail.sessions.add(provider * sessionStride + sessionId + 1);
+    const session = getOrSet(sessionBuckets, provider * sessionStride + sessionId + 1, () => ({
+      ...blank(), provider, firstDay: day, projects: new Map(), models: new Map(),
+    }));
+    add(session, input, output, cacheRead, cacheWrite, cost);
+    if (day < session.firstDay) session.firstDay = day;
+    const fullTokens = input + output + cacheRead + cacheWrite;
+    const sessionProject = getOrSet(session.projects, projectCol[i], newSessionPart);
+    sessionProject.turns += 1;
+    sessionProject.fullTokens += fullTokens;
+    if (cost !== null) {
+      sessionProject.pricedTurns += 1;
+      sessionProject.costUsd += cost;
+    }
+    const sessionModel = getOrSet(session.models, model, newSessionPart);
+    sessionModel.turns += 1;
+    sessionModel.fullTokens += fullTokens;
+    if (cost !== null) {
+      sessionModel.pricedTurns += 1;
+      sessionModel.costUsd += cost;
+    }
   }
   const providerIds = new Map([...providerBuckets.keys(), ...perProviderDay.keys()].map((id) => [nameOf(id), id]));
 
@@ -198,6 +220,11 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
       .map(([project, b]) => ({ project: nameOf(project), ...tokenFields(b), share: share(b.total) }))
       .sort(byTotal)
       .slice(0, TOP_PROJECTS),
+    // The costliest sessions in range. Cache tokens change only the token totals; costs and order do not.
+    topSessions: [...sessionBuckets.values()]
+      .map((session) => sessionRow(session, nameOf))
+      .sort(compareSessions)
+      .slice(0, TOP_SESSIONS),
     byProvider: [...providerBuckets]
       .map(([provider, b]) => ({
         provider: nameOf(provider),
@@ -239,6 +266,50 @@ function countSessions(byProvider) {
 
 function blank() {
   return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, costUsd: 0, pricedTurns: 0, unpricedTurns: 0 };
+}
+
+const newSessionPart = () => ({ turns: 0, fullTokens: 0, pricedTurns: 0, costUsd: 0 });
+
+function sessionRow(session, nameOf) {
+  const models = [...session.models].map(([id, part]) => ({ id, ...part }));
+  models.sort((a, b) => compareSessionPart(a, b, nameOf));
+  const projects = [...session.projects].map(([id, part]) => ({ id, ...part }));
+  projects.sort((a, b) => compareSessionPart(a, b, nameOf));
+  const model = models[0];
+  const project = projects[0];
+  return {
+    day: dayKey(session.firstDay),
+    project: project ? nameOf(project.id) : undefined,
+    provider: nameOf(session.provider),
+    model: model ? nameOf(model.id) : undefined,
+    extraModels: Math.max(0, models.length - 1),
+    ...tokenFields(session),
+    costUsd: costOf(session),
+    hasUnpriced: session.unpricedTurns > 0,
+    turns: session.pricedTurns + session.unpricedTurns,
+  };
+}
+
+// Costliest part first (priced parts before unpriced), ties by fixed full token count, turns and name.
+// fullTokens includes cache tokens on both sides, so the cache-token toggle never changes this choice.
+function compareSessionPart(a, b, nameOf) {
+  const aPriced = a.pricedTurns > 0;
+  const bPriced = b.pricedTurns > 0;
+  if (aPriced !== bPriced) return aPriced ? -1 : 1;
+  if (aPriced && b.costUsd !== a.costUsd) return b.costUsd - a.costUsd;
+  return b.fullTokens - a.fullTokens || b.turns - a.turns || compareText(nameOf(a.id), nameOf(b.id));
+}
+
+// Priced sessions first, costliest first. Unpriced sessions follow, ordered by full tokens, turns and day.
+// Cache tokens do not decide order, so switching them off changes only the token column.
+function compareSessions(a, b) {
+  const aPriced = a.costUsd !== null;
+  const bPriced = b.costUsd !== null;
+  if (aPriced !== bPriced) return aPriced ? -1 : 1;
+  if (aPriced && b.costUsd !== a.costUsd) return b.costUsd - a.costUsd;
+  const aFull = a.input + a.output + a.cacheRead + a.cacheWrite;
+  const bFull = b.input + b.output + b.cacheRead + b.cacheWrite;
+  return bFull - aFull || b.turns - a.turns || compareText(b.day, a.day) || compareText(a.provider, b.provider) || compareText(a.project, b.project) || compareText(a.model, b.model);
 }
 
 function bucket(map, key) {
