@@ -65,7 +65,7 @@ test('advice card lists spent amounts, shares and actions, and hides with no sug
   assert.match(html, /Tool results/)
   assert.match(html, /Filter command output/)
   assert.ok(html.indexOf('Tool results') < html.indexOf('Output'))
-  assert.ok(html.indexOf('Output') < html.indexOf('Large tool results'))
+  assert.doesNotMatch(html, /Large tool results/) // part of the tool results bucket, not listed twice
   assert.equal(adviceCard({ totals: { analysedUsd: 100 }, buckets: [], findings: [] }), '')
   assert.equal(adviceCard(null), '')
 })
