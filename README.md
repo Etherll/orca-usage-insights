@@ -34,7 +34,7 @@ The panel reads your Claude Code, Codex and Pi transcripts, the local OpenCode a
 
 * **Totals** for today, 7 days, 30 days, 90 days, everything or dates you pick: tokens, estimated cost, today, cache hit rate, sessions and your streak.
 * **Daily charts** of tokens or cost, per token type and per provider.
-* **A 15-minute usage chart** of tokens or cost in 15-minute slices of the local day, so you can see when in the day your usage clusters.
+* **A 15-minute usage chart** of tokens or cost in 15-minute slices of the local day, so you can see when in the day your usage clusters. Expand **View 15-minute data table** for the exact numbers in every slot, and use **Show Today** to drill into a single day's 96 slices.
 * **A 26-week activity calendar** and a weekday by hour chart of when you work.
 * **Rankings** by model, project and machine, the **10 most expensive sessions** in range, and a sortable **Date × model** table with exact input, output and cache token counts.
 * **A Breakdown view** that shows what your spend went on, down to the file or command ([more below](#breakdown)).

@@ -114,9 +114,10 @@
     </article>
 
     <article class="card">
-      <header><h2>15-minute usage</h2><p class="muted" id="quarter-hour-sub"></p></header>
+      <header><h2>15-minute usage</h2><div class="qh-head"><p class="muted" id="quarter-hour-sub"></p><button class="link-btn" id="quarter-hour-today" hidden>Show Today</button></div></header>
       <div id="quarter-hour" class="scroll-x" tabindex="0" role="region" aria-label="15-minute usage, scroll sideways"></div>
       <ul class="legend" id="quarter-hour-legend"></ul>
+      <details id="quarter-hour-details" class="qh-data"><summary>View 15-minute data table</summary><div id="quarter-hour-table" class="table-wrap" tabindex="0" role="region" aria-label="15-minute usage data table"></div></details>
     </article>
 
     <div class="grid-2">

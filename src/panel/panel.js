@@ -424,8 +424,31 @@ export function render() {
   $('projects').innerHTML = hBars(r.byProject.map((p) => ({ label: p.project, value: p.total })), { width: widthOf('projects') })
 }
 
+// Exact slot values behind the 15-minute chart, readable without a pointer. The table is the raw
+// report data whatever metric the chart draws, so it always lists every token type and cost.
+// Missing or non-finite fields read as zero, unpriced-only slots say so, and labels are escaped.
+function quarterHourTable(buckets) {
+  const columns = ['Slot', 'Input', 'Output', 'Cache read', 'Cache write', 'Cost']
+  const exact = (n) => {
+    const v = Number(n)
+    return (Number.isFinite(v) ? v : 0).toLocaleString('en-US')
+  }
+  const head = `<caption class="sr-only">15-minute usage by local time slot</caption><thead><tr>${columns.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>`
+  const body = buckets.length
+    ? buckets.map((bucket) => {
+        const b = bucket && typeof bucket === 'object' ? bucket : {}
+        const raw = Number(b.costUsd)
+        const cost = Number.isFinite(raw) ? raw : 0
+        const costText = b.hasUnpriced === true ? (cost > 0 ? moneySlot(cost) + '+' : 'unpriced') : moneySlot(cost)
+        return `<tr><td>${esc(b.label ?? '')}</td><td>${esc(exact(b.input))}</td><td>${esc(exact(b.output))}</td><td>${esc(exact(b.cacheRead))}</td><td>${esc(exact(b.cacheWrite))}</td><td>${esc(costText)}</td></tr>`
+      }).join('')
+    : `<tr><td colspan="${columns.length}" class="muted">No 15-minute data in this report.</td></tr>`
+  return `<table class="bd">${head}<tbody>${body}</tbody></table>`
+}
+
 // Usage in the 96 local-time 15-minute slices of a day, summed over the selected range.
-// A report without the field still draws the chart's empty state.
+// A report without the field still draws the chart's empty state. Only the table's inner HTML
+// is replaced, so the surrounding <details> keeps whatever open state the reader chose.
 function renderQuarterHour(r, keys, isCost, widthOf) {
   const buckets = Array.isArray(r.byQuarterHour) ? r.byQuarterHour : []
   let days = 0
@@ -433,6 +456,8 @@ function renderQuarterHour(r, keys, isCost, widthOf) {
     const utc = (d) => { const [y, m, day] = String(d).split('-').map(Number); return Date.UTC(y, m - 1, day) }
     days = Math.round((utc(r.endDate) - utc(r.startDate)) / 86400000) + 1
   }
+  // Drilling into a single day only makes sense when the slots are summed over several.
+  $('quarter-hour-today').hidden = !(days > 1)
   const summed = days > 1 ? ` Summed across ${days} days.` : ''
   const width = widthOf('quarter-hour', 720)
   if (isCost) {
@@ -445,6 +470,7 @@ function renderQuarterHour(r, keys, isCost, widthOf) {
     $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys, width, height: 190, id: 'qh' })
     $('quarter-hour-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], TOKEN_LABELS[k], compact(r.totals[k]))).join('')
   }
+  $('quarter-hour-table').innerHTML = quarterHourTable(buckets)
 }
 
 // Provider split, smoothed trend, totals strip and the one-line token-type bar.
@@ -884,6 +910,25 @@ function syncRadioTabs() {
   }
 }
 
+// Picking a preset range from the control strip, or Today from the 15-minute card. Custom opens
+// the date fields and changes the range on Apply; a preset already shown still counts as a pick.
+function pickRange(range) {
+  state.rangePicked = true
+  if (range === 'custom') {
+    // Custom opens the date fields; the range changes on Apply.
+    $('custom-range').hidden = false
+    if (!$('start-date').value) $('start-date').value = state.startDate || state.report?.startDate || dayKey(localDay())
+    if (!$('end-date').value) $('end-date').value = state.endDate || state.report?.endDate || dayKey(localDay())
+    $('start-date').focus()
+    return
+  }
+  $('custom-range').hidden = true
+  $('date-error').hidden = true
+  if (range === state.range) return
+  state.range = range
+  load()
+}
+
 function bindControls() {
   for (const id of ['view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']) bindRadioKeys($(id))
   $('scope').addEventListener('click', (e) => {
@@ -901,21 +946,10 @@ function bindControls() {
   $('ranges').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-range]')
     if (!b) return
-    state.rangePicked = true
-    if (b.dataset.range === 'custom') {
-      // Custom opens the date fields; the range changes on Apply.
-      $('custom-range').hidden = false
-      if (!$('start-date').value) $('start-date').value = state.startDate || state.report?.startDate || dayKey(localDay())
-      if (!$('end-date').value) $('end-date').value = state.endDate || state.report?.endDate || dayKey(localDay())
-      $('start-date').focus()
-      return
-    }
-    $('custom-range').hidden = true
-    $('date-error').hidden = true
-    if (b.dataset.range === state.range) return
-    state.range = b.dataset.range
-    load()
+    pickRange(b.dataset.range)
   })
+  // Same path as picking Today in the range control, so state.rangePicked and the radio both follow.
+  $('quarter-hour-today').addEventListener('click', () => pickRange('1d'))
   $('date-apply').addEventListener('click', applyDates)
   for (const id of ['start-date', 'end-date']) {
     $(id).min = MIN_USAGE_DATE

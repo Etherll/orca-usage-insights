@@ -163,7 +163,7 @@ async function mountPanel(makeReport = (input) => sampleReport(input.range, inpu
   await settle()
   const get = (id) => els.get(id)
   const click = (id, dataset) => get(id).listeners.click({ target: { closest: () => ({ dataset }) } })
-  return { calls, get, click, settle, viewport, events, pluginEvents }
+  return { calls, get, click, settle, viewport, events, pluginEvents, document }
 }
 
 test('custom dates validate before requesting, allow one local day, and presets discard dates', async () => {
@@ -327,6 +327,132 @@ test('15-minute usage copes with a report that has no buckets and a single local
   assert.equal(get('quarter-hour-sub').textContent, 'Input and output per 15-minute slice of the local day.')
   assert.match(get('quarter-hour-legend').innerHTML, /Output/)
   assert.doesNotMatch(get('quarter-hour-sub').textContent, /Summed across/)
+  // The data disclosure stays useful when there are no buckets, and single-day views have no Show Today.
+  assert.match(get('quarter-hour-table').innerHTML, /No 15-minute data in this report\./)
+  assert.match(get('quarter-hour-table').innerHTML, /colspan="6"/)
+  assert.equal(get('quarter-hour-today').hidden, true)
+})
+
+test('built panel includes the collapsed 15-minute data disclosure, its region and the Show Today button', () => {
+  const html = readFileSync(new URL('../panel/index.html', import.meta.url), 'utf8')
+  assert.match(html, /<h2>15-minute usage<\/h2>/)
+  assert.match(html, /<button class="link-btn" id="quarter-hour-today" hidden>Show Today<\/button>/)
+  assert.ok(html.includes('<details id="quarter-hour-details" class="qh-data"><summary>View 15-minute data table</summary><div id="quarter-hour-table" class="table-wrap" tabindex="0" role="region" aria-label="15-minute usage data table"></div></details>'))
+  const start = html.indexOf('<details id="quarter-hour-details"')
+  const end = html.indexOf('</details>', start)
+  assert.ok(start > html.indexOf('id="quarter-hour-legend"'), 'the disclosure follows the legend')
+  assert.ok(!/\sopen(?=[\s>])/.test(html.slice(start, start + 120)), 'the disclosure starts collapsed')
+  assert.ok(end > start)
+  assert.match(html, /\.qh-data summary:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--s1\)/)
+  assert.match(html, /\.qh-data \.table-wrap\s*\{[^}]*max-height:\s*280px[^}]*overflow:\s*auto/)
+})
+
+test('15-minute table lists every slot with exact token counts and costs, independent of the chart metric', async () => {
+  const { get, click, settle, document } = await mountPanel()
+  const table = get('quarter-hour-table').innerHTML
+  assert.match(table, /<table class="bd">/)
+  assert.match(table, /<caption class="sr-only">15-minute usage by local time slot<\/caption>/)
+  for (const column of ['Slot', 'Input', 'Output', 'Cache read', 'Cache write', 'Cost']) assert.ok(table.includes(`<th scope="col">${column}</th>`), column)
+  const body = table.match(/<tbody>([\s\S]*)<\/tbody>/)[1]
+  assert.equal((body.match(/<tr>/g) || []).length, 96, 'one row per 15-minute bucket')
+  for (const row of [
+    '<tr><td>00:00</td><td>0</td><td>0</td><td>0</td><td>0</td><td>$0.00</td></tr>',
+    '<tr><td>02:15</td><td>1,200</td><td>300</td><td>5,000</td><td>200</td><td>$0.42</td></tr>',
+    '<tr><td>10:00</td><td>800</td><td>200</td><td>4,000</td><td>100</td><td>$1.50</td></tr>',
+    '<tr><td>15:00</td><td>19,000</td><td>10,000</td><td>180,000</td><td>6,000</td><td>$19.08</td></tr>',
+    '<tr><td>23:45</td><td>0</td><td>0</td><td>0</td><td>0</td><td>$0.00</td></tr>',
+  ]) assert.ok(table.includes(row), row)
+  const at = (label) => table.indexOf(`<td>${label}</td>`)
+  assert.ok(at('00:00') < at('02:15') && at('02:15') < at('10:00') && at('10:00') < at('15:00') && at('15:00') < at('23:45'), 'slots stay in ascending order')
+  // Switching the chart to Cost, or including cache tokens, leaves the raw slot table as it is.
+  // Only the table container's inner HTML changes, so an open disclosure stays open.
+  const details = document.getElementById('quarter-hour-details')
+  details.open = true
+  click('metric', { metric: 'cost' })
+  assert.equal(get('quarter-hour-table').innerHTML, table)
+  assert.equal(document.getElementById('quarter-hour-details'), details, 'the details element is not replaced')
+  assert.equal(details.open, true)
+  get('cache').listeners.change({ target: { checked: true } })
+  await settle()
+  assert.equal(get('quarter-hour-table').innerHTML, table)
+})
+
+test('15-minute table escapes hostile labels, marks unpriced and tiny costs, and zeroes missing values', async () => {
+  const hostile = '<img src=x onerror=alert(1)>'
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    const q = report.byQuarterHour.map((b) => ({ ...b }))
+    q[9] = { ...q[9], input: 5000, output: 0, cacheRead: 0, cacheWrite: 0, total: 5000, costUsd: 0, hasUnpriced: true }
+    q[40] = { ...q[40], input: 100, output: 0, cacheRead: 0, cacheWrite: 0, total: 100, costUsd: 0.004, hasUnpriced: false }
+    q[41] = { minute: 615, label: '10:15', input: 100, output: 0, cacheRead: 0, cacheWrite: 0, total: 100, costUsd: 0.004, hasUnpriced: true }
+    q[42] = { minute: 630, label: '10:30', input: 7, output: 0, cacheRead: 0, cacheWrite: 0, total: 7, costUsd: 2.5, hasUnpriced: true }
+    q[43] = { minute: 645, label: hostile, input: NaN, output: Infinity, cacheRead: undefined, cacheWrite: null, costUsd: 'nope', hasUnpriced: false }
+    q[44] = { minute: 660 }
+    report.byQuarterHour = q
+    return report
+  })
+  const table = get('quarter-hour-table').innerHTML
+  assert.doesNotMatch(table, /<img/)
+  assert.ok(table.includes('<tr><td>&lt;img src=x onerror=alert(1)&gt;</td><td>0</td><td>0</td><td>0</td><td>0</td><td>$0.00</td></tr>'))
+  assert.ok(table.includes('<tr><td>02:15</td><td>5,000</td><td>0</td><td>0</td><td>0</td><td>unpriced</td></tr>'))
+  assert.ok(table.includes('<tr><td>10:00</td><td>100</td><td>0</td><td>0</td><td>0</td><td>&lt;$0.01</td></tr>'))
+  assert.ok(table.includes('<tr><td>10:15</td><td>100</td><td>0</td><td>0</td><td>0</td><td>&lt;$0.01+</td></tr>'))
+  assert.ok(table.includes('<tr><td>10:30</td><td>7</td><td>0</td><td>0</td><td>0</td><td>$2.50+</td></tr>'))
+  assert.ok(table.includes('<tr><td></td><td>0</td><td>0</td><td>0</td><td>0</td><td>$0.00</td></tr>'), 'a bucket without a label or values still renders zeros')
+})
+
+test('15-minute table falls back gracefully when buckets are missing, empty or not an array', async () => {
+  for (const variant of ['missing', 'empty', 'string', 'null']) {
+    const { get } = await mountPanel((input) => {
+      const report = sampleReport(input.range, input.includeCache)
+      if (variant === 'missing') delete report.byQuarterHour
+      else if (variant === 'empty') report.byQuarterHour = []
+      else if (variant === 'string') report.byQuarterHour = 'not an array'
+      else report.byQuarterHour = null
+      return report
+    })
+    const table = get('quarter-hour-table').innerHTML
+    assert.match(table, /<table class="bd">/, variant)
+    const body = table.match(/<tbody>([\s\S]*)<\/tbody>/)[1]
+    assert.equal((body.match(/<tr>/g) || []).length, 1, variant)
+    assert.match(body, /<td colspan="6" class="muted">No 15-minute data in this report\.<\/td>/, variant)
+    assert.match(get('quarter-hour').innerHTML, /<svg/, variant)
+  }
+})
+
+test('Show Today appears only on multi-day reports and behaves exactly like picking the Today range', async () => {
+  const { calls, get, click, settle } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    if (input.range === '1d') report.startDate = report.endDate = '2026-11-03'
+    return report
+  })
+  assert.equal(get('quarter-hour-today').hidden, false, 'the 7-day sample spans more than one day')
+  assert.equal(calls.length, 1)
+  // Open the Custom picker first so the Today pick's cleanup is observable too.
+  click('ranges', { range: 'custom' })
+  assert.equal(get('custom-range').hidden, false)
+  assert.equal(calls.length, 1)
+  get('quarter-hour-today').listeners.click({})
+  await settle()
+  assert.deepEqual(calls.at(-1), { name: 'usage.report', input: { range: '1d', includeCache: false } })
+  assert.equal(get('custom-range').hidden, true)
+  assert.equal(get('quarter-hour-today').hidden, true, 'a single-day report hides Show Today')
+  click('ranges', { range: '7d' })
+  await settle()
+  assert.equal(get('quarter-hour-today').hidden, false, 'showing several days again brings it back')
+
+  // A single-day report hides it, and so does a report without usable dates.
+  for (const mutate of [
+    (report) => { report.startDate = report.endDate = '2026-11-03' },
+    (report) => { delete report.startDate; delete report.endDate },
+  ]) {
+    const single = await mountPanel((input) => {
+      const report = sampleReport(input.range, input.includeCache)
+      mutate(report)
+      return report
+    })
+    assert.equal(single.get('quarter-hour-today').hidden, true)
+  }
 })
 
 test('the Default range setting picks the opening range and the one a cleared custom range returns to', async () => {
