@@ -576,7 +576,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
 
     <article class="card">
       <header><h2>15-minute usage</h2><p class="muted" id="quarter-hour-sub"></p></header>
-      <div id="quarter-hour" class="scroll-x"></div>
+      <div id="quarter-hour" class="scroll-x" tabindex="0" role="region" aria-label="15-minute usage, scroll sideways"></div>
       <ul class="legend" id="quarter-hour-legend"></ul>
     </article>
 
@@ -908,14 +908,29 @@ function svg(w, h, body, label) {
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`
 }
 
-function empty(w, h, label) {
-  return svg(w, h, `<text x="${w / 2}" y="${h / 2}" class="t-muted" text-anchor="middle" dominant-baseline="middle">No usage yet</text>`, label)
+function empty(w, h, label, text = 'No usage yet') {
+  return svg(w, h, `<text x="${w / 2}" y="${h / 2}" class="t-muted" text-anchor="middle" dominant-baseline="middle">${esc(text)}</text>`, label)
+}
+
+// True when a row has any token activity, priced or not; lets a cost chart tell "no priced
+// usage" apart from "no usage at all".
+const chartPositive = (v) => {
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0
+}
+const chartAnyUsage = (rows) => rows.some((r) => r.hasUnpriced === true || chartPositive(r.input) || chartPositive(r.output) || chartPositive(r.cacheRead) || chartPositive(r.cacheWrite) || chartPositive(r.costUsd))
+
+// A cost value in a row that also holds unpriced turns: '$x+' when priced turns exist, else 'unpriced'.
+const chartCostText = (value, show, unpriced, usesCost) => {
+  if (!usesCost || !unpriced) return show(value)
+  return value > 0 ? `${show(value)}+` : 'unpriced'
 }
 
 // Daily stacked bars. Segments stack bottom-up in `keys` order with a 2px surface gap,
 // the bar's top is rounded via a clip path, and every bar carries a tooltip payload.
 function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id = 'sb', colors = TOKEN_COLORS, labels = TOKEN_LABELS, fmt = null } = {}) {
   const label = 'Daily usage'
+  const costMode = keys.includes('costUsd')
   if (!daily?.length) return empty(width, height, label)
   const withWeekday = daily.length <= 14
   const top = 18
@@ -923,7 +938,7 @@ function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id =
   const plotH = height - top - bottom
   const totals = daily.map((d) => keys.reduce((s, k) => s + (d[k] || 0), 0))
   const max = Math.max(...totals)
-  if (max <= 0) return empty(width, height, label)
+  if (max <= 0) return empty(width, height, label, costMode && chartAnyUsage(daily) ? 'No priced usage yet' : 'No usage yet')
   const slot = width / daily.length
   // Bars take most of their slot so few-day ranges don't look sparse; capped so 1–2 days stay sane.
   const barW = Math.max(2, Math.min(96, slot * (slot > 40 ? 0.62 : 0.72)))
@@ -936,7 +951,11 @@ function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id =
     const total = totals[i]
     const h = (total / max) * plotH
     const show = (v) => (fmt ? fmt(v) : v)
-    const tip = esc(JSON.stringify({ title: shortDay(d.day), rows: keys.map((k) => [labels[k] ?? k, show(d[k] || 0)]), total: keys.length > 1 ? show(total) : undefined }))
+    const rows = keys.map((k) => {
+      const v = d[k] || 0
+      return [labels[k] ?? k, chartCostText(v, show, d.hasUnpriced === true, costMode && k === 'costUsd')]
+    })
+    const tip = esc(JSON.stringify({ title: shortDay(d.day), rows, total: keys.length > 1 ? show(total) : undefined }))
     body += `<g class="mark" data-tip="${tip}">`
     body += `<rect x="${x - (slot - barW) / 2}" y="${top}" width="${slot}" height="${plotH}" class="hit"/>`
     if (h > 0) {
@@ -968,6 +987,7 @@ function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id =
 // but every slot gets its own mark so a full day of 96 tiny bars stays hoverable.
 function quarterHourBars(buckets, { keys = TOKEN_KEYS, width = 720, height = 190, id = 'qh', colors = TOKEN_COLORS, labels = TOKEN_LABELS, fmt = null } = {}) {
   const label = 'Usage by quarter hour'
+  const costMode = keys.includes('costUsd')
   if (!buckets?.length) return empty(width, height, label)
   const top = 18
   const bottom = 18
@@ -979,7 +999,7 @@ function quarterHourBars(buckets, { keys = TOKEN_KEYS, width = 720, height = 190
   const rows = buckets.map((b) => keys.map((k) => val(b, k)))
   const totals = rows.map((r) => r.reduce((s, v) => s + v, 0))
   const max = Math.max(...totals)
-  if (max <= 0) return empty(width, height, label)
+  if (max <= 0) return empty(width, height, label, costMode && chartAnyUsage(buckets) ? 'No priced usage yet' : 'No usage yet')
   const show = (v) => (fmt ? fmt(v) : v)
   const n = buckets.length
   const slot = width / n
@@ -1001,7 +1021,13 @@ function quarterHourBars(buckets, { keys = TOKEN_KEYS, width = 720, height = 190
     const start = slotTime(b, i)
     const end = start + 15
     const title = `${hhmm(Math.min(start, 1440))}–${hhmm(Math.min(end, 1440))}`
-    const payload = { title, rows: keys.map((k, j) => [labels[k] ?? k, show(rows[i][j])]) }
+    const payload = {
+      title,
+      rows: keys.map((k, j) => {
+        const v = rows[i][j]
+        return [labels[k] ?? k, chartCostText(v, show, b.hasUnpriced === true, costMode && k === 'costUsd')]
+      }),
+    }
     if (keys.length > 1) payload.total = show(total)
     const tip = esc(JSON.stringify(payload))
     body += `<g class="mark" data-tip="${tip}">`
@@ -1718,6 +1744,11 @@ function money(n) {
   const v = Number(n) || 0
   return '$' + (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2))
 }
+// Chart slot values can be positive yet round to $0.00; show they are tiny rather than free.
+function moneySlot(n) {
+  const v = Number(n) || 0
+  return v > 0 && v < 0.01 ? '<$0.01' : money(v)
+}
 // One decimal, never rounding up to 100.0% unless it is exactly 100%.
 function pct1(x) {
   const v = (Number(x) || 0) * 100
@@ -2098,8 +2129,8 @@ function render() {
   const isCost = state.metric === 'cost'
   if (isCost) {
     $('daily-sub').textContent = 'Estimated cost by day, at API list prices.'
-    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: money, width: widthOf('daily'), height: 190 })
-    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(t.costUsd))
+    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width: widthOf('daily'), height: 190 })
+    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(t.costUsd) + (t.hasUnpriced ? '+' : ''))
   } else {
     $('daily-sub').textContent = includeCache ? 'Input, output, cache read and cache write by day.' : 'Input and output by day (cache tokens left out of every total).'
     $('daily').innerHTML = stackedBars(r.daily, { keys, width: widthOf('daily'), height: 190 })
@@ -2137,8 +2168,8 @@ function renderQuarterHour(r, keys, isCost, widthOf) {
   const width = widthOf('quarter-hour', 720)
   if (isCost) {
     $('quarter-hour-sub').textContent = `Estimated cost per 15-minute slice of the local day.${summed}`
-    $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: money, width, height: 190, id: 'qh' })
-    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(r.totals.costUsd))
+    $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width, height: 190, id: 'qh' })
+    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(r.totals.costUsd) + (r.totals.hasUnpriced ? '+' : ''))
   } else {
     const includeCache = r.includeCache ?? state.cache
     $('quarter-hour-sub').textContent = `${includeCache ? 'Input, output, cache read and cache write per 15-minute slice of the local day.' : 'Input and output per 15-minute slice of the local day.'}${summed}`

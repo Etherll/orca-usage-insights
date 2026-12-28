@@ -114,7 +114,7 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
   const daily = [];
   for (let day = startDay; day <= endDay; day++) {
     const b = dayOf(day);
-    daily.push({ day: dayKey(day), input: b.input, output: b.output, cacheRead: b.cacheRead, cacheWrite: b.cacheWrite, total: b.total, costUsd: b.costUsd });
+    daily.push({ day: dayKey(day), input: b.input, output: b.output, cacheRead: b.cacheRead, cacheWrite: b.cacheWrite, total: b.total, costUsd: b.costUsd, hasUnpriced: b.unpricedTurns > 0 });
   }
 
   let peakDay = null;
@@ -196,7 +196,7 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
     seriesByProvider,
     calendar,
     punchCard,
-    byQuarterHour: byQuarterHour.map((b) => ({ minute: b.minute, label: b.label, ...tokenFields(b), costUsd: b.costUsd })),
+    byQuarterHour: byQuarterHour.map((b) => ({ minute: b.minute, label: b.label, ...tokenFields(b), costUsd: b.costUsd, hasUnpriced: b.unpricedTurns > 0 })),
     // Date x model rows, newest day first, then provider and model.
     byDayModel: [...dayModels]
       .flatMap(([, byModel]) => [...byModel.values()])

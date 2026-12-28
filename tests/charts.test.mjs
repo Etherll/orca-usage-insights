@@ -214,6 +214,40 @@ test('quarterHourBars falls back to index*15 for missing minutes and tolerates n
   assert.equal(tips[1].rows[0][1], 7)
 })
 
+test('cost charts flag unpriced turns instead of showing them as free', () => {
+  const money = (v) => `$${Number(v).toFixed(2)}`
+  const cost = { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: money }
+  const buckets = qhDay().map((b) => ({ ...b, hasUnpriced: false }))
+  buckets[4] = { ...buckets[4], input: 1000, output: 0, total: 1000, costUsd: 1.5, hasUnpriced: true }
+  buckets[5] = { ...buckets[5], input: 5000, output: 0, total: 5000, costUsd: 0, hasUnpriced: true }
+  const s = quarterHourBars(buckets, cost)
+  wellFormed(s)
+  const tips = tipsOf(s)
+  assert.deepEqual(tips[4].rows, [['Cost', '$1.50+']], 'priced and unpriced turns in one slot')
+  assert.deepEqual(tips[5].rows, [['Cost', 'unpriced']], 'unpriced-only slot')
+  assert.deepEqual(tipsOf(quarterHourBars(buckets))[4].rows[0], ['Input', 1000], 'tokens mode ignores the cost flag')
+
+  const onlyUnpriced = quarterHourBars([buckets[5]], cost)
+  wellFormed(onlyUnpriced)
+  assert.match(onlyUnpriced, /No priced usage yet/)
+  assert.doesNotMatch(onlyUnpriced, /No usage yet/)
+
+  const daily = [
+    { day: '2026-10-28', input: 1000, output: 0, cacheRead: 0, cacheWrite: 0, total: 1000, costUsd: 1.5, hasUnpriced: true },
+    { day: '2026-10-29', input: 5000, output: 0, cacheRead: 0, cacheWrite: 0, total: 5000, costUsd: 0, hasUnpriced: true },
+  ]
+  const ds = stackedBars(daily, cost)
+  wellFormed(ds)
+  assert.deepEqual(tipsOf(ds).map((t) => t.rows), [[['Cost', '$1.50+']], [['Cost', 'unpriced']]])
+  const dailyOnlyUnpriced = stackedBars([daily[1]], cost)
+  wellFormed(dailyOnlyUnpriced)
+  assert.match(dailyOnlyUnpriced, /No priced usage yet/)
+  assert.doesNotMatch(dailyOnlyUnpriced, /No usage yet/)
+  const dailyTokens = stackedBars(daily)
+  wellFormed(dailyTokens)
+  assert.deepEqual(tipsOf(dailyTokens)[1].rows[0], ['Input', 5000], 'tokens mode ignores the cost flag')
+})
+
 test('stackedBars labels each of 7 days with its weekday', () => {
   const days = ['2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02', '2026-11-03']
   const s = stackedBars(days.map((d, i) => day(d, i + 1)), { width: 900 })

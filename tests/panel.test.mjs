@@ -10,11 +10,16 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 function sampleReport(range = '7d', includeCache = false) {
   const daily = Array.from({ length: 7 }, (_, i) => ({ day: `2026-10-${String(28 + i).padStart(2, '0')}`.replace('2026-10-32', '2026-11-01').replace('2026-10-33', '2026-11-02').replace('2026-10-34', '2026-11-03'), input: 1000 * i, output: 500 * i, cacheRead: 9000 * i, cacheWrite: 300 * i, total: 10800 * i, costUsd: i }))
   const pad = (n) => String(n).padStart(2, '0')
-  const busy = { 9: { input: 1200, output: 300, cacheRead: 5000, cacheWrite: 200, costUsd: 0.42 }, 40: { input: 800, output: 200, cacheRead: 4000, cacheWrite: 100, costUsd: 1.5 } }
+  // The three busy slots add up to the report totals below, so a legend/bar mismatch would show.
+  const busy = {
+    9: { input: 1200, output: 300, cacheRead: 5000, cacheWrite: 200, costUsd: 0.42 },
+    40: { input: 800, output: 200, cacheRead: 4000, cacheWrite: 100, costUsd: 1.5 },
+    60: { input: 19000, output: 10000, cacheRead: 180000, cacheWrite: 6000, costUsd: 19.08 },
+  }
   const byQuarterHour = Array.from({ length: 96 }, (_, i) => {
     const minute = i * 15
     const s = busy[i] || { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 }
-    return { minute, label: `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`, ...s, total: s.input + s.output + (includeCache ? s.cacheRead + s.cacheWrite : 0) }
+    return { minute, label: `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`, ...s, total: s.input + s.output + (includeCache ? s.cacheRead + s.cacheWrite : 0), hasUnpriced: false }
   })
   const report = {
     includeCache, startDate: '2026-10-28', endDate: '2026-11-03', models: ['claude-opus-5-5', 'gpt-5-codex'],
@@ -249,7 +254,7 @@ test('15-minute usage switches to cost and respects the cache-token switch', asy
   // Cost: the same chart in dollars.
   click('metric', { metric: 'cost' })
   assert.equal(get('quarter-hour-sub').textContent, 'Estimated cost per 15-minute slice of the local day. Summed across 7 days.')
-  assert.match(get('quarter-hour-legend').innerHTML, /Cost <span class="v">\$21\.00<\/span>/)
+  assert.match(get('quarter-hour-legend').innerHTML, /Cost <span class="v">\$21\.00\+<\/span>/)
   const costHtml = get('quarter-hour').innerHTML
   assert.notEqual(costHtml, tokensHtml)
   assert.match(costHtml, /<svg/)
@@ -273,6 +278,38 @@ test('15-minute usage switches to cost and respects the cache-token switch', asy
   assert.match(cacheHtml, /class="mark"/)
   assert.match(cacheHtml, /Cache read/)
   assert.match(cacheHtml, /Cache write/)
+})
+
+test('sample report quarter-hour buckets add up to its totals', () => {
+  for (const includeCache of [false, true]) {
+    const r = sampleReport('7d', includeCache)
+    const sum = (k) => r.byQuarterHour.reduce((s, b) => s + b[k], 0)
+    for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'total', 'costUsd']) assert.ok(Math.abs(sum(k) - r.totals[k]) < 1e-9, `${k} includeCache=${includeCache}`)
+    assert.equal(r.byQuarterHour.length, 96)
+  }
+})
+
+test('cost mode marks unpriced slots and sub-cent bars, and the Daily legend flags unpriced', async () => {
+  const { get, click } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    const q = report.byQuarterHour.map((b) => ({ ...b, hasUnpriced: false }))
+    q[9] = { ...q[9], input: 5000, output: 0, cacheRead: 0, cacheWrite: 0, total: 5000, costUsd: 0, hasUnpriced: true }
+    q[40] = { ...q[40], input: 100, output: 0, cacheRead: 0, cacheWrite: 0, total: 100, costUsd: 0.004 }
+    report.byQuarterHour = q
+    report.daily[6] = { ...report.daily[6], costUsd: 0.004, hasUnpriced: false }
+    report.daily[5] = { ...report.daily[5], costUsd: 0, hasUnpriced: true }
+    report.totals = { ...report.totals, costUsd: 0.004, hasUnpriced: true }
+    return report
+  })
+  click('metric', { metric: 'cost' })
+  assert.match(get('quarter-hour-legend').innerHTML, /Cost <span class="v">\$0\.00\+<\/span>/)
+  const costHtml = get('quarter-hour').innerHTML
+  assert.match(costHtml, /unpriced/, 'an unpriced-only slot says so in its tooltip')
+  assert.match(costHtml, /&lt;\$0\.01/, 'a positive sub-cent bar is not shown as free')
+  const dailyHtml = get('daily').innerHTML
+  assert.match(dailyHtml, /&lt;\$0\.01/)
+  assert.match(dailyHtml, /unpriced/, 'an unpriced day says so in its tooltip')
+  assert.match(get('daily-legend').innerHTML, /Cost <span class="v">\$0\.00\+<\/span>/)
 })
 
 test('15-minute usage copes with a report that has no buckets and a single local day', async () => {

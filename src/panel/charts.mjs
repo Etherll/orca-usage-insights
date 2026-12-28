@@ -43,14 +43,29 @@ function svg(w, h, body, label) {
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`
 }
 
-function empty(w, h, label) {
-  return svg(w, h, `<text x="${w / 2}" y="${h / 2}" class="t-muted" text-anchor="middle" dominant-baseline="middle">No usage yet</text>`, label)
+function empty(w, h, label, text = 'No usage yet') {
+  return svg(w, h, `<text x="${w / 2}" y="${h / 2}" class="t-muted" text-anchor="middle" dominant-baseline="middle">${esc(text)}</text>`, label)
+}
+
+// True when a row has any token activity, priced or not; lets a cost chart tell "no priced
+// usage" apart from "no usage at all".
+const chartPositive = (v) => {
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0
+}
+const chartAnyUsage = (rows) => rows.some((r) => r.hasUnpriced === true || chartPositive(r.input) || chartPositive(r.output) || chartPositive(r.cacheRead) || chartPositive(r.cacheWrite) || chartPositive(r.costUsd))
+
+// A cost value in a row that also holds unpriced turns: '$x+' when priced turns exist, else 'unpriced'.
+const chartCostText = (value, show, unpriced, usesCost) => {
+  if (!usesCost || !unpriced) return show(value)
+  return value > 0 ? `${show(value)}+` : 'unpriced'
 }
 
 // Daily stacked bars. Segments stack bottom-up in `keys` order with a 2px surface gap,
 // the bar's top is rounded via a clip path, and every bar carries a tooltip payload.
 export function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id = 'sb', colors = TOKEN_COLORS, labels = TOKEN_LABELS, fmt = null } = {}) {
   const label = 'Daily usage'
+  const costMode = keys.includes('costUsd')
   if (!daily?.length) return empty(width, height, label)
   const withWeekday = daily.length <= 14
   const top = 18
@@ -58,7 +73,7 @@ export function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 17
   const plotH = height - top - bottom
   const totals = daily.map((d) => keys.reduce((s, k) => s + (d[k] || 0), 0))
   const max = Math.max(...totals)
-  if (max <= 0) return empty(width, height, label)
+  if (max <= 0) return empty(width, height, label, costMode && chartAnyUsage(daily) ? 'No priced usage yet' : 'No usage yet')
   const slot = width / daily.length
   // Bars take most of their slot so few-day ranges don't look sparse; capped so 1–2 days stay sane.
   const barW = Math.max(2, Math.min(96, slot * (slot > 40 ? 0.62 : 0.72)))
@@ -71,7 +86,11 @@ export function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 17
     const total = totals[i]
     const h = (total / max) * plotH
     const show = (v) => (fmt ? fmt(v) : v)
-    const tip = esc(JSON.stringify({ title: shortDay(d.day), rows: keys.map((k) => [labels[k] ?? k, show(d[k] || 0)]), total: keys.length > 1 ? show(total) : undefined }))
+    const rows = keys.map((k) => {
+      const v = d[k] || 0
+      return [labels[k] ?? k, chartCostText(v, show, d.hasUnpriced === true, costMode && k === 'costUsd')]
+    })
+    const tip = esc(JSON.stringify({ title: shortDay(d.day), rows, total: keys.length > 1 ? show(total) : undefined }))
     body += `<g class="mark" data-tip="${tip}">`
     body += `<rect x="${x - (slot - barW) / 2}" y="${top}" width="${slot}" height="${plotH}" class="hit"/>`
     if (h > 0) {
@@ -103,6 +122,7 @@ export function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 17
 // but every slot gets its own mark so a full day of 96 tiny bars stays hoverable.
 export function quarterHourBars(buckets, { keys = TOKEN_KEYS, width = 720, height = 190, id = 'qh', colors = TOKEN_COLORS, labels = TOKEN_LABELS, fmt = null } = {}) {
   const label = 'Usage by quarter hour'
+  const costMode = keys.includes('costUsd')
   if (!buckets?.length) return empty(width, height, label)
   const top = 18
   const bottom = 18
@@ -114,7 +134,7 @@ export function quarterHourBars(buckets, { keys = TOKEN_KEYS, width = 720, heigh
   const rows = buckets.map((b) => keys.map((k) => val(b, k)))
   const totals = rows.map((r) => r.reduce((s, v) => s + v, 0))
   const max = Math.max(...totals)
-  if (max <= 0) return empty(width, height, label)
+  if (max <= 0) return empty(width, height, label, costMode && chartAnyUsage(buckets) ? 'No priced usage yet' : 'No usage yet')
   const show = (v) => (fmt ? fmt(v) : v)
   const n = buckets.length
   const slot = width / n
@@ -136,7 +156,13 @@ export function quarterHourBars(buckets, { keys = TOKEN_KEYS, width = 720, heigh
     const start = slotTime(b, i)
     const end = start + 15
     const title = `${hhmm(Math.min(start, 1440))}–${hhmm(Math.min(end, 1440))}`
-    const payload = { title, rows: keys.map((k, j) => [labels[k] ?? k, show(rows[i][j])]) }
+    const payload = {
+      title,
+      rows: keys.map((k, j) => {
+        const v = rows[i][j]
+        return [labels[k] ?? k, chartCostText(v, show, b.hasUnpriced === true, costMode && k === 'costUsd')]
+      }),
+    }
     if (keys.length > 1) payload.total = show(total)
     const tip = esc(JSON.stringify(payload))
     body += `<g class="mark" data-tip="${tip}">`

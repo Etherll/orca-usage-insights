@@ -98,18 +98,46 @@ test('selectRecords slots are the local hour of the week', () => {
   }
 });
 
-test('selectRecords quarters are the local 15-minute slot of the day', () => {
-  const offsets = [0, 7 * 60_000, 14 * 60_000 + 59_999, 15 * 60_000, 9 * 3_600_000 + 44 * 60_000 + 1, 23 * 3_600_000 + 59 * 60_000 + 59_999];
-  const records = [];
-  for (const day of [0, 1, 2]) {
-    for (const offset of offsets) records.push({ provider: 'claude', ts: new Date(Date.UTC(2026, 9, 20 + day) + offset).toISOString(), sessionId: 's' });
-  }
-  const { rows, quarters, count } = selectRecords(records, { range: 'all', now: new Date('2026-11-01T00:00:00Z') });
-  assert.equal(count, records.length);
-  for (let k = 0; k < count; k++) {
-    const { ts } = records[rows[k]];
-    const date = new Date(ts);
-    assert.equal(quarters[k], Math.floor((date.getHours() * 60 + date.getMinutes()) / 15), ts);
-    assert.ok(quarters[k] >= 0 && quarters[k] < 96, ts);
+test('selectRecords quarters are the local 15-minute slot across zones and DST', () => {
+  const saved = process.env.TZ;
+  // UTC, US, EU, half-hour DST (Lord Howe), half-hour (+5:30), 45-minute (+5:45), 45-minute DST (Chatham) and -3:30.
+  const zones = ['UTC', 'America/New_York', 'Europe/London', 'Australia/Lord_Howe', 'Asia/Kolkata', 'Asia/Kathmandu', 'Pacific/Chatham', 'America/St_Johns'];
+  // Ordinary days plus the DST changes in the US, EU and Australia.
+  const starts = [Date.UTC(2026, 2, 7), Date.UTC(2026, 2, 28), Date.UTC(2026, 3, 4), Date.UTC(2026, 5, 15), Date.UTC(2026, 9, 3), Date.UTC(2026, 9, 24), Date.UTC(2026, 10, 0)];
+  try {
+    for (const zone of zones) {
+      process.env.TZ = zone;
+      const records = [];
+      for (const start of starts) {
+        for (let m = 0; m < 48 * 60; m += 37) {
+          // Exactly 00:00 for m = 0, then 00:37:11, 01:14:11, and so on.
+          const offset = m === 0 ? 0 : m * 60_000 + 11_000;
+          records.push({ provider: 'claude', ts: new Date(start + offset).toISOString(), sessionId: 's' });
+        }
+      }
+      const { rows, quarters, count } = selectRecords(records, { range: 'all', now: new Date('2027-01-01T00:00:00Z') });
+      assert.equal(count, records.length);
+      for (let k = 0; k < count; k++) {
+        const { ts } = records[rows[k]];
+        const date = new Date(ts);
+        assert.equal(quarters[k], Math.floor((date.getHours() * 60 + date.getMinutes()) / 15), `${zone} ${ts}`);
+        assert.ok(quarters[k] >= 0 && quarters[k] < 96, `${zone} ${ts}`);
+      }
+      if (zone === 'America/New_York') {
+        // Autumn: both 01:05 wall-clock instants map to the 01:00 slot. Spring: 01:45 is followed by 03:00.
+        const dst = [
+          { ts: '2026-11-01T05:05:00.000Z', quarter: 4 },
+          { ts: '2026-11-01T06:05:00.000Z', quarter: 4 },
+          { ts: '2026-03-08T06:45:00.000Z', quarter: 7 },
+          { ts: '2026-03-08T07:00:00.000Z', quarter: 12 },
+        ];
+        const selected = selectRecords(dst.map((d) => ({ provider: 'claude', ts: d.ts, sessionId: 'dst' })), { range: 'all', now: new Date('2027-01-01T00:00:00Z') });
+        assert.equal(selected.count, dst.length);
+        for (let k = 0; k < selected.count; k++) assert.equal(selected.quarters[k], dst[selected.rows[k]].quarter, dst[selected.rows[k]].ts);
+      }
+    }
+  } finally {
+    if (saved === undefined) delete process.env.TZ;
+    else process.env.TZ = saved;
   }
 });

@@ -41,6 +41,7 @@ test('cost is priced per model; unpriced models are flagged and never priced', (
   const priced = build([rec(ago(0), { model: 'claude-opus-5-5', input: 1_000_000 })]);
   assert.equal(priced.totals.costUsd, 4);
   assert.equal(priced.totals.hasUnpriced, false);
+  assert.equal(priced.daily.at(-1).hasUnpriced, false);
 
   const mixed = build([
     rec(ago(0), { model: 'claude-opus-5-5', input: 1_000_000 }),
@@ -58,6 +59,9 @@ test('cost is priced per model; unpriced models are flagged and never priced', (
   assert.equal(onlyUnpriced.totals.costUsd, 0);
   assert.equal(onlyUnpriced.totals.hasUnpriced, true);
   assert.equal(onlyUnpriced.daily.at(-1).costUsd, 0);
+  assert.equal(onlyUnpriced.daily.at(-1).hasUnpriced, true);
+  assert.equal(mixed.daily.at(-1).hasUnpriced, true);
+  assert.equal(mixed.daily.at(-2).hasUnpriced, false);
 });
 
 test('7d daily is zero-filled, ascending and bounded by the window', () => {
@@ -586,6 +590,7 @@ test('byQuarterHour is 96 zero-filled local slots in ascending order', () => {
       cacheWrite: 0,
       total: 0,
       costUsd: 0,
+      hasUnpriced: false,
     });
   }
   assert.equal(r.byQuarterHour[0].label, '00:00');
@@ -691,6 +696,9 @@ test('byQuarterHour costUsd sums priced records and stays 0 when none are priced
   assert.equal(r.byQuarterHour[15 * 4].costUsd, 0);
   assert.equal(r.byQuarterHour[15 * 4].total, 500);
   assert.equal(r.byQuarterHour[0].costUsd, 0);
+  assert.equal(r.byQuarterHour[14 * 4].hasUnpriced, true, 'a slot mixing priced and unpriced turns is flagged');
+  assert.equal(r.byQuarterHour[15 * 4].hasUnpriced, true, 'an unpriced-only slot is flagged');
+  assert.equal(r.byQuarterHour[0].hasUnpriced, false, 'an empty slot is not flagged');
   assert.equal(r.byQuarterHour.reduce((s, b) => s + b.costUsd, 0), r.totals.costUsd);
 });
 

@@ -13,6 +13,11 @@ function money(n) {
   const v = Number(n) || 0
   return '$' + (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2))
 }
+// Chart slot values can be positive yet round to $0.00; show they are tiny rather than free.
+function moneySlot(n) {
+  const v = Number(n) || 0
+  return v > 0 && v < 0.01 ? '<$0.01' : money(v)
+}
 // One decimal, never rounding up to 100.0% unless it is exactly 100%.
 function pct1(x) {
   const v = (Number(x) || 0) * 100
@@ -393,8 +398,8 @@ export function render() {
   const isCost = state.metric === 'cost'
   if (isCost) {
     $('daily-sub').textContent = 'Estimated cost by day, at API list prices.'
-    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: money, width: widthOf('daily'), height: 190 })
-    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(t.costUsd))
+    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width: widthOf('daily'), height: 190 })
+    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(t.costUsd) + (t.hasUnpriced ? '+' : ''))
   } else {
     $('daily-sub').textContent = includeCache ? 'Input, output, cache read and cache write by day.' : 'Input and output by day (cache tokens left out of every total).'
     $('daily').innerHTML = stackedBars(r.daily, { keys, width: widthOf('daily'), height: 190 })
@@ -432,8 +437,8 @@ function renderQuarterHour(r, keys, isCost, widthOf) {
   const width = widthOf('quarter-hour', 720)
   if (isCost) {
     $('quarter-hour-sub').textContent = `Estimated cost per 15-minute slice of the local day.${summed}`
-    $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: money, width, height: 190, id: 'qh' })
-    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(r.totals.costUsd))
+    $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width, height: 190, id: 'qh' })
+    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(r.totals.costUsd) + (r.totals.hasUnpriced ? '+' : ''))
   } else {
     const includeCache = r.includeCache ?? state.cache
     $('quarter-hour-sub').textContent = `${includeCache ? 'Input, output, cache read and cache write per 15-minute slice of the local day.' : 'Input and output per 15-minute slice of the local day.'}${summed}`
