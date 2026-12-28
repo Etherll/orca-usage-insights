@@ -34,6 +34,7 @@ The panel reads your Claude Code, Codex and Pi transcripts, the local OpenCode a
 
 * **Totals** for today, 7 days, 30 days, 90 days, everything or dates you pick: tokens, estimated cost, today, cache hit rate, sessions and your streak.
 * **Daily charts** of tokens or cost, per token type and per provider.
+* **A 15-minute usage chart** of tokens or cost in 15-minute slices of the local day, so you can see when in the day your usage clusters.
 * **A 26-week activity calendar** and a weekday by hour chart of when you work.
 * **Rankings** by model, project and machine, the **10 most expensive sessions** in range, and a sortable **Date × model** table with exact input, output and cache token counts.
 * **A Breakdown view** that shows what your spend went on, down to the file or command ([more below](#breakdown)).
@@ -41,7 +42,7 @@ The panel reads your Claude Code, Codex and Pi transcripts, the local OpenCode a
 
 It updates a few seconds after an agent finishes a turn, so the numbers keep up while you work.
 
-**7d** is the default range; **Default range** in **Settings → Plugins → Usage Insights** changes it. **Today** is the current local day from midnight, not the last 24 hours. **Custom** takes a start and end date (both included, in local time; pick the same date twice for one day). The calendar and streak keep their full history whatever the range.
+**7d** is the default range; **Default range** in **Settings → Plugins → Usage Insights** changes it. **Today** is the current local day from midnight, not the last 24 hours. **Custom** takes a start and end date (both included, in local time; pick the same date twice for one day). The **15-minute usage** chart bins usage into the 96 local-time 15-minute slices of the day and sums them over the selected range, so pick **Today** or one custom date to see a single day's slices. The calendar and streak keep their full history whatever the range.
 
 One **Filters** menu narrows it down: only sessions that ran in an Orca worktree, one provider, one or more models, or one machine. By default, token totals, shares, charts and the status bar exclude cache reads and writes. Turn on **Filters → Include cache tokens** to count them in the panel. Estimated cost always includes cache reads and writes, and the cache counts, hit rate and savings stay the same. A model selection is a fixed list, so a model that shows up later is only included under **All models**.
 

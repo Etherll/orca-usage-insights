@@ -1,5 +1,5 @@
 // Panel controller: asks the worker for a Report and renders it. Knows nothing about transcripts.
-import { stackedBars, calendarHeatmap, punchCard, donut, hBars, sparkline, areaTrend, segmentBar, providerColor, compact, esc, TOKEN_KEYS, TOKEN_LABELS, TOKEN_COLORS, PROVIDER_LABELS } from './charts.mjs'
+import { stackedBars, quarterHourBars, calendarHeatmap, punchCard, donut, hBars, sparkline, areaTrend, segmentBar, providerColor, compact, esc, TOKEN_KEYS, TOKEN_LABELS, TOKEN_COLORS, PROVIDER_LABELS } from './charts.mjs'
 import { pixelBanner } from './art.mjs'
 import { headline, tree, findings, notAnalysed, legend, priceLine, syncBody, changedSyncRows, adviceCard } from './breakdown.js'
 import { DEFAULT_INCLUDE_CACHE, normalizeQuery, localDay, dayKey, MIN_USAGE_DATE, RANGE_DAYS } from '../core/query.mjs'
@@ -400,6 +400,7 @@ export function render() {
     $('daily').innerHTML = stackedBars(r.daily, { keys, width: widthOf('daily'), height: 190 })
     $('daily-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], TOKEN_LABELS[k], compact(t[k]))).join('')
   }
+  renderQuarterHour(r, keys, isCost, widthOf)
   renderOverview(r, keys, widthOf)
   renderBreakdown(r)
   renderTopSessions(r)
@@ -416,6 +417,29 @@ export function render() {
   $('mix-legend').innerHTML = segs.map((s) => legendItem(s.color, s.label, `${compact(s.value)} · ${shownTotal ? ((s.value / shownTotal) * 100).toFixed(1) : '0.0'}%`)).join('')
 
   $('projects').innerHTML = hBars(r.byProject.map((p) => ({ label: p.project, value: p.total })), { width: widthOf('projects') })
+}
+
+// Usage in the 96 local-time 15-minute slices of a day, summed over the selected range.
+// A report without the field still draws the chart's empty state.
+function renderQuarterHour(r, keys, isCost, widthOf) {
+  const buckets = Array.isArray(r.byQuarterHour) ? r.byQuarterHour : []
+  let days = 0
+  if (r.startDate && r.endDate) {
+    const utc = (d) => { const [y, m, day] = String(d).split('-').map(Number); return Date.UTC(y, m - 1, day) }
+    days = Math.round((utc(r.endDate) - utc(r.startDate)) / 86400000) + 1
+  }
+  const summed = days > 1 ? ` Summed across ${days} days.` : ''
+  const width = widthOf('quarter-hour', 720)
+  if (isCost) {
+    $('quarter-hour-sub').textContent = `Estimated cost per 15-minute slice of the local day.${summed}`
+    $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: money, width, height: 190, id: 'qh' })
+    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(r.totals.costUsd))
+  } else {
+    const includeCache = r.includeCache ?? state.cache
+    $('quarter-hour-sub').textContent = `${includeCache ? 'Input, output, cache read and cache write per 15-minute slice of the local day.' : 'Input and output per 15-minute slice of the local day.'}${summed}`
+    $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys, width, height: 190, id: 'qh' })
+    $('quarter-hour-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], TOKEN_LABELS[k], compact(r.totals[k]))).join('')
+  }
 }
 
 // Provider split, smoothed trend, totals strip and the one-line token-type bar.

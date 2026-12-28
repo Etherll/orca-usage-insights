@@ -97,3 +97,19 @@ test('selectRecords slots are the local hour of the week', () => {
     assert.equal(slots[k], date.getDay() * 24 + date.getHours(), ts);
   }
 });
+
+test('selectRecords quarters are the local 15-minute slot of the day', () => {
+  const offsets = [0, 7 * 60_000, 14 * 60_000 + 59_999, 15 * 60_000, 9 * 3_600_000 + 44 * 60_000 + 1, 23 * 3_600_000 + 59 * 60_000 + 59_999];
+  const records = [];
+  for (const day of [0, 1, 2]) {
+    for (const offset of offsets) records.push({ provider: 'claude', ts: new Date(Date.UTC(2026, 9, 20 + day) + offset).toISOString(), sessionId: 's' });
+  }
+  const { rows, quarters, count } = selectRecords(records, { range: 'all', now: new Date('2026-11-01T00:00:00Z') });
+  assert.equal(count, records.length);
+  for (let k = 0; k < count; k++) {
+    const { ts } = records[rows[k]];
+    const date = new Date(ts);
+    assert.equal(quarters[k], Math.floor((date.getHours() * 60 + date.getMinutes()) / 15), ts);
+    assert.ok(quarters[k] >= 0 && quarters[k] < 96, ts);
+  }
+});

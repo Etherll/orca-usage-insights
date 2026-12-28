@@ -8,8 +8,10 @@ export { dayKey };
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+const QUARTER_MS = 900_000;
 
-// `slots` is the local hour of the week (0 is Sunday 00:00). `hostNames[id + 1]` is 'local' for no host.
+// `slots` is the local hour of the week (0 is Sunday 00:00). `quarters` is the local 15-minute slot
+// of the day (0 is 00:00-00:15). `hostNames[id + 1]` is 'local' for no host.
 // `allProviders` and `allHosts` are before filtering; `allModels` is after every filter but `models`.
 // Rows run to today whatever the range, so streaks and the calendar see every day; the range is
 // startDay..endDay. For 'all', `startDay` is the earliest kept day, or today. 'custom' takes
@@ -50,6 +52,7 @@ export function selectRecords(records, { range, startDate, endDate, models, now 
   const rows = new Int32Array(length);
   const days = new Int32Array(length);
   const slots = new Uint8Array(length);
+  const quarters = new Uint8Array(length);
   const { provider, host, cwd, ms, model } = table;
   let count = 0;
   let earliest = today;
@@ -88,12 +91,14 @@ export function selectRecords(records, { range, startDate, endDate, models, now 
     // Day 0 (1970-01-01) was a Thursday.
     rows[count] = i;
     days[count] = day;
-    slots[count] = (((day + 4) % 7) + 7) % 7 * 24 + Math.floor((local - day * DAY_MS) / HOUR_MS);
+    const sinceMidnight = local - day * DAY_MS;
+    slots[count] = (((day + 4) % 7) + 7) % 7 * 24 + Math.floor(sinceMidnight / HOUR_MS);
+    quarters[count] = Math.floor(sinceMidnight / QUARTER_MS);
     count++;
   }
   const startDay = range === 'custom' ? parseDateDay(startDate) : range === 'all' ? earliest : today - (RANGE_DAYS.get(range) - 1);
   const endDay = range === 'custom' ? parseDateDay(endDate) : today;
-  return { table, rows, days, slots, count, hostNames, today, startDay, endDay, allProviders, allHosts, allModels, rowProviders };
+  return { table, rows, days, slots, quarters, count, hostNames, today, startDay, endDay, allProviders, allHosts, allModels, rowProviders };
 }
 
 // At a segment boundary ('/a/b' is not under '/a/bc'). Empty cwds never match; with no scope every cwd is in.

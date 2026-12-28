@@ -80,6 +80,7 @@ p { margin: 0; }
 
 svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
 #calendar svg.chart, #punch svg.chart { min-width: 300px; }
+#quarter-hour svg.chart { min-width: 720px; }
 #donut svg.chart { width: 132px; }
 .chart text { font: 10px system-ui, sans-serif; fill: var(--muted-fg); }
 .chart .t-faint { fill: var(--muted-fg); opacity: .65; font-size: 9px; }

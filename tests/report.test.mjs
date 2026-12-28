@@ -571,6 +571,129 @@ test('day model rows separate providers and count distinct sessions and turns', 
   assert.deepEqual(r.byDayModel.map((d) => [d.provider, d.model, d.total, d.sessions, d.turns]), [['claude', 'shared', 5, 1, 2], ['codex', 'shared', 9, 1, 1]]);
 });
 
+test('byQuarterHour is 96 zero-filled local slots in ascending order', () => {
+  const r = build([], '7d');
+  assert.equal(r.byQuarterHour.length, 96);
+  for (let q = 0; q < 96; q++) {
+    const hour = Math.floor(q / 4);
+    const minute = (q % 4) * 15;
+    assert.deepEqual(r.byQuarterHour[q], {
+      minute: q * 15,
+      label: `${pad(hour)}:${pad(minute)}`,
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      total: 0,
+      costUsd: 0,
+    });
+  }
+  assert.equal(r.byQuarterHour[0].label, '00:00');
+  assert.equal(r.byQuarterHour[1].label, '00:15');
+  assert.equal(r.byQuarterHour[95].minute, 1425);
+  assert.equal(r.byQuarterHour[95].label, '23:45');
+});
+
+test('byQuarterHour places records by local slot start, down to the millisecond', () => {
+  const r = build([
+    rec(new Date(2026, 10, 3, 0, 7), { input: 1 }),
+    rec(new Date(2026, 10, 3, 0, 14, 59, 999), { input: 2 }),
+    rec(new Date(2026, 10, 3, 0, 15), { input: 4 }),
+    rec(new Date(2026, 10, 3, 23, 59, 59, 999), { output: 8 }),
+  ]);
+  assert.equal(r.byQuarterHour[0].total, 3);
+  assert.equal(r.byQuarterHour[1].total, 4);
+  assert.equal(r.byQuarterHour[95].total, 8);
+  assert.equal(r.byQuarterHour.reduce((s, b) => s + b.total, 0), 15);
+  assert.equal(r.byQuarterHour.reduce((s, b) => s + b.input, 0), 7);
+  assert.equal(r.byQuarterHour.reduce((s, b) => s + b.output, 0), 8);
+});
+
+test('byQuarterHour sums the same local slot across every day in range', () => {
+  const r = build([
+    rec(new Date(2026, 10, 1, 9, 30), { input: 10 }),
+    rec(new Date(2026, 10, 3, 9, 44, 59), { input: 20 }),
+    rec(new Date(2026, 10, 2, 18, 0), { input: 100 }),
+  ]);
+  const at = (hour, minute) => r.byQuarterHour[hour * 4 + Math.floor(minute / 15)];
+  assert.equal(at(9, 30).label, '09:30');
+  assert.equal(at(9, 30).total, 30);
+  assert.equal(at(18, 0).total, 100);
+  assert.equal(r.byQuarterHour.reduce((s, b) => s + b.total, 0), r.totals.total);
+});
+
+test('byQuarterHour total follows includeCache while keeping raw components and costs', () => {
+  const records = [
+    rec(new Date(2026, 10, 3, 10, 5), { model: 'claude-sonnet-4-5', input: 2, output: 3, cacheRead: 100, cacheWrite: 20 }),
+    rec(new Date(2026, 10, 2, 10, 10), { model: 'claude-sonnet-4-5', input: 5, cacheRead: 500 }),
+  ];
+  const off = build(records);
+  const on = build(records, '7d', { includeCache: true });
+  const slot = (r) => r.byQuarterHour[10 * 4 + 0];
+  assert.deepEqual(
+    (({ input, output, cacheRead, cacheWrite, total }) => ({ input, output, cacheRead, cacheWrite, total }))(slot(off)),
+    { input: 7, output: 3, cacheRead: 600, cacheWrite: 20, total: 10 },
+  );
+  assert.equal(slot(on).total, 630);
+  assert.equal(slot(off).costUsd, slot(on).costUsd);
+  assert.equal(off.byQuarterHour.reduce((s, b) => s + b.total, 0), off.totals.total);
+  assert.equal(on.byQuarterHour.reduce((s, b) => s + b.total, 0), on.totals.total);
+});
+
+test('byQuarterHour ignores records outside the window and honours custom dates', () => {
+  const r = build(
+    [
+      rec(new Date(2026, 9, 31, 23, 59, 59, 999), { input: 100 }),
+      rec(new Date(2026, 10, 1, 23, 50), { input: 2 }),
+      rec(new Date(2026, 10, 2, 23, 50), { input: 3 }),
+      rec(new Date(2026, 10, 3, 23, 50), { input: 4 }),
+    ],
+    'custom',
+    { startDate: '2026-11-01', endDate: '2026-11-02' },
+  );
+  assert.equal(r.byQuarterHour[95].total, 5);
+  assert.equal(r.byQuarterHour[94].total, 0);
+  assert.equal(r.byQuarterHour.reduce((s, b) => s + b.total, 0), r.totals.total);
+
+  const week = build([rec(new Date(2026, 9, 27, 12, 0), { input: 40 }), rec(new Date(2026, 9, 28, 12, 0), { input: 50 })]);
+  assert.equal(week.byQuarterHour[48].total, 50);
+  assert.equal(week.byQuarterHour.reduce((s, b) => s + b.total, 0), 50);
+});
+
+test('byQuarterHour respects provider, model, host and scope filters like totals', () => {
+  const records = [
+    rec(new Date(2026, 10, 3, 8, 16), { model: 'claude-opus-5-5', input: 100, host: 'ssh:box', cwd: '/w/app' }),
+    rec(new Date(2026, 10, 3, 8, 20), { model: 'claude-opus-5-5', input: 1000, host: 'local', cwd: '/w/app' }),
+    rec(new Date(2026, 10, 3, 8, 25), { model: 'claude-sonnet-4-5', input: 200, host: 'ssh:box', cwd: '/elsewhere' }),
+    rec(new Date(2026, 10, 2, 8, 20), { provider: 'codex', model: 'gpt-5-codex', input: 300, host: 'ssh:box', cwd: '/w/app' }),
+  ];
+  const slot = (r) => r.byQuarterHour[8 * 4 + 1];
+  const byProvider = build(records, '7d', { providers: ['codex'] });
+  assert.equal(slot(byProvider).total, 300);
+  assert.equal(byProvider.byQuarterHour.reduce((s, b) => s + b.total, 0), byProvider.totals.total);
+
+  const byModel = build(records, '7d', { models: ['claude-opus-5-5'] });
+  assert.equal(slot(byModel).total, 1100);
+
+  const narrowed = build(records, '7d', { hosts: ['ssh:box'], scope: { roots: ['/w'] } });
+  assert.equal(slot(narrowed).total, 400);
+  assert.equal(narrowed.byQuarterHour.reduce((s, b) => s + b.total, 0), narrowed.totals.total);
+});
+
+test('byQuarterHour costUsd sums priced records and stays 0 when none are priced', () => {
+  const r = build([
+    rec(new Date(2026, 10, 3, 14, 0), { model: 'claude-opus-5-5', input: 1_000_000 }),
+    rec(new Date(2026, 10, 2, 14, 14), { provider: 'codex', model: 'gpt-5-codex', input: 999_999 }),
+    rec(new Date(2026, 10, 3, 15, 0), { provider: 'codex', model: 'gpt-5-codex', input: 500 }),
+  ]);
+  assert.equal(r.byQuarterHour[14 * 4].costUsd, 4);
+  assert.equal(r.byQuarterHour[14 * 4].total, 1_999_999);
+  assert.equal(r.byQuarterHour[15 * 4].costUsd, 0);
+  assert.equal(r.byQuarterHour[15 * 4].total, 500);
+  assert.equal(r.byQuarterHour[0].costUsd, 0);
+  assert.equal(r.byQuarterHour.reduce((s, b) => s + b.costUsd, 0), r.totals.costUsd);
+});
+
 test('pure report validates malformed date and model queries', () => {
   for (const extra of [{ range: 'custom', startDate: '2026-02-30', endDate: '2026-03-01' }, { range: 'custom', startDate: '2026-11-03', endDate: '2026-11-02' }, { range: 'custom', startDate: '2026-11-03', endDate: '2026-11-04' }, { models: [''] }, { models: null }, { includeCache: null }, { startDate: '2026-11-01' }]) assert.throws(() => buildReport([], { range: '7d', now: NOW, ...extra }));
 });

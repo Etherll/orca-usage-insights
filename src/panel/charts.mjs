@@ -99,6 +99,77 @@ export function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 17
   return svg(width, height, `<defs>${defs}</defs>${body}`, label)
 }
 
+// Usage per 15-minute slice of the local day. Same stacked-bar technique as stackedBars,
+// but every slot gets its own mark so a full day of 96 tiny bars stays hoverable.
+export function quarterHourBars(buckets, { keys = TOKEN_KEYS, width = 720, height = 190, id = 'qh', colors = TOKEN_COLORS, labels = TOKEN_LABELS, fmt = null } = {}) {
+  const label = 'Usage by quarter hour'
+  if (!buckets?.length) return empty(width, height, label)
+  const top = 18
+  const bottom = 18
+  const plotH = height - top - bottom
+  const val = (b, k) => {
+    const n = Number(b[k])
+    return Number.isFinite(n) ? n : 0
+  }
+  const rows = buckets.map((b) => keys.map((k) => val(b, k)))
+  const totals = rows.map((r) => r.reduce((s, v) => s + v, 0))
+  const max = Math.max(...totals)
+  if (max <= 0) return empty(width, height, label)
+  const show = (v) => (fmt ? fmt(v) : v)
+  const n = buckets.length
+  const slot = width / n
+  const barW = Math.max(2, Math.min(96, slot * (slot > 40 ? 0.62 : 0.72)))
+  const radius = Math.min(6, barW / 2)
+  const pad = (m) => `${String(m).padStart(2, '0')}`
+  const hhmm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
+  const slotTime = (b, i) => {
+    const m = Number(b.minute)
+    return Number.isFinite(m) ? Math.max(0, m) : i * 15
+  }
+  let defs = ''
+  let body = `<line x1="0" x2="${width}" y1="${top + plotH + 0.5}" y2="${top + plotH + 0.5}" class="axis"/>`
+  body += `<text x="0" y="11" class="t-muted">${esc(fmt ? fmt(max) : compact(max))}</text>`
+  buckets.forEach((b, i) => {
+    const x = i * slot + (slot - barW) / 2
+    const total = totals[i]
+    const h = (total / max) * plotH
+    const start = slotTime(b, i)
+    const end = start + 15
+    const title = `${hhmm(Math.min(start, 1440))}–${hhmm(Math.min(end, 1440))}`
+    const payload = { title, rows: keys.map((k, j) => [labels[k] ?? k, show(rows[i][j])]) }
+    if (keys.length > 1) payload.total = show(total)
+    const tip = esc(JSON.stringify(payload))
+    body += `<g class="mark" data-tip="${tip}">`
+    body += `<rect x="${i * slot}" y="${top}" width="${slot}" height="${plotH}" class="hit"/>`
+    if (h > 0) {
+      const cid = `${id}-c${i}`
+      defs += `<clipPath id="${cid}"><rect x="${x}" y="${top + plotH - h}" width="${barW}" height="${h + radius}" rx="${radius}"/></clipPath>`
+      body += `<g clip-path="url(#${cid})">`
+      let y = top + plotH
+      let drawn = 0
+      keys.forEach((k, j) => {
+        const v = rows[i][j]
+        if (v <= 0) return
+        const sh = (v / max) * plotH
+        y -= sh
+        const gap = drawn++ > 0 ? Math.min(2, sh / 2) : 0 // 2px surface gap between stacked segments
+        body += `<rect x="${x}" y="${y}" width="${barW}" height="${Math.max(0, sh - gap)}" fill="${colors[k] ?? 'var(--s1)'}"/>`
+      })
+      body += `</g>`
+    }
+    body += `</g>`
+  })
+  // A label every 3 hours: 0, 12, 24, ... 84 for a full day. The first starts at the left edge so
+  // its text (midnight) is not clipped; the rest sit centred under their slot.
+  for (let i = 0; i < n; i += 12) {
+    const text = buckets[i].label ?? hhmm(slotTime(buckets[i], i))
+    const anchor = i === 0 ? 'start' : 'middle'
+    const x = i === 0 ? 0 : (i * slot + slot / 2).toFixed(1)
+    body += `<text x="${x}" y="${top + plotH + 14}" class="t-muted" text-anchor="${anchor}">${esc(text)}</text>`
+  }
+  return svg(width, height, `<defs>${defs}</defs>${body}`, label)
+}
+
 // Rank-quantile buckets 1..4 over non-zero values; 0 stays level 0.
 export function levels(values) {
   const nz = values.filter((v) => v > 0).sort((a, b) => a - b)

@@ -9,6 +9,13 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 
 function sampleReport(range = '7d', includeCache = false) {
   const daily = Array.from({ length: 7 }, (_, i) => ({ day: `2026-10-${String(28 + i).padStart(2, '0')}`.replace('2026-10-32', '2026-11-01').replace('2026-10-33', '2026-11-02').replace('2026-10-34', '2026-11-03'), input: 1000 * i, output: 500 * i, cacheRead: 9000 * i, cacheWrite: 300 * i, total: 10800 * i, costUsd: i }))
+  const pad = (n) => String(n).padStart(2, '0')
+  const busy = { 9: { input: 1200, output: 300, cacheRead: 5000, cacheWrite: 200, costUsd: 0.42 }, 40: { input: 800, output: 200, cacheRead: 4000, cacheWrite: 100, costUsd: 1.5 } }
+  const byQuarterHour = Array.from({ length: 96 }, (_, i) => {
+    const minute = i * 15
+    const s = busy[i] || { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 }
+    return { minute, label: `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`, ...s, total: s.input + s.output + (includeCache ? s.cacheRead + s.cacheWrite : 0) }
+  })
   const report = {
     includeCache, startDate: '2026-10-28', endDate: '2026-11-03', models: ['claude-opus-5-5', 'gpt-5-codex'],
     byDayModel: [
@@ -19,6 +26,7 @@ function sampleReport(range = '7d', includeCache = false) {
     totals: { input: 21000, output: 10500, cacheRead: 189000, cacheWrite: 6300, total: 226800, costUsd: 21, hasUnpriced: true, sessions: 3, turns: 42, cacheReuseRate: 0.9 },
     today: { total: 64800, costUsd: 6 },
     daily,
+    byQuarterHour,
     calendar: Array.from({ length: 182 }, (_, i) => ({ day: new Date(2026, 4, 5 + i).toLocaleDateString('en-CA'), total: i % 4 ? i * 10 : 0 })),
     punchCard: Array.from({ length: 168 }, (_, i) => i % 7),
     byModel: [{ model: 'claude-opus-5-5', total: 200000, costUsd: 20, share: 0.88 }, { model: 'gpt-5-codex', total: 26800, costUsd: null, share: 0.12 }],
@@ -87,6 +95,10 @@ test('panel requests a report and renders every section', async () => {
   assert.match(get('tiles').innerHTML, /reuse/)
   assert.match(get('tiles').innerHTML, /\$21\.00\+/)
   assert.match(get('daily').innerHTML, /<svg/)
+  assert.match(get('quarter-hour').innerHTML, /<svg/)
+  assert.match(get('quarter-hour').innerHTML, /class="mark"/)
+  assert.match(get('quarter-hour-sub').textContent, /Input and output per 15-minute slice of the local day\. Summed across 7 days\./)
+  assert.match(get('quarter-hour-legend').innerHTML, /Input/)
   assert.match(get('calendar').innerHTML, /cell q4/)
   assert.match(get('punch').innerHTML, /<circle/)
   assert.match(get('donut').innerHTML, /stroke-dasharray/)
@@ -219,6 +231,63 @@ test('cache switch requests consistent totals and token charts, and reset querie
   await settle()
   assert.deepEqual(calls.at(-1).input, { range: '7d', includeCache: false })
   assert.equal(get('chips').innerHTML, '')
+})
+
+test('15-minute usage switches to cost and respects the cache-token switch', async () => {
+  const { get, click, settle } = await mountPanel()
+  // Tokens without cache: only input and output, both in the legend and in the chart's buckets.
+  assert.equal(get('quarter-hour-sub').textContent, 'Input and output per 15-minute slice of the local day. Summed across 7 days.')
+  assert.match(get('quarter-hour-legend').innerHTML, /Input <span class="v">21k<\/span>/)
+  assert.match(get('quarter-hour-legend').innerHTML, /Output <span class="v">10\.5k<\/span>/)
+  assert.doesNotMatch(get('quarter-hour-legend').innerHTML, /Cache read|Cache write/)
+  const tokensHtml = get('quarter-hour').innerHTML
+  assert.match(tokensHtml, /<svg/)
+  assert.match(tokensHtml, /class="mark"/)
+  assert.match(tokensHtml, /02:15/)
+  assert.match(tokensHtml, /10:00/)
+  assert.doesNotMatch(tokensHtml, /Cache read|Cache write/)
+  // Cost: the same chart in dollars.
+  click('metric', { metric: 'cost' })
+  assert.equal(get('quarter-hour-sub').textContent, 'Estimated cost per 15-minute slice of the local day. Summed across 7 days.')
+  assert.match(get('quarter-hour-legend').innerHTML, /Cost <span class="v">\$21\.00<\/span>/)
+  const costHtml = get('quarter-hour').innerHTML
+  assert.notEqual(costHtml, tokensHtml)
+  assert.match(costHtml, /<svg/)
+  assert.match(costHtml, /class="mark"/)
+  assert.match(costHtml, /Cost/)
+  assert.match(costHtml, /\$0\.42/)
+  assert.match(costHtml, /\$1\.50/)
+  assert.doesNotMatch(costHtml, /Cache read|Cache write/)
+  // Back to tokens, then include cache: cache read and cache write join the keys and the subtitle.
+  click('metric', { metric: 'tokens' })
+  assert.equal(get('quarter-hour').innerHTML, tokensHtml)
+  get('cache').listeners.change({ target: { checked: true } })
+  await settle()
+  assert.equal(get('quarter-hour-sub').textContent, 'Input, output, cache read and cache write per 15-minute slice of the local day. Summed across 7 days.')
+  assert.match(get('quarter-hour-legend').innerHTML, /Input <span class="v">21k<\/span>/)
+  assert.match(get('quarter-hour-legend').innerHTML, /Cache read <span class="v">189k<\/span>/)
+  assert.match(get('quarter-hour-legend').innerHTML, /Cache write <span class="v">6\.3k<\/span>/)
+  const cacheHtml = get('quarter-hour').innerHTML
+  assert.notEqual(cacheHtml, tokensHtml)
+  assert.match(cacheHtml, /<svg/)
+  assert.match(cacheHtml, /class="mark"/)
+  assert.match(cacheHtml, /Cache read/)
+  assert.match(cacheHtml, /Cache write/)
+})
+
+test('15-minute usage copes with a report that has no buckets and a single local day', async () => {
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    delete report.byQuarterHour
+    report.startDate = report.endDate = '2026-11-03'
+    return report
+  })
+  assert.equal(get('content').hidden, false)
+  assert.match(get('quarter-hour').innerHTML, /<svg/)
+  assert.doesNotMatch(get('quarter-hour').innerHTML, /class="mark"/)
+  assert.equal(get('quarter-hour-sub').textContent, 'Input and output per 15-minute slice of the local day.')
+  assert.match(get('quarter-hour-legend').innerHTML, /Output/)
+  assert.doesNotMatch(get('quarter-hour-sub').textContent, /Summed across/)
 })
 
 test('the Default range setting picks the opening range and the one a cleared custom range returns to', async () => {

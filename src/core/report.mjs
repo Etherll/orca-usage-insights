@@ -1,7 +1,7 @@
 // Use case: usage records -> the Report the panel renders (contract in PLAN.md). Pure: no Node
-// built-in or Orca imports. Days and hours bucket in local time. Records with a bad timestamp or
-// a day after `now` belong to no window, so they are skipped. Each record is visited twice, once
-// to normalize and once to aggregate.
+// built-in or Orca imports. Days, hours and 15-minute slots bucket in local time. Records with a bad
+// timestamp or a day after `now` belong to no window, so they are skipped. Each record is visited
+// twice, once to normalize and once to aggregate.
 import { ratesFor } from './catalog.mjs';
 import { DEFAULT_CATALOG, tableCosts } from './pricing.mjs';
 import { dayKey, selectRecords } from './filters.mjs';
@@ -16,7 +16,7 @@ const TOP_SESSIONS = 10;
 export function buildReport(records, { now = new Date(), providers, hosts, scope, catalog = DEFAULT_CATALOG, ...query } = {}) {
   const { range, startDate, endDate, models: selectedModels, includeCache } = normalizeQuery(query, now);
   const selected = selectRecords(records, { range, startDate, endDate, models: selectedModels, now, providers, hosts, scope });
-  const { table, rows, days, slots, count, hostNames, today, startDay, endDay, allProviders, allHosts, allModels, rowProviders } = selected;
+  const { table, rows, days, slots, quarters, count, hostNames, today, startDay, endDay, allProviders, allHosts, allModels, rowProviders } = selected;
   const add = (b, input, output, cacheRead, cacheWrite, cost) => addTokens(b, input, output, cacheRead, cacheWrite, cost, includeCache);
   const { costs, entries } = tableCosts(table, catalog);
   const { names } = table;
@@ -31,6 +31,8 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
   const sessionsByHost = new Map();
   const tokensByModel = new Map();
   const punchCard = new Array(168).fill(0);
+  // Local wall-clock time of day, every day in range summed together; all-zero buckets keep costUsd 0.
+  const byQuarterHour = Array.from({ length: 96 }, (_, q) => ({ ...blank(), minute: q * 15, label: quarterHourLabel(q) }));
   const models = new Map();
   const projects = new Map();
   const sessionBuckets = new Map(); // provider * sessionStride + sessionId + 1 -> session ranking bucket
@@ -74,6 +76,7 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
     const providerName = nameOf(provider);
     tokensByProvider.set(providerName, (tokensByProvider.get(providerName) ?? 0) + tokens);
     punchCard[slots[k]] += tokens;
+    add(byQuarterHour[quarters[k]], input, output, cacheRead, cacheWrite, cost);
     add(bucket(models, model), input, output, cacheRead, cacheWrite, cost);
     add(bucket(projects, projectCol[i]), input, output, cacheRead, cacheWrite, cost);
     add(bucket(providerBuckets, provider), input, output, cacheRead, cacheWrite, cost);
@@ -193,6 +196,7 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
     seriesByProvider,
     calendar,
     punchCard,
+    byQuarterHour: byQuarterHour.map((b) => ({ minute: b.minute, label: b.label, ...tokenFields(b), costUsd: b.costUsd })),
     // Date x model rows, newest day first, then provider and model.
     byDayModel: [...dayModels]
       .flatMap(([, byModel]) => [...byModel.values()])
@@ -338,6 +342,13 @@ function addTokens(b, input, output, cacheRead, cacheWrite, cost, includeCache) 
 
 function tokenFields(b) {
   return { input: b.input, output: b.output, cacheRead: b.cacheRead, cacheWrite: b.cacheWrite, total: b.total };
+}
+
+// Local slot start as zero-padded 24h time: slot 0 is '00:00', slot 95 is '23:45'.
+function quarterHourLabel(q) {
+  const hour = Math.floor(q / 4);
+  const minute = (q % 4) * 15;
+  return `${hour < 10 ? '0' : ''}${hour}:${minute < 10 ? '0' : ''}${minute}`;
 }
 
 function compareText(a, b) {
