@@ -413,7 +413,7 @@ dialog .icon-btn { margin-left: 0; }
 .custom-range input { width: 100%; min-height: 34px; }
 .custom-range p { flex-basis: 100%; font-size: 12px; }
 .date-error { color: var(--orca-destructive, #e34948); }
-input:focus-visible, select:focus-visible, .table-wrap:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, .table-wrap:focus-visible, .scroll-x:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
 .rank-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted-fg); font-size: 12px; }
 .rank-sort select { max-width: 100%; }
 .bd.detail { min-width: 820px; }
@@ -920,6 +920,14 @@ const chartPositive = (v) => {
 }
 const chartAnyUsage = (rows) => rows.some((r) => r.hasUnpriced === true || chartPositive(r.input) || chartPositive(r.output) || chartPositive(r.cacheRead) || chartPositive(r.cacheWrite) || chartPositive(r.costUsd))
 
+// Empty-state wording for a chart with no positive values: unpriced turns, $0-priced usage and no
+// usage at all each get their own message.
+const chartEmptyMessage = (rows, costMode) => {
+  if (!costMode) return 'No usage yet'
+  if (rows.some((r) => r.hasUnpriced === true)) return 'No priced usage yet'
+  return chartAnyUsage(rows) ? 'No cost in this range' : 'No usage yet'
+}
+
 // A cost value in a row that also holds unpriced turns: '$x+' when priced turns exist, else 'unpriced'.
 const chartCostText = (value, show, unpriced, usesCost) => {
   if (!usesCost || !unpriced) return show(value)
@@ -938,7 +946,7 @@ function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id =
   const plotH = height - top - bottom
   const totals = daily.map((d) => keys.reduce((s, k) => s + (d[k] || 0), 0))
   const max = Math.max(...totals)
-  if (max <= 0) return empty(width, height, label, costMode && chartAnyUsage(daily) ? 'No priced usage yet' : 'No usage yet')
+  if (max <= 0) return empty(width, height, label, chartEmptyMessage(daily, costMode))
   const slot = width / daily.length
   // Bars take most of their slot so few-day ranges don't look sparse; capped so 1–2 days stay sane.
   const barW = Math.max(2, Math.min(96, slot * (slot > 40 ? 0.62 : 0.72)))
@@ -999,7 +1007,7 @@ function quarterHourBars(buckets, { keys = TOKEN_KEYS, width = 720, height = 190
   const rows = buckets.map((b) => keys.map((k) => val(b, k)))
   const totals = rows.map((r) => r.reduce((s, v) => s + v, 0))
   const max = Math.max(...totals)
-  if (max <= 0) return empty(width, height, label, costMode && chartAnyUsage(buckets) ? 'No priced usage yet' : 'No usage yet')
+  if (max <= 0) return empty(width, height, label, chartEmptyMessage(buckets, costMode))
   const show = (v) => (fmt ? fmt(v) : v)
   const n = buckets.length
   const slot = width / n
@@ -2130,7 +2138,7 @@ function render() {
   if (isCost) {
     $('daily-sub').textContent = 'Estimated cost by day, at API list prices.'
     $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width: widthOf('daily'), height: 190 })
-    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(t.costUsd) + (t.hasUnpriced ? '+' : ''))
+    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', moneySlot(t.costUsd) + (t.hasUnpriced ? '+' : ''))
   } else {
     $('daily-sub').textContent = includeCache ? 'Input, output, cache read and cache write by day.' : 'Input and output by day (cache tokens left out of every total).'
     $('daily').innerHTML = stackedBars(r.daily, { keys, width: widthOf('daily'), height: 190 })
@@ -2169,7 +2177,7 @@ function renderQuarterHour(r, keys, isCost, widthOf) {
   if (isCost) {
     $('quarter-hour-sub').textContent = `Estimated cost per 15-minute slice of the local day.${summed}`
     $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width, height: 190, id: 'qh' })
-    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(r.totals.costUsd) + (r.totals.hasUnpriced ? '+' : ''))
+    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', moneySlot(r.totals.costUsd) + (r.totals.hasUnpriced ? '+' : ''))
   } else {
     const includeCache = r.includeCache ?? state.cache
     $('quarter-hour-sub').textContent = `${includeCache ? 'Input, output, cache read and cache write per 15-minute slice of the local day.' : 'Input and output per 15-minute slice of the local day.'}${summed}`

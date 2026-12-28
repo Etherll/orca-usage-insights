@@ -246,6 +246,17 @@ test('cost charts flag unpriced turns instead of showing them as free', () => {
   const dailyTokens = stackedBars(daily)
   wellFormed(dailyTokens)
   assert.deepEqual(tipsOf(dailyTokens)[1].rows[0], ['Input', 5000], 'tokens mode ignores the cost flag')
+
+  // Tokens on $0-priced models are priced, just at zero: not unpriced, but no cost to chart.
+  const freeSlot = { minute: 0, label: '00:00', input: 5000, output: 0, cacheRead: 0, cacheWrite: 0, total: 5000, costUsd: 0, hasUnpriced: false }
+  const freeChart = quarterHourBars([freeSlot], cost)
+  wellFormed(freeChart)
+  assert.match(freeChart, /No cost in this range/)
+  assert.doesNotMatch(freeChart, /No priced usage yet|No usage yet/)
+  const freeDaily = stackedBars([{ day: '2026-10-28', ...freeSlot }], cost)
+  wellFormed(freeDaily)
+  assert.match(freeDaily, /No cost in this range/)
+  assert.doesNotMatch(freeDaily, /No priced usage yet|No usage yet/)
 })
 
 test('stackedBars labels each of 7 days with its weekday', () => {

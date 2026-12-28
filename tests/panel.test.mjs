@@ -79,6 +79,8 @@ test('built panel is a single classic script with no module syntax', () => {
   assert.ok(!/<script src|<link /.test(html), 'no external resources')
   assert.match(html, /connect-src 'none'/)
   assert.match(html, /How to spend less/)
+  assert.match(html, /id="quarter-hour"[^>]*tabindex="0"[^>]*role="region"[^>]*aria-label="15-minute usage, scroll sideways"/)
+  assert.match(html, /\.scroll-x:focus-visible/)
 })
 
 test('panel requests a report and renders every section', async () => {
@@ -302,14 +304,14 @@ test('cost mode marks unpriced slots and sub-cent bars, and the Daily legend fla
     return report
   })
   click('metric', { metric: 'cost' })
-  assert.match(get('quarter-hour-legend').innerHTML, /Cost <span class="v">\$0\.00\+<\/span>/)
+  assert.match(get('quarter-hour-legend').innerHTML, /Cost <span class="v">&lt;\$0\.01\+<\/span>/)
   const costHtml = get('quarter-hour').innerHTML
   assert.match(costHtml, /unpriced/, 'an unpriced-only slot says so in its tooltip')
   assert.match(costHtml, /&lt;\$0\.01/, 'a positive sub-cent bar is not shown as free')
   const dailyHtml = get('daily').innerHTML
   assert.match(dailyHtml, /&lt;\$0\.01/)
   assert.match(dailyHtml, /unpriced/, 'an unpriced day says so in its tooltip')
-  assert.match(get('daily-legend').innerHTML, /Cost <span class="v">\$0\.00\+<\/span>/)
+  assert.match(get('daily-legend').innerHTML, /Cost <span class="v">&lt;\$0\.01\+<\/span>/)
 })
 
 test('15-minute usage copes with a report that has no buckets and a single local day', async () => {

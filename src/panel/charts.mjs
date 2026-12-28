@@ -55,6 +55,14 @@ const chartPositive = (v) => {
 }
 const chartAnyUsage = (rows) => rows.some((r) => r.hasUnpriced === true || chartPositive(r.input) || chartPositive(r.output) || chartPositive(r.cacheRead) || chartPositive(r.cacheWrite) || chartPositive(r.costUsd))
 
+// Empty-state wording for a chart with no positive values: unpriced turns, $0-priced usage and no
+// usage at all each get their own message.
+const chartEmptyMessage = (rows, costMode) => {
+  if (!costMode) return 'No usage yet'
+  if (rows.some((r) => r.hasUnpriced === true)) return 'No priced usage yet'
+  return chartAnyUsage(rows) ? 'No cost in this range' : 'No usage yet'
+}
+
 // A cost value in a row that also holds unpriced turns: '$x+' when priced turns exist, else 'unpriced'.
 const chartCostText = (value, show, unpriced, usesCost) => {
   if (!usesCost || !unpriced) return show(value)
@@ -73,7 +81,7 @@ export function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 17
   const plotH = height - top - bottom
   const totals = daily.map((d) => keys.reduce((s, k) => s + (d[k] || 0), 0))
   const max = Math.max(...totals)
-  if (max <= 0) return empty(width, height, label, costMode && chartAnyUsage(daily) ? 'No priced usage yet' : 'No usage yet')
+  if (max <= 0) return empty(width, height, label, chartEmptyMessage(daily, costMode))
   const slot = width / daily.length
   // Bars take most of their slot so few-day ranges don't look sparse; capped so 1–2 days stay sane.
   const barW = Math.max(2, Math.min(96, slot * (slot > 40 ? 0.62 : 0.72)))
@@ -134,7 +142,7 @@ export function quarterHourBars(buckets, { keys = TOKEN_KEYS, width = 720, heigh
   const rows = buckets.map((b) => keys.map((k) => val(b, k)))
   const totals = rows.map((r) => r.reduce((s, v) => s + v, 0))
   const max = Math.max(...totals)
-  if (max <= 0) return empty(width, height, label, costMode && chartAnyUsage(buckets) ? 'No priced usage yet' : 'No usage yet')
+  if (max <= 0) return empty(width, height, label, chartEmptyMessage(buckets, costMode))
   const show = (v) => (fmt ? fmt(v) : v)
   const n = buckets.length
   const slot = width / n

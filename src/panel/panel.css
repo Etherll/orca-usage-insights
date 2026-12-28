@@ -406,7 +406,7 @@ dialog .icon-btn { margin-left: 0; }
 .custom-range input { width: 100%; min-height: 34px; }
 .custom-range p { flex-basis: 100%; font-size: 12px; }
 .date-error { color: var(--orca-destructive, #e34948); }
-input:focus-visible, select:focus-visible, .table-wrap:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, .table-wrap:focus-visible, .scroll-x:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
 .rank-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted-fg); font-size: 12px; }
 .rank-sort select { max-width: 100%; }
 .bd.detail { min-width: 820px; }

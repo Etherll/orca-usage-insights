@@ -399,7 +399,7 @@ export function render() {
   if (isCost) {
     $('daily-sub').textContent = 'Estimated cost by day, at API list prices.'
     $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width: widthOf('daily'), height: 190 })
-    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(t.costUsd) + (t.hasUnpriced ? '+' : ''))
+    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', moneySlot(t.costUsd) + (t.hasUnpriced ? '+' : ''))
   } else {
     $('daily-sub').textContent = includeCache ? 'Input, output, cache read and cache write by day.' : 'Input and output by day (cache tokens left out of every total).'
     $('daily').innerHTML = stackedBars(r.daily, { keys, width: widthOf('daily'), height: 190 })
@@ -438,7 +438,7 @@ function renderQuarterHour(r, keys, isCost, widthOf) {
   if (isCost) {
     $('quarter-hour-sub').textContent = `Estimated cost per 15-minute slice of the local day.${summed}`
     $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width, height: 190, id: 'qh' })
-    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(r.totals.costUsd) + (r.totals.hasUnpriced ? '+' : ''))
+    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', moneySlot(r.totals.costUsd) + (r.totals.hasUnpriced ? '+' : ''))
   } else {
     const includeCache = r.includeCache ?? state.cache
     $('quarter-hour-sub').textContent = `${includeCache ? 'Input, output, cache read and cache write per 15-minute slice of the local day.' : 'Input and output per 15-minute slice of the local day.'}${summed}`
