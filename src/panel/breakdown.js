@@ -1,5 +1,6 @@
 // Breakdown view, Sync dialog and price line: HTML builders from the worker's replies. No DOM
 // access and no dollar math beyond formatting; panel.js owns events and requests.
+import { spendingAdvice } from '../core/breakdown/advice.mjs'
 import { esc, sparkline, PROVIDER_LABELS } from './charts.mjs'
 
 export const BUCKET_INFO = {
@@ -16,8 +17,9 @@ export const BUCKET_INFO = {
 
 export const REASON_INFO = {
   ssh: { label: 'On SSH hosts', next: 'Breakdown reads transcripts on this machine only. SSH usage still counts in the total.' },
-  opencode: { label: 'OpenCode sessions', next: 'Breakdown reads Claude Code, Codex and Pi transcripts. OpenCode usage still counts in the total.' },
-  antigravity: { label: 'Antigravity sessions', next: 'Breakdown reads Claude Code, Codex and Pi transcripts. Antigravity usage still counts in the total.' },
+  opencode: { label: 'OpenCode sessions', next: 'Breakdown reads the OpenCode database, but this usage had no message detail it could split. OpenCode usage still counts in the total.' },
+  antigravity: { label: 'Antigravity sessions', next: "Antigravity's database records token totals but not enough detail to split them honestly. Antigravity usage still counts in the total." },
+  grok: { label: 'Grok sessions', next: 'Breakdown reads Claude Code, Codex, Pi and OpenCode history. Grok usage still counts in the total.' },
   zstd: { label: 'Compressed Codex files', next: "This Orca's Node.js can't read .zst files. Updating Orca fixes it." },
   'too-large': { label: 'Files too large', next: 'Compressed transcripts over 64 MB are skipped.' },
   parse: { label: "Files that couldn't be read", next: 'See the This machine status above for which files failed.' },
@@ -97,6 +99,18 @@ export function headline(view) {
     ? `${usd(t.analysedUsd)} broken down · ${usd(rest)} not analysed (below)`
     : 'All of it broken down'
   return `<div class="bd-head"><div><span class="label">Spent</span><strong class="bd-total">${esc(usd(t.usageUsd, { plus: unpriced }))}</strong><p class="muted">${esc(sub)}</p></div></div>${bar}<ul class="bucket-list">${list}</ul>`
+}
+
+export function adviceCard(view) {
+  const suggestions = spendingAdvice(view)
+  if (!suggestions.length) return ''
+  const items = suggestions
+    .map((s) => {
+      const actions = (s.actions || []).map((action) => `<li>${esc(action)}</li>`).join('')
+      return `<li class="advice-item"><div class="advice-head"><h3>${esc(s.title)}</h3><div class="advice-cost"><span class="label">Spent</span><span class="amt">${esc(usd(s.usd, { est: s.est }))}</span><span class="pct">${esc(share(s.share))} of analysed cost</span></div></div><ul class="advice-actions">${actions}</ul></li>`
+    })
+    .join('')
+  return `<header><h2 id="bd-advice-title">How to spend less</h2><span class="muted small">What this range spent on each item</span></header><ul class="advice-list">${items}</ul>`
 }
 
 const OWN_TARGETS = {

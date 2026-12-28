@@ -87,6 +87,7 @@ p { margin: 0; }
 
 svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
 #calendar svg.chart, #punch svg.chart { min-width: 300px; }
+#quarter-hour svg.chart { min-width: 720px; }
 #donut svg.chart { width: 132px; }
 .chart text { font: 10px system-ui, sans-serif; fill: var(--muted-fg); }
 .chart .t-faint { fill: var(--muted-fg); opacity: .65; font-size: 9px; }
@@ -289,6 +290,19 @@ table.bd { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .amt { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .pct { color: var(--muted-fg); font-variant-numeric: tabular-nums; text-align: right; font-size: 12px; }
 
+.advice-card[hidden] { display: none; }
+.advice-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.advice-item { padding: 10px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.advice-item:first-child { border-top: 0; padding-top: 0; }
+.advice-item:last-child { padding-bottom: 0; }
+.advice-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.advice-head h3 { margin: 0; font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.advice-cost { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; min-width: 0; font-variant-numeric: tabular-nums; }
+.advice-cost .label { color: var(--muted-fg); font-size: 11px; }
+.advice-cost .amt { font-weight: 600; }
+.advice-cost .pct { color: var(--muted-fg); font-size: 11px; }
+.advice-actions { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; color: var(--muted-fg); font-size: 12px; overflow-wrap: anywhere; }
+
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12px; }
 .crumb { border: 0; background: none; color: var(--muted-fg); font: inherit; padding: 4px 6px; border-radius: 6px; cursor: pointer; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb:hover { color: var(--fg); background: var(--accent); }
@@ -399,7 +413,7 @@ dialog .icon-btn { margin-left: 0; }
 .custom-range input { width: 100%; min-height: 34px; }
 .custom-range p { flex-basis: 100%; font-size: 12px; }
 .date-error { color: var(--orca-destructive, #e34948); }
-input:focus-visible, select:focus-visible, .table-wrap:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, .table-wrap:focus-visible, .scroll-x:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
 .rank-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted-fg); font-size: 12px; }
 .rank-sort select { max-width: 100%; }
 .bd.detail { min-width: 820px; }
@@ -431,6 +445,45 @@ button.src:disabled { cursor: progress; opacity: .7; }
 .src.off { color: var(--muted-fg); border-style: dashed; }
 .src.off .name { font-weight: 500; text-decoration: line-through; }
 .src.off .state { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted-fg); }
+
+/* Most expensive sessions: compact enough for a 360px sidebar, readable in both themes. */
+.bd.sessions { font-size: 12px; }
+.bd.sessions th, .bd.sessions td { padding: 8px 6px; }
+.bd.sessions th:nth-child(-n+3), .bd.sessions td:nth-child(-n+3) { text-align: left; }
+.bd.sessions td { vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+.bd.sessions td.s-date, .bd.sessions td.s-num { white-space: nowrap; }
+.bd.sessions td.s-date { color: var(--muted-fg); }
+.bd.sessions td.s-project { white-space: nowrap; overflow-wrap: normal; }
+.sessions .p-name { display: block; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sessions .nm { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 1px 5px; min-width: 0; }
+.sessions .nm .sw { margin-top: 4px; }
+.sessions .m-name { min-width: 0; overflow-wrap: anywhere; }
+.sessions .more { color: var(--muted-fg); font-size: 11px; white-space: nowrap; }
+@media (max-width: 480px) {
+  .bd.sessions { font-size: 11px; }
+  .bd.sessions th, .bd.sessions td { padding: 7px 2px; }
+  .sessions .p-name { max-width: 72px; }
+  .sessions .nm { gap: 1px 4px; }
+  .sessions .nm .sw { margin-top: 3px; }
+}
+
+/* 15-minute usage: the Show Today action beside the subtitle, and the exact-value table behind a disclosure. */
+.qh-head { flex: 1 1 240px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.qh-head #quarter-hour-sub { flex: 1 1 auto; min-width: 0; }
+.qh-head .link-btn { flex: none; white-space: nowrap; }
+.qh-head .link-btn[hidden] { display: none; }
+.qh-data { margin-top: 2px; min-width: 0; }
+.qh-data summary { color: var(--muted-fg); cursor: pointer; font-size: 12px; padding: 4px 0; border-radius: 4px; width: fit-content; }
+.qh-data summary:hover { color: var(--fg); }
+.qh-data summary:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.qh-data[open] summary { margin-bottom: 6px; }
+.qh-data .table-wrap { max-height: 280px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.qh-data .bd { font-size: 12px; }
+.qh-data .bd th { position: sticky; top: 0; z-index: 1; background: var(--card); }
+.qh-data .bd th, .qh-data .bd td { padding: 4px 8px; }
+.qh-data .bd th:nth-child(2) { text-align: right; }
+.qh-data .bd td:first-child { text-align: left; white-space: nowrap; }
+.qh-data .bd td[colspan] { text-align: center; white-space: normal; }
 </style>
 </head>
 <body>
@@ -439,7 +492,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
     <div id="banner" class="banner-wrap"></div>
     <div class="hero-text">
       <h1>Usage Insights</h1>
-      <p id="updated" class="muted">Reading your Claude Code, Codex, OpenCode, Pi and Antigravity usage…</p>
+      <p id="updated" class="muted">Reading your Claude Code, Codex, OpenCode, Pi, Antigravity and Grok usage…</p>
     </div>
     <div class="hero-stat"><strong id="hero-total"></strong><span id="hero-sub" class="muted"></span></div>
   </section>
@@ -483,7 +536,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
           <div class="opt-list" role="radiogroup" aria-labelledby="hosts-title" id="hosts"></div>
         </section>
         <section class="pop-section" id="sec-cache">
-          <label class="toggle"><input type="checkbox" id="cache" checked> Include cache tokens</label>
+          <label class="toggle"><input type="checkbox" id="cache"> Include cache tokens</label>
         </section>
         <footer class="pop-foot"><button class="link-btn" id="filters-reset">Reset filters</button><button class="link-btn" id="filters-done">Done</button></footer>
       </div>
@@ -539,6 +592,13 @@ button.src:disabled { cursor: progress; opacity: .7; }
       <ul class="legend" id="daily-legend"></ul>
     </article>
 
+    <article class="card">
+      <header><h2>15-minute usage</h2><div class="qh-head"><p class="muted" id="quarter-hour-sub"></p><button class="link-btn" id="quarter-hour-today" hidden>Show Today</button></div></header>
+      <div id="quarter-hour" class="scroll-x" tabindex="0" role="region" aria-label="15-minute usage, scroll sideways"></div>
+      <ul class="legend" id="quarter-hour-legend"></ul>
+      <details id="quarter-hour-details" class="qh-data"><summary>View 15-minute data table</summary><div id="quarter-hour-table" class="table-wrap" tabindex="0" role="region" aria-label="15-minute usage data table"></div></details>
+    </article>
+
     <div class="grid-2">
       <article class="card">
         <header><h2>Activity</h2><span class="pill" id="peak"></span></header>
@@ -564,6 +624,11 @@ button.src:disabled { cursor: progress; opacity: .7; }
       <div class="table-wrap" tabindex="0" role="region" aria-label="Usage ranking, scroll sideways for more columns"><table class="bd" id="breakdown"></table></div>
     </article>
 
+    <article class="card">
+      <header><h2>Most expensive sessions</h2><p class="muted small">Top 10 sessions in range by estimated cost.</p></header>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Most expensive sessions, scroll sideways for more columns"><table class="bd sessions" id="top-sessions"></table></div>
+    </article>
+
     <div class="grid-2">
       <article class="card">
         <header><h2>Token mix</h2></header>
@@ -575,13 +640,14 @@ button.src:disabled { cursor: progress; opacity: .7; }
       </article>
     </div>
 
-    <p class="footnote muted">Read from Claude Code, Codex and Pi transcripts and the local OpenCode and Antigravity databases on this machine, including Orca's account homes, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
+    <p class="footnote muted">Read from Claude Code, Codex and Pi transcripts, the local OpenCode and Antigravity databases, and Grok session usage on this machine, including Orca's account homes, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
   </section>
   <section id="bd" aria-label="Breakdown" hidden>
     <p id="bd-status" class="status" role="status" hidden></p>
     <button id="bd-stale" class="stale" hidden>New usage since this view · Update</button>
     <div id="bd-body" hidden>
       <article class="card" id="bd-head"></article>
+      <article class="card advice-card" id="bd-advice" aria-labelledby="bd-advice-title" hidden></article>
       <article class="card">
         <header><h2>Where it went</h2><span class="muted small">Projects › folders › files, commands and tools</span></header>
         <nav class="crumbs" id="bd-crumbs" aria-label="Location"></nav>
@@ -619,6 +685,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
 // src/core/query.mjs
 // Shared by the pure report builder, worker boundary and panel. Dates are local calendar
 // dates represented as whole days, never parsed as UTC instants or added as 24-hour durations.
+const DEFAULT_INCLUDE_CACHE = false;
 const RANGE_DAYS = new Map([['1d', 1], ['7d', 7], ['30d', 30], ['90d', 90]]);
 // Match the transcript parser's supported history and bound daily chart allocation.
 const MIN_USAGE_DATE = '2020-01-01';
@@ -638,7 +705,7 @@ function parseDateDay(value) {
   if (dayKey(day) !== value) throw new RangeError('date must be a real calendar date');
   return day;
 }
-function normalizeQuery({ range = '7d', startDate, endDate, models, includeCache = true } = {}, now = new Date()) {
+function normalizeQuery({ range = '7d', startDate, endDate, models, includeCache = DEFAULT_INCLUDE_CACHE } = {}, now = new Date()) {
   if (range !== 'all' && range !== 'custom' && !RANGE_DAYS.has(range)) throw new RangeError(`Unknown range: ${range}`);
   if (typeof includeCache !== 'boolean') throw new TypeError('includeCache must be a boolean');
   if (models !== undefined && (!Array.isArray(models) || !models.every((m) => typeof m === 'string' && m.trim() !== ''))) throw new TypeError('models must be an array of non-empty strings');
@@ -684,10 +751,137 @@ function trim(x) {
 // Display names per provider (the `provider` column of a usage record), for the panel, the worker and
 // Explain prompts. Pure, and bundled into the panel by scripts/build.mjs. A provider added to the
 // scanner gets its name here.
-const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', pi: 'Pi', opencode: 'OpenCode', antigravity: 'Antigravity' })
+const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', pi: 'Pi', opencode: 'OpenCode', antigravity: 'Antigravity', grok: 'Grok' })
 
 function providerLabel(provider, fallback = provider) {
   return Object.hasOwn(PROVIDER_LABELS, provider) ? PROVIDER_LABELS[provider] : fallback
+}
+
+// src/core/breakdown/advice.mjs
+// Concrete suggestions for spending less, based only on the Breakdown view's buckets and findings.
+// Pure: no Node built-ins, no network, and no transcript text.
+
+const MIN_SHARE = 0.05;
+const MAX_SUGGESTIONS = 4;
+
+const BUCKET_ADVICE = {
+  startup: {
+    title: 'Session start loads every time',
+    actions: [
+      'Disable unused MCP servers, plugins and skills.',
+      'Shorten CLAUDE.md / AGENTS.md files loaded at the start of every session.',
+    ],
+  },
+  tools: {
+    title: 'Tool results stay in context',
+    actions: [
+      'Filter command output before it enters context.',
+      'Read file ranges instead of whole files.',
+    ],
+  },
+  rebuilds: {
+    title: 'Cache rebuilds rewrite context',
+    actions: [
+      'Start a new session after a long break.',
+      'Start a new session when switching models or after compaction.',
+    ],
+  },
+  replies: {
+    title: 'Earlier replies are re-read',
+    actions: [
+      'Ask for shorter replies and keep long plans in files.',
+      'Start a new session for a new task so old replies stop being re-read.',
+    ],
+  },
+  output: {
+    title: 'Output is paid per token',
+    actions: [
+      'Ask for concise answers and small focused edits.',
+      'Use a lower reasoning or verbosity setting for routine work.',
+    ],
+  },
+};
+
+const FINDING_ADVICE = {
+  'large-results': {
+    title: 'Large tool results stay in context',
+    actions: [
+      'Filter command output before it enters context.',
+      'Redirect long output to a file and read only the parts you need.',
+    ],
+  },
+  'repeat-reads': {
+    title: 'Repeated file reads add up',
+    actions: [
+      'Read each file once and keep the relevant lines in context.',
+      'When you need it again, read only the changed range.',
+    ],
+  },
+  'cache-expired': {
+    title: 'Cache expires after a break',
+    actions: [
+      'Start a new session after a long break.',
+      'Note where you left off so a new session can continue.',
+    ],
+  },
+};
+
+// Each suggestion reports what was spent on that item, never a predicted saving.
+function spendingAdvice(view) {
+  const analysed = positive(view?.totals?.analysedUsd);
+  if (!analysed) return [];
+
+  const candidates = [];
+  let order = 0;
+  const add = (key, entry, usd, est) => {
+    if (!(usd > 0)) return;
+    const share = usd / analysed;
+    if (!(share >= MIN_SHARE)) return;
+    candidates.push({
+      key,
+      title: entry.title,
+      usd,
+      share,
+      est: est === true,
+      actions: [...entry.actions],
+      order: order++,
+    });
+  };
+
+  const buckets = new Map();
+  for (const b of Array.isArray(view?.buckets) ? view.buckets : []) {
+    if (b && typeof b.key === 'string' && BUCKET_ADVICE[b.key] && !buckets.has(b.key)) buckets.set(b.key, b);
+  }
+  for (const [key, entry] of Object.entries(BUCKET_ADVICE)) {
+    const b = buckets.get(key);
+    if (b) add(key, entry, positive(b.usd), b.est === true);
+  }
+
+  const byKind = new Map();
+  for (const f of Array.isArray(view?.findings) ? view.findings : []) {
+    if (!f || !FINDING_ADVICE[f.kind]) continue;
+    const group = byKind.get(f.kind) ?? { usd: 0, est: false };
+    group.usd += positive(f.usd);
+    group.est = group.est || f.est === true;
+    byKind.set(f.kind, group);
+  }
+  for (const kind of ['large-results', 'repeat-reads', 'cache-expired']) {
+    // Each finding is part of a bucket's spend; when that bucket is listed, don't count the money twice.
+    const parent = kind === 'cache-expired' ? 'rebuilds' : 'tools';
+    if (candidates.some((c) => c.key === parent)) continue;
+    const group = byKind.get(kind);
+    if (group) add(kind, FINDING_ADVICE[kind], group.usd, group.est);
+  }
+
+  return candidates
+    .sort((a, b) => b.usd - a.usd || a.order - b.order)
+    .slice(0, MAX_SUGGESTIONS)
+    .map(({ order: _order, ...suggestion }) => suggestion);
+}
+
+function positive(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 // src/panel/charts.mjs
@@ -733,14 +927,37 @@ function svg(w, h, body, label) {
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`
 }
 
-function empty(w, h, label) {
-  return svg(w, h, `<text x="${w / 2}" y="${h / 2}" class="t-muted" text-anchor="middle" dominant-baseline="middle">No usage yet</text>`, label)
+function empty(w, h, label, text = 'No usage yet') {
+  return svg(w, h, `<text x="${w / 2}" y="${h / 2}" class="t-muted" text-anchor="middle" dominant-baseline="middle">${esc(text)}</text>`, label)
+}
+
+// True when a row has any token activity, priced or not; lets a cost chart tell "no priced
+// usage" apart from "no usage at all".
+const chartPositive = (v) => {
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0
+}
+const chartAnyUsage = (rows) => rows.some((r) => r.hasUnpriced === true || chartPositive(r.input) || chartPositive(r.output) || chartPositive(r.cacheRead) || chartPositive(r.cacheWrite) || chartPositive(r.costUsd))
+
+// Empty-state wording for a chart with no positive values: unpriced turns, $0-priced usage and no
+// usage at all each get their own message.
+const chartEmptyMessage = (rows, costMode) => {
+  if (!costMode) return 'No usage yet'
+  if (rows.some((r) => r.hasUnpriced === true)) return 'No priced usage yet'
+  return chartAnyUsage(rows) ? 'No cost in this range' : 'No usage yet'
+}
+
+// A cost value in a row that also holds unpriced turns: '$x+' when priced turns exist, else 'unpriced'.
+const chartCostText = (value, show, unpriced, usesCost) => {
+  if (!usesCost || !unpriced) return show(value)
+  return value > 0 ? `${show(value)}+` : 'unpriced'
 }
 
 // Daily stacked bars. Segments stack bottom-up in `keys` order with a 2px surface gap,
 // the bar's top is rounded via a clip path, and every bar carries a tooltip payload.
 function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id = 'sb', colors = TOKEN_COLORS, labels = TOKEN_LABELS, fmt = null } = {}) {
   const label = 'Daily usage'
+  const costMode = keys.includes('costUsd')
   if (!daily?.length) return empty(width, height, label)
   const withWeekday = daily.length <= 14
   const top = 18
@@ -748,7 +965,7 @@ function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id =
   const plotH = height - top - bottom
   const totals = daily.map((d) => keys.reduce((s, k) => s + (d[k] || 0), 0))
   const max = Math.max(...totals)
-  if (max <= 0) return empty(width, height, label)
+  if (max <= 0) return empty(width, height, label, chartEmptyMessage(daily, costMode))
   const slot = width / daily.length
   // Bars take most of their slot so few-day ranges don't look sparse; capped so 1–2 days stay sane.
   const barW = Math.max(2, Math.min(96, slot * (slot > 40 ? 0.62 : 0.72)))
@@ -761,7 +978,11 @@ function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id =
     const total = totals[i]
     const h = (total / max) * plotH
     const show = (v) => (fmt ? fmt(v) : v)
-    const tip = esc(JSON.stringify({ title: shortDay(d.day), rows: keys.map((k) => [labels[k] ?? k, show(d[k] || 0)]), total: keys.length > 1 ? show(total) : undefined }))
+    const rows = keys.map((k) => {
+      const v = d[k] || 0
+      return [labels[k] ?? k, chartCostText(v, show, d.hasUnpriced === true, costMode && k === 'costUsd')]
+    })
+    const tip = esc(JSON.stringify({ title: shortDay(d.day), rows, total: keys.length > 1 ? show(total) : undefined }))
     body += `<g class="mark" data-tip="${tip}">`
     body += `<rect x="${x - (slot - barW) / 2}" y="${top}" width="${slot}" height="${plotH}" class="hit"/>`
     if (h > 0) {
@@ -785,6 +1006,84 @@ function stackedBars(daily, { keys = TOKEN_KEYS, width = 360, height = 170, id =
   // Every label sits centred under its own bar.
   for (const i of dayTicks(daily.length, slot)) {
     body += dayLabel(daily[i].day, (i * slot + slot / 2).toFixed(1), top + plotH + 14, 'middle', withWeekday)
+  }
+  return svg(width, height, `<defs>${defs}</defs>${body}`, label)
+}
+
+// Usage per 15-minute slice of the local day. Same stacked-bar technique as stackedBars,
+// but every slot gets its own mark so a full day of 96 tiny bars stays hoverable.
+function quarterHourBars(buckets, { keys = TOKEN_KEYS, width = 720, height = 190, id = 'qh', colors = TOKEN_COLORS, labels = TOKEN_LABELS, fmt = null } = {}) {
+  const label = 'Usage by quarter hour'
+  const costMode = keys.includes('costUsd')
+  if (!buckets?.length) return empty(width, height, label)
+  const top = 18
+  const bottom = 18
+  const plotH = height - top - bottom
+  const val = (b, k) => {
+    const n = Number(b[k])
+    return Number.isFinite(n) ? n : 0
+  }
+  const rows = buckets.map((b) => keys.map((k) => val(b, k)))
+  const totals = rows.map((r) => r.reduce((s, v) => s + v, 0))
+  const max = Math.max(...totals)
+  if (max <= 0) return empty(width, height, label, chartEmptyMessage(buckets, costMode))
+  const show = (v) => (fmt ? fmt(v) : v)
+  const n = buckets.length
+  const slot = width / n
+  const barW = Math.max(2, Math.min(96, slot * (slot > 40 ? 0.62 : 0.72)))
+  const radius = Math.min(6, barW / 2)
+  const pad = (m) => `${String(m).padStart(2, '0')}`
+  const hhmm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
+  const slotTime = (b, i) => {
+    const m = Number(b.minute)
+    return Number.isFinite(m) ? Math.max(0, m) : i * 15
+  }
+  let defs = ''
+  let body = `<line x1="0" x2="${width}" y1="${top + plotH + 0.5}" y2="${top + plotH + 0.5}" class="axis"/>`
+  body += `<text x="0" y="11" class="t-muted">${esc(fmt ? fmt(max) : compact(max))}</text>`
+  buckets.forEach((b, i) => {
+    const x = i * slot + (slot - barW) / 2
+    const total = totals[i]
+    const h = (total / max) * plotH
+    const start = slotTime(b, i)
+    const end = start + 15
+    const title = `${hhmm(Math.min(start, 1440))}–${hhmm(Math.min(end, 1440))}`
+    const payload = {
+      title,
+      rows: keys.map((k, j) => {
+        const v = rows[i][j]
+        return [labels[k] ?? k, chartCostText(v, show, b.hasUnpriced === true, costMode && k === 'costUsd')]
+      }),
+    }
+    if (keys.length > 1) payload.total = show(total)
+    const tip = esc(JSON.stringify(payload))
+    body += `<g class="mark" data-tip="${tip}">`
+    body += `<rect x="${i * slot}" y="${top}" width="${slot}" height="${plotH}" class="hit"/>`
+    if (h > 0) {
+      const cid = `${id}-c${i}`
+      defs += `<clipPath id="${cid}"><rect x="${x}" y="${top + plotH - h}" width="${barW}" height="${h + radius}" rx="${radius}"/></clipPath>`
+      body += `<g clip-path="url(#${cid})">`
+      let y = top + plotH
+      let drawn = 0
+      keys.forEach((k, j) => {
+        const v = rows[i][j]
+        if (v <= 0) return
+        const sh = (v / max) * plotH
+        y -= sh
+        const gap = drawn++ > 0 ? Math.min(2, sh / 2) : 0 // 2px surface gap between stacked segments
+        body += `<rect x="${x}" y="${y}" width="${barW}" height="${Math.max(0, sh - gap)}" fill="${colors[k] ?? 'var(--s1)'}"/>`
+      })
+      body += `</g>`
+    }
+    body += `</g>`
+  })
+  // A label every 3 hours: 0, 12, 24, ... 84 for a full day. The first starts at the left edge so
+  // its text (midnight) is not clipped; the rest sit centred under their slot.
+  for (let i = 0; i < n; i += 12) {
+    const text = buckets[i].label ?? hhmm(slotTime(buckets[i], i))
+    const anchor = i === 0 ? 'start' : 'middle'
+    const x = i === 0 ? 0 : (i * slot + slot / 2).toFixed(1)
+    body += `<text x="${x}" y="${top + plotH + 14}" class="t-muted" text-anchor="${anchor}">${esc(text)}</text>`
   }
   return svg(width, height, `<defs>${defs}</defs>${body}`, label)
 }
@@ -922,7 +1221,7 @@ function sparkline(values, { width = 96, height = 26 } = {}) {
   return svg(width, height, `<polyline points="${d}" fill="none" class="spark" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="2.5" class="spark-dot"/>`, 'Trend')
 }
 
-const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', pi: 'var(--s5)', opencode: 'var(--s3)', antigravity: 'var(--s4)' }
+const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', pi: 'var(--s5)', opencode: 'var(--s3)', antigravity: 'var(--s4)', grok: 'var(--s6)' }
 const providerColor = (p, i = 0) => PROVIDER_COLORS[p] ?? ['var(--s3)', 'var(--s4)', 'var(--s5)'][i % 3]
 
 // Monotone cubic (Fritsch–Carlson) path through points, so smoothing never overshoots below 0.
@@ -1216,8 +1515,9 @@ const BUCKET_INFO = {
 
 const REASON_INFO = {
   ssh: { label: 'On SSH hosts', next: 'Breakdown reads transcripts on this machine only. SSH usage still counts in the total.' },
-  opencode: { label: 'OpenCode sessions', next: 'Breakdown reads Claude Code, Codex and Pi transcripts. OpenCode usage still counts in the total.' },
-  antigravity: { label: 'Antigravity sessions', next: 'Breakdown reads Claude Code, Codex and Pi transcripts. Antigravity usage still counts in the total.' },
+  opencode: { label: 'OpenCode sessions', next: 'Breakdown reads the OpenCode database, but this usage had no message detail it could split. OpenCode usage still counts in the total.' },
+  antigravity: { label: 'Antigravity sessions', next: "Antigravity's database records token totals but not enough detail to split them honestly. Antigravity usage still counts in the total." },
+  grok: { label: 'Grok sessions', next: 'Breakdown reads Claude Code, Codex, Pi and OpenCode history. Grok usage still counts in the total.' },
   zstd: { label: 'Compressed Codex files', next: "This Orca's Node.js can't read .zst files. Updating Orca fixes it." },
   'too-large': { label: 'Files too large', next: 'Compressed transcripts over 64 MB are skipped.' },
   parse: { label: "Files that couldn't be read", next: 'See the This machine status above for which files failed.' },
@@ -1297,6 +1597,18 @@ function headline(view) {
     ? `${usd(t.analysedUsd)} broken down · ${usd(rest)} not analysed (below)`
     : 'All of it broken down'
   return `<div class="bd-head"><div><span class="label">Spent</span><strong class="bd-total">${esc(usd(t.usageUsd, { plus: unpriced }))}</strong><p class="muted">${esc(sub)}</p></div></div>${bar}<ul class="bucket-list">${list}</ul>`
+}
+
+function adviceCard(view) {
+  const suggestions = spendingAdvice(view)
+  if (!suggestions.length) return ''
+  const items = suggestions
+    .map((s) => {
+      const actions = (s.actions || []).map((action) => `<li>${esc(action)}</li>`).join('')
+      return `<li class="advice-item"><div class="advice-head"><h3>${esc(s.title)}</h3><div class="advice-cost"><span class="label">Spent</span><span class="amt">${esc(usd(s.usd, { est: s.est }))}</span><span class="pct">${esc(share(s.share))} of analysed cost</span></div></div><ul class="advice-actions">${actions}</ul></li>`
+    })
+    .join('')
+  return `<header><h2 id="bd-advice-title">How to spend less</h2><span class="muted small">What this range spent on each item</span></header><ul class="advice-list">${items}</ul>`
 }
 
 const OWN_TARGETS = {
@@ -1452,12 +1764,17 @@ function syncBody(result) {
 
 const $ = (id) => document.getElementById(id)
 const host = globalThis.orca
-const state = { view: 'usage', range: '7d', defaultRange: '7d', rangePicked: false, startDate: '', endDate: '', models: null, modelSearch: '', provider: 'all', host: 'all', scope: 'all', cache: true, metric: 'tokens', breakdown: 'model', sort: 'default', report: null, busy: false, bd: null, bdPath: [], prices: null, sync: null }
+const state = { view: 'usage', range: '7d', defaultRange: '7d', rangePicked: false, startDate: '', endDate: '', models: null, modelSearch: '', provider: 'all', host: 'all', scope: 'all', cache: DEFAULT_INCLUDE_CACHE, metric: 'tokens', breakdown: 'model', sort: 'default', report: null, busy: false, bd: null, bdPath: [], prices: null, sync: null }
 const NOTE_KEY = 'usage-insights.prices-note.1.2.0'
 
 function money(n) {
   const v = Number(n) || 0
   return '$' + (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2))
+}
+// Chart slot values can be positive yet round to $0.00; show they are tiny rather than free.
+function moneySlot(n) {
+  const v = Number(n) || 0
+  return v > 0 && v < 0.01 ? '<$0.01' : money(v)
 }
 // One decimal, never rounding up to 100.0% unless it is exactly 100%.
 function pct1(x) {
@@ -1575,7 +1892,7 @@ function activeFilters() {
   // Breakdown splits cost by what it went on, so the model and cache-token options don't apply there.
   if (state.view !== 'breakdown') {
     if (state.models !== null) out.push({ key: 'models', label: state.models.length ? `Models: ${state.models.join(', ')}` : 'No models selected' })
-    if (!state.cache) out.push({ key: 'cache', label: 'No cache tokens' })
+    if (state.cache) out.push({ key: 'cache', label: 'Include cache tokens' })
   }
   return out
 }
@@ -1594,7 +1911,7 @@ function clearFilter(key) {
   if (key === 'scope' || key === 'all') state.scope = 'all'
   if (key === 'provider' || key === 'all') state.provider = 'all'
   if (key === 'host' || key === 'all') state.host = 'all'
-  if (key === 'cache' || key === 'all') state.cache = true
+  if (key === 'cache' || key === 'all') state.cache = DEFAULT_INCLUDE_CACHE
   if (key === 'models' || key === 'all') {
     state.models = null
     state.modelSearch = ''
@@ -1669,7 +1986,7 @@ function sourceLabel(source) {
   const type = { orca: 'Orca root', default: 'Default', environment: 'Env root', extra: 'Folder' }[source.source] || 'Folder'
   let id = name
   if (source.source === 'orca') id = (name === 'home' ? parts.at(-2) || name : name).slice(0, 8)
-  else if (name === 'home' || name === 'claude' || name === 'codex' || name === 'conversations') id = parts.slice(-2).join('/')
+  else if (name === 'home' || name === 'claude' || name === 'codex' || name === 'conversations' || name === 'sessions') id = parts.slice(-2).join('/')
   return `${provider} · ${type} · ${id}`
 }
 
@@ -1686,7 +2003,7 @@ function renderSources(r) {
   if (!list.length) return
   const pill = (s) => {
     const state = STATE_WORDS[s.state] ? s.state : 'ok'
-    const empty = s.provider === 'opencode' || s.provider === 'antigravity' ? 'no database' : 'no transcripts'
+    const empty = s.provider === 'opencode' || s.provider === 'antigravity' ? 'no database' : s.provider === 'grok' ? 'no usage recorded' : 'no transcripts'
     const meta = state === 'off' ? 'turned off' : state === 'empty' ? empty : state === 'loading' ? 'connecting…' : state === 'error' ? 'failed' : state === 'warning' ? (s.message || 'check settings').toLowerCase().replace(/\.$/, '') : `${compact(s.records || 0)} turns · ${ago(s.lastScanAt)}`
     const detail = [s.path || '', s.source ? `Source: ${s.source}` : '', state === 'empty' ? empty.replace(/^no /, 'No ') : STATE_WORDS[state], s.message, s.files !== undefined ? `${s.files} files` : '', s.ms ? `scanned in ${s.ms} ms` : '', s.latestRecordAt ? `Latest recorded usage: ${new Date(s.latestRecordAt).toLocaleString()}` : ''].filter(Boolean).join(' · ')
     const icon = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SOURCE_ICONS[s.kind] || SOURCE_ICONS.local}</svg>`
@@ -1792,7 +2109,7 @@ function render() {
   $('hero-total').title = `${shownTotal.toLocaleString('en-US')} tokens`
   const zone = timeZoneName()
   const span = r.startDate && r.endDate ? (r.startDate === r.endDate ? r.startDate : `${r.startDate} – ${r.endDate}`) : 'All history'
-  $('selection-summary').textContent = `${span} · ${zone} · ${includeCache ? 'Includes cache tokens' : 'Excludes cache tokens'} · all accounts combined`
+  $('selection-summary').textContent = `${span} · ${zone} · ${includeCache ? 'Includes cache tokens' : 'Excludes cache tokens from totals'} · all accounts combined`
   $('date-hint').textContent = `Inclusive local dates (${zone}). Use the same date for one day.`
   $('hero-sub').textContent = `tokens · ${money(t.costUsd)}${t.hasUnpriced ? '+' : ''} est.`
 
@@ -1839,15 +2156,17 @@ function render() {
   const isCost = state.metric === 'cost'
   if (isCost) {
     $('daily-sub').textContent = 'Estimated cost by day, at API list prices.'
-    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: money, width: widthOf('daily'), height: 190 })
-    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(t.costUsd))
+    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width: widthOf('daily'), height: 190 })
+    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', moneySlot(t.costUsd) + (t.hasUnpriced ? '+' : ''))
   } else {
     $('daily-sub').textContent = includeCache ? 'Input, output, cache read and cache write by day.' : 'Input and output by day (cache tokens left out of every total).'
     $('daily').innerHTML = stackedBars(r.daily, { keys, width: widthOf('daily'), height: 190 })
     $('daily-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], TOKEN_LABELS[k], compact(t[k]))).join('')
   }
+  renderQuarterHour(r, keys, isCost, widthOf)
   renderOverview(r, keys, widthOf)
   renderBreakdown(r)
+  renderTopSessions(r)
   renderSources(r)
   syncRadioTabs()
   positionMenu()
@@ -1861,6 +2180,55 @@ function render() {
   $('mix-legend').innerHTML = segs.map((s) => legendItem(s.color, s.label, `${compact(s.value)} · ${shownTotal ? ((s.value / shownTotal) * 100).toFixed(1) : '0.0'}%`)).join('')
 
   $('projects').innerHTML = hBars(r.byProject.map((p) => ({ label: p.project, value: p.total })), { width: widthOf('projects') })
+}
+
+// Exact slot values behind the 15-minute chart, readable without a pointer. The table is the raw
+// report data whatever metric the chart draws, so it always lists every token type and cost.
+// Missing or non-finite fields read as zero, unpriced-only slots say so, and labels are escaped.
+function quarterHourTable(buckets) {
+  const columns = ['Slot', 'Input', 'Output', 'Cache read', 'Cache write', 'Cost']
+  const exact = (n) => {
+    const v = Number(n)
+    return (Number.isFinite(v) ? v : 0).toLocaleString('en-US')
+  }
+  const head = `<caption class="sr-only">15-minute usage by local time slot</caption><thead><tr>${columns.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>`
+  const body = buckets.length
+    ? buckets.map((bucket) => {
+        const b = bucket && typeof bucket === 'object' ? bucket : {}
+        const raw = Number(b.costUsd)
+        const cost = Number.isFinite(raw) ? raw : 0
+        const costText = b.hasUnpriced === true ? (cost > 0 ? moneySlot(cost) + '+' : 'unpriced') : moneySlot(cost)
+        return `<tr><td>${esc(b.label ?? '')}</td><td>${esc(exact(b.input))}</td><td>${esc(exact(b.output))}</td><td>${esc(exact(b.cacheRead))}</td><td>${esc(exact(b.cacheWrite))}</td><td>${esc(costText)}</td></tr>`
+      }).join('')
+    : `<tr><td colspan="${columns.length}" class="muted">No 15-minute data in this report.</td></tr>`
+  return `<table class="bd">${head}<tbody>${body}</tbody></table>`
+}
+
+// Usage in the 96 local-time 15-minute slices of a day, summed over the selected range.
+// A report without the field still draws the chart's empty state. Only the table's inner HTML
+// is replaced, so the surrounding <details> keeps whatever open state the reader chose.
+function renderQuarterHour(r, keys, isCost, widthOf) {
+  const buckets = Array.isArray(r.byQuarterHour) ? r.byQuarterHour : []
+  let days = 0
+  if (r.startDate && r.endDate) {
+    const utc = (d) => { const [y, m, day] = String(d).split('-').map(Number); return Date.UTC(y, m - 1, day) }
+    days = Math.round((utc(r.endDate) - utc(r.startDate)) / 86400000) + 1
+  }
+  // Drilling into a single day only makes sense when the slots are summed over several.
+  $('quarter-hour-today').hidden = !(days > 1)
+  const summed = days > 1 ? ` Summed across ${days} days.` : ''
+  const width = widthOf('quarter-hour', 720)
+  if (isCost) {
+    $('quarter-hour-sub').textContent = `Estimated cost per 15-minute slice of the local day.${summed}`
+    $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width, height: 190, id: 'qh' })
+    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', moneySlot(r.totals.costUsd) + (r.totals.hasUnpriced ? '+' : ''))
+  } else {
+    const includeCache = r.includeCache ?? state.cache
+    $('quarter-hour-sub').textContent = `${includeCache ? 'Input, output, cache read and cache write per 15-minute slice of the local day.' : 'Input and output per 15-minute slice of the local day.'}${summed}`
+    $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys, width, height: 190, id: 'qh' })
+    $('quarter-hour-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], TOKEN_LABELS[k], compact(r.totals[k]))).join('')
+  }
+  $('quarter-hour-table').innerHTML = quarterHourTable(buckets)
 }
 
 // Provider split, smoothed trend, totals strip and the one-line token-type bar.
@@ -1960,6 +2328,32 @@ function renderBreakdown(r) {
   $('breakdown').innerHTML = head + `<tbody>${body}</tbody>`
 }
 
+// The ten costliest sessions in range. Unpriced usage adds "+" to a cost, and a session with no priced
+// usage shows a dash. Every field is escaped because projects, models and providers come from transcripts.
+function renderTopSessions(r) {
+  const sessions = r.topSessions || []
+  const providers = r.byProvider || []
+  const colorOf = (provider) => providerColor(provider, Math.max(0, providers.findIndex((x) => x.provider === provider)))
+  const head = `<thead><tr><th scope="col">Date</th><th scope="col">Project</th><th scope="col">Model</th><th scope="col">Turns</th><th scope="col">Tokens</th><th scope="col">Cost</th></tr></thead>`
+  const body = sessions.length
+    ? sessions.map((row) => {
+        const day = String(row.day ?? row.date ?? '')
+        const project = row.project == null || row.project === '' ? '—' : String(row.project)
+        const model = row.model == null || row.model === '' ? '—' : String(row.model)
+        const provider = row.provider ?? ''
+        const providerName = PROVIDER_LABELS[provider] || String(provider)
+        const extra = Math.max(0, Number(row.extraModels ?? (typeof row.models === 'number' ? row.models - 1 : 0)) || 0)
+        const turns = Number(row.turns) || 0
+        const total = Number(row.total) || 0
+        const cost = row.costUsd ?? row.cost ?? null
+        const costCell = cost == null ? '<td class="s-num muted">—</td>' : `<td class="s-num">${esc(money(cost) + (row.hasUnpriced ? '+' : ''))}</td>`
+        const extraHtml = extra > 0 ? `<span class="more" title="${esc(`${extra} more model${extra === 1 ? '' : 's'}`)}">+${esc(extra)}</span>` : ''
+        return `<tr><td class="s-date" title="${esc(day)}">${esc(prettyDay(day))}</td><td class="s-project" title="${esc(project)}"><span class="p-name">${esc(project)}</span></td><td class="s-model"><span class="nm"><span class="sw" style="background:${colorOf(provider)}" role="img" aria-label="${esc(providerName)}" title="${esc(providerName)}"></span><span class="m-name">${esc(model)}</span>${extraHtml}</span></td><td class="s-num">${esc(turns.toLocaleString('en-US'))}</td><td class="s-num" title="${esc(total.toLocaleString('en-US'))} tokens">${esc(compact(total))}</td>${costCell}</tr>`
+      }).join('')
+    : '<tr><td colspan="6" class="muted" style="text-align:center">No recorded usage matches these dates and filters.</td></tr>'
+  $('top-sessions').innerHTML = head + `<tbody>${body}</tbody>`
+}
+
 function renderView() {
   const bd = state.view === 'breakdown'
   for (const b of $('view').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.view === state.view))
@@ -2027,6 +2421,9 @@ function renderBreakdownView() {
   $('bd-status').hidden = true
   $('bd-body').hidden = false
   $('bd-head').innerHTML = headline(v)
+  const advice = adviceCard(v)
+  $('bd-advice').hidden = !advice
+  $('bd-advice').innerHTML = advice
   const t = tree(v)
   $('bd-crumbs').innerHTML = t.crumbs
   $('bd-tree').innerHTML = t.rows
@@ -2271,6 +2668,25 @@ function syncRadioTabs() {
   }
 }
 
+// Picking a preset range from the control strip, or Today from the 15-minute card. Custom opens
+// the date fields and changes the range on Apply; a preset already shown still counts as a pick.
+function pickRange(range) {
+  state.rangePicked = true
+  if (range === 'custom') {
+    // Custom opens the date fields; the range changes on Apply.
+    $('custom-range').hidden = false
+    if (!$('start-date').value) $('start-date').value = state.startDate || state.report?.startDate || dayKey(localDay())
+    if (!$('end-date').value) $('end-date').value = state.endDate || state.report?.endDate || dayKey(localDay())
+    $('start-date').focus()
+    return
+  }
+  $('custom-range').hidden = true
+  $('date-error').hidden = true
+  if (range === state.range) return
+  state.range = range
+  load()
+}
+
 function bindControls() {
   for (const id of ['view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']) bindRadioKeys($(id))
   $('scope').addEventListener('click', (e) => {
@@ -2288,21 +2704,10 @@ function bindControls() {
   $('ranges').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-range]')
     if (!b) return
-    state.rangePicked = true
-    if (b.dataset.range === 'custom') {
-      // Custom opens the date fields; the range changes on Apply.
-      $('custom-range').hidden = false
-      if (!$('start-date').value) $('start-date').value = state.startDate || state.report?.startDate || dayKey(localDay())
-      if (!$('end-date').value) $('end-date').value = state.endDate || state.report?.endDate || dayKey(localDay())
-      $('start-date').focus()
-      return
-    }
-    $('custom-range').hidden = true
-    $('date-error').hidden = true
-    if (b.dataset.range === state.range) return
-    state.range = b.dataset.range
-    load()
+    pickRange(b.dataset.range)
   })
+  // Same path as picking Today in the range control, so state.rangePicked and the radio both follow.
+  $('quarter-hour-today').addEventListener('click', () => pickRange('1d'))
   $('date-apply').addEventListener('click', applyDates)
   for (const id of ['start-date', 'end-date']) {
     $(id).min = MIN_USAGE_DATE

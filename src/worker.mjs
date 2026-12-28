@@ -7,7 +7,7 @@ import v8 from 'node:v8';
 import vm from 'node:vm';
 import { compact } from './core/format.mjs';
 import { buildReport } from './core/report.mjs';
-import { normalizeQuery, parseDateDay } from './core/query.mjs';
+import { DEFAULT_INCLUDE_CACHE, normalizeQuery, parseDateDay } from './core/query.mjs';
 import { createRecordStore } from './core/record-store.mjs';
 import { asTable, distinctNames } from './core/table.mjs';
 import { analyzeBreakdown } from './core/breakdown/analyze.mjs';
@@ -306,7 +306,7 @@ export function startWorker(orca, scanner, {
   // Reports are kept per request shape for as long as the records they came from are current and the
   // local day is the same (ranges, the calendar and today's total move at midnight). The merged records
   // array is reused while its inputs are, so an unchanged request is a cache hit.
-  function reportFor(records, { range, startDate, endDate, models, includeCache = true, providers, hosts, scope, catalog }) {
+  function reportFor(records, { range, startDate, endDate, models, includeCache = DEFAULT_INCLUDE_CACHE, providers, hosts, scope, catalog }) {
     const at = now();
     const day = localDayKey(at);
     if (cache.records !== records || cache.day !== day) cache = { records, day, reports: new Map() };
@@ -827,7 +827,7 @@ export function statusText(report) {
   const hit = denom > 0 ? `${Math.min(99.9, Math.round((read / denom) * 1000) / 10).toFixed(1)}% cache hits` : 'no cache use yet';
   return {
     text: `${compact(today.total)} today`,
-    tooltip: `Today: ${compact(today.total)} tokens · $${(today.costUsd ?? 0).toFixed(2)} est. · ${hit}. Click to show or hide the sidebar.`,
+    tooltip: `Today: ${compact(today.total)} uncached tokens · $${(today.costUsd ?? 0).toFixed(2)} est. · ${hit}. Click to show or hide the sidebar.`,
   };
 }
 

@@ -8,8 +8,10 @@ import os from 'node:os';
 import { join } from 'node:path';
 import { decodeDigest, encodeDigest, packDigest } from '../core/breakdown/digest-rows.mjs';
 import { createDigestConsumer } from './digest-consumer.mjs';
+import { findOpencodeDbs, opencodeKey } from './opencode-db.mjs';
+import { readOpencodeBreakdown } from './opencode-breakdown.mjs';
 import { createParsePool } from './parse-pool.mjs';
-import { rootSpecs } from './paths.mjs';
+import { isTurnedOff, rootSpecs } from './paths.mjs';
 import { listTranscripts, readTranscript } from './transcript-files.mjs';
 
 // 4: requests over 512k prompt tokens got their own price band. Older shards hold the band each request
@@ -35,6 +37,8 @@ export function createDigestScanner({
   let last = null;
   const targets = new Map(); // key -> [target, ...] (one per label and kind)
   const loaded = new Set();
+  const opencodeCache = new Map(); // database path -> { key, digests }
+  const opencodeSeen = new Set();
   const oversized = new Map(); // path -> key of a compressed file that decompressed past the cap
   let pool = sharedPool;
   let run = null;
@@ -80,6 +84,7 @@ export function createDigestScanner({
       }
     });
     await Promise.all(lanes);
+    const opencodeDigests = await scanOpencodeDigests(extra?.disabled ?? []);
     const walked = new Set(found.map((file) => file.path));
     const sep = platform === 'win32' ? '\\' : '/';
     const underFailed = (path) => listing.failed.some((dir) => path.startsWith(dir.endsWith(sep) ? dir : dir + sep));
@@ -108,6 +113,10 @@ export function createDigestScanner({
     for (const path of kept) {
       const entry = files.get(path);
       if (entry?.digest) digests.push({ path, compressed: entry.compressed, sessionId: entry.sessionId, digest: entry.digest });
+    }
+    for (const item of opencodeDigests) {
+      digests.push({ path: item.path, compressed: false, sessionId: item.sessionId, digest: item.digest });
+      status.push({ path: item.path, provider: 'opencode', host: 'local', sessionId: item.sessionId, state: 'ok' });
     }
     if (last !== null && sameResult(last, digests, status)) return last;
     last = { digests, files: status, done: progress.done, total: progress.total };
@@ -180,6 +189,79 @@ export function createDigestScanner({
     files.set(file.path, next);
     await saveShard(file.path, { key: next.key, offset: next.offset, compressed: next.compressed, kind: next.kind, sessionId: next.sessionId, ctx: file.ctx }, digest, file.compressed ? null : state);
     return 'ok';
+  }
+
+  async function scanOpencodeDigests(disabled) {
+    const out = [];
+    try {
+      const found = await findOpencodeDbs({ fs, platform, env, home });
+      if (found.missing || found.dbs.length === 0) return out;
+      if (isTurnedOff(found.dir, disabled, platform) || disabledMatches(found.dir, disabled, platform)) return out;
+      for (const db of found.dbs) {
+        let key;
+        try {
+          key = await opencodeKey({ fs, path: db.path });
+        } catch {
+          continue;
+        }
+        if (key === null) continue;
+        if (!opencodeSeen.has(db.path)) {
+          opencodeSeen.add(db.path);
+          await loadOpencodeCache(db.path);
+        }
+        let entry = opencodeCache.get(db.path);
+        if (!entry || entry.key !== key) {
+          const result = await readOpencodeBreakdown({ fs, path: db.path, key, home });
+          if (result.status === 'ok') {
+            const digests = result.digests.map((d) => ({ sessionId: d.sessionId, cwd: d.cwd, digest: compact(packDigest(d.digest)) }));
+            entry = { key, digests };
+            opencodeCache.set(db.path, entry);
+            await saveOpencodeCache(db.path, entry);
+          } else if (result.status === 'missing') {
+            continue;
+          }
+        }
+        if (!entry) continue;
+        for (const d of entry.digests) out.push({ path: db.path, sessionId: d.sessionId, digest: d.digest });
+      }
+    } catch {}
+    return out;
+  }
+
+  function opencodeCachePath(path) {
+    return join(cacheDir, `${createHash('sha1').update(path).digest('hex')}.opencode.json`);
+  }
+
+  async function loadOpencodeCache(path) {
+    if (!cacheDir) return;
+    let raw;
+    try {
+      raw = JSON.parse(await fs.readFile(opencodeCachePath(path), 'utf8'));
+    } catch {
+      return;
+    }
+    if (raw?.v !== 1 || raw.path !== path || typeof raw.key !== 'string' || !Array.isArray(raw.digests)) return;
+    try {
+      const digests = raw.digests.map((item) => {
+        const digest = decodeDigest(item.digest);
+        digest.db = true;
+        return { sessionId: item.sessionId, cwd: item.cwd, digest: compact(digest) };
+      });
+      opencodeCache.set(path, { key: raw.key, digests });
+    } catch {}
+  }
+
+  async function saveOpencodeCache(path, entry) {
+    if (!cacheDir) return;
+    try {
+      await fs.mkdir(cacheDir, { recursive: true });
+      await writeJson(opencodeCachePath(path), {
+        v: 1,
+        path,
+        key: entry.key,
+        digests: entry.digests.map((d) => ({ sessionId: d.sessionId, cwd: d.cwd, digest: encodeDigest(d.digest) })),
+      });
+    } catch {}
   }
 
   // Safe to share: only this scanner holds the digest, and the targets are frozen.
@@ -287,6 +369,15 @@ export function createDigestScanner({
     await fs.unlink(statePath(path)).catch(() => {});
   }
 
+}
+
+function disabledMatches(dir, disabled, platform) {
+  const key = (value) => {
+    const slashed = String(value).replace(/\\/g, '/').replace(/\/+$/, '');
+    return platform === 'win32' ? slashed.toLowerCase() : slashed;
+  };
+  const target = key(dir);
+  return (disabled ?? []).some((entry) => typeof entry === 'string' && key(entry) === target);
 }
 
 function sameResult(last, digests, status) {

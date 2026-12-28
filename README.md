@@ -3,7 +3,7 @@
   Usage Insights
 </h1>
 
-<h3 align="center">See how much Claude Code, Codex, OpenCode, Pi and Antigravity you actually use, inside Orca.</h3>
+<h3 align="center">See how much Claude Code, Codex, OpenCode, Pi, Antigravity and Grok you actually use, inside Orca.</h3>
 
 <p align="center">
   <a href="#install">Install</a> •
@@ -30,20 +30,21 @@ Needs Orca 1.4.248 or newer.
 
 ## What you get
 
-The panel reads your Claude Code, Codex and Pi transcripts, plus the local OpenCode and Antigravity (`agy`) databases, and turns them into:
+The panel reads your Claude Code, Codex and Pi transcripts, the local OpenCode and Antigravity (`agy`) databases, and Grok CLI session usage, and turns them into:
 
 * **Totals** for today, 7 days, 30 days, 90 days, everything or dates you pick: tokens, estimated cost, today, cache hit rate, sessions and your streak.
 * **Daily charts** of tokens or cost, per token type and per provider.
+* **A 15-minute usage chart** of tokens or cost in 15-minute slices of the local day, so you can see when in the day your usage clusters. Expand **View 15-minute data table** for the exact numbers in every slot, and use **Show Today** to drill into a single day's 96 slices.
 * **A 26-week activity calendar** and a weekday by hour chart of when you work.
-* **Rankings** by model, project and machine, and a sortable **Date × model** table with exact input, output and cache token counts.
+* **Rankings** by model, project and machine, the **10 most expensive sessions** in range, and a sortable **Date × model** table with exact input, output and cache token counts.
 * **A Breakdown view** that shows what your spend went on, down to the file or command ([more below](#breakdown)).
 * **A pixel-art skyline** at the top, drawn from your daily usage. The stars are your streak.
 
 It updates a few seconds after an agent finishes a turn, so the numbers keep up while you work.
 
-**7d** is the default range; **Default range** in **Settings → Plugins → Usage Insights** changes it. **Today** is the current local day from midnight, not the last 24 hours. **Custom** takes a start and end date (both included, in local time; pick the same date twice for one day). The calendar and streak keep their full history whatever the range.
+**7d** is the default range; **Default range** in **Settings → Plugins → Usage Insights** changes it. **Today** is the current local day from midnight, not the last 24 hours. **Custom** takes a start and end date (both included, in local time; pick the same date twice for one day). The **15-minute usage** chart bins usage into the 96 local-time 15-minute slices of the day and sums them over the selected range, so pick **Today** or one custom date to see a single day's slices. Slices are local wall-clock time: when clocks go back in autumn, the repeated hour counts in the same two slots. The calendar and streak keep their full history whatever the range.
 
-One **Filters** menu narrows it down: only sessions that ran in an Orca worktree, one provider, one or more models, one machine, or no cache tokens. Turning cache tokens off takes them out of every total, share and chart; the cache read and write counts and the cost stay as recorded. A model selection is a fixed list, so a model that shows up later is only included under **All models**.
+One **Filters** menu narrows it down: only sessions that ran in an Orca worktree, one provider, one or more models, or one machine. By default, token totals, shares, charts and the status bar exclude cache reads and writes. Turn on **Filters → Include cache tokens** to count them in the panel. Estimated cost always includes cache reads and writes, and the cache counts, hit rate and savings stay the same. A model selection is a fixed list, so a model that shows up later is only included under **All models**.
 
 <table>
   <tr>
@@ -56,7 +57,7 @@ One **Filters** menu narrows it down: only sessions that ran in an Orca worktree
   </tr>
 </table>
 
-Cost is an estimate at list API prices, so it's what the same tokens would cost on the API, not your bill. Claude, OpenAI, OpenCode and Mistral models are priced, per exact model, with long-prompt tiers and 1-hour cache writes ([more below](#prices)). OpenCode model names keep their channel (`opencode/` for Console, `opencode-go/` for Go), since the same model can cost different amounts on each; Pi keeps Mistral's own ids (`mistral-large-4`, `zai-glm-5-3`, ...), which models.dev prices under `mistral` and **Sync prices** downloads. A model with no price counts toward tokens, and its cost shows as `+`.
+Cost is an estimate at list API prices, so it's what the same tokens would cost on the API, not your bill. Claude, OpenAI, OpenCode, Mistral and xAI (Grok) models are priced, per exact model, with long-prompt tiers and 1-hour cache writes ([more below](#prices)). OpenCode model names keep their channel (`opencode/` for Console, `opencode-go/` for Go), since the same model can cost different amounts on each; Pi keeps Mistral's own ids (`mistral-large-4`, `zai-glm-5-3`, ...), which models.dev prices under `mistral` and **Sync prices** downloads. Grok keeps xAI's own ids (`grok-4.5`, `grok-4.6`, `grok-4.7`, ...), which models.dev prices under `xai`. A model with no price counts toward tokens, and its cost shows as `+`.
 
 ## Breakdown
 
@@ -79,11 +80,11 @@ Each pattern has an **Explain** button. It gives you a prompt to paste into Clau
   <img src="images/screenshot-explain.png" alt="The Explain dialog with a prompt for one pattern, ready to copy" width="720">
 </p>
 
-`≈` marks a split that is estimated (several tool results in one turn are split by size). Spend that can't be split, such as usage on SSH hosts, in OpenCode or in Antigravity, is listed under **Not analysed** with the reason. Breakdown follows the range, custom dates included, but not the model or cache-token filters. The first Breakdown reads the transcripts changed within the range, which takes a few seconds on a big history; after that only new lines are read.
+`≈` marks a split that is estimated (several tool results in one turn are split by size). OpenCode spend is split too: Breakdown reads its SQLite database read-only and turns each session into the same buckets and targets. Spend that can't be split, such as usage on SSH hosts, in Antigravity or in Grok, is listed under **Not analysed** with the reason. Antigravity's database records token totals per generation but not the structured message and tool detail needed to split them honestly, so it stays under **Not analysed**. Breakdown follows the range, custom dates included, but not the model or cache-token filters. The first Breakdown reads the transcripts changed within the range and the OpenCode databases, which takes a few seconds on a big history; after that only new lines and changed databases are read.
 
 ## Prices
 
-Prices ship with the plugin, taken from [LiteLLM](https://github.com/BerriAI/litellm) and [models.dev](https://models.dev) (for OpenCode's Console and Go prices). The line at the bottom of the panel says which prices are in use.
+Prices ship with the plugin, taken from [LiteLLM](https://github.com/BerriAI/litellm) and [models.dev](https://models.dev) (for OpenCode's Console and Go prices, Mistral's ids and xAI's Grok prices). The line at the bottom of the panel says which prices are in use.
 
 **Sync prices** fetches the current lists from LiteLLM and [models.dev](https://models.dev) and shows what would change, and by how much for your last 30 days. Only the rows you tick are applied. Rows where the two sources agree come pre-ticked; big jumps and anything odd never are. **Undo** puts the previous prices back, and **Reset** goes back to the bundled ones.
 
@@ -112,11 +113,13 @@ The first entry changes one price of a known model, the second adds a new model,
 
 ## More machines and folders
 
-By default the plugin reads this machine's `~/.claude`, `~/.config/claude`, `~/.codex` and `~/.pi/agent`, plus `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `PI_CODING_AGENT_DIR` when they're set, and every Claude profile and Codex account home Orca manages. A new account shows up on the next scan.
+By default the plugin reads this machine's `~/.claude`, `~/.config/claude`, `~/.codex`, `~/.pi/agent` and `~/.grok/sessions`, plus `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR` and `GROK_HOME` when they're set, and every Claude profile and Codex account home Orca manages. A new account shows up on the next scan.
 
-OpenCode 2.x is read from `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db` (on Windows, `%USERPROFILE%\.local\share\opencode`, not `%APPDATA%`), or from the file `OPENCODE_DB` names. Channel builds such as `opencode-dev.db` count too, and installs older than 2.x are read from their old tables. The database is opened read-only and only changed messages are read. **Refresh** also drops messages deleted in OpenCode. It needs `node:sqlite` (Node 22.5 or newer, which Orca ships); without it the source shows a warning and everything else still works. SSH hosts don't read OpenCode yet.
+OpenCode 2.x is read from `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db` (on Windows, `%USERPROFILE%\.local\share\opencode`, not `%APPDATA%`), or from the file `OPENCODE_DB` names. Channel builds such as `opencode-dev.db` count too, and installs older than 2.x are read from their old tables. The database is opened read-only, and Usage reads only changed messages. **Refresh** also drops messages deleted in OpenCode. Breakdown reads the same database read-only for its digests and reuses a cached digest until the database changes. It needs `node:sqlite` (Node 22.5 or newer, which Orca ships); without it the source shows a warning and everything else still works. SSH hosts don't read OpenCode yet.
 
 Antigravity (`agy`) is read from `~/.gemini/antigravity-cli/conversations/*.db`, or from the `conversations` folder under `ANTIGRAVITY_APP_DATA_DIR` (or `ANTIGRAVITY_CLI_DIR`) when one is set. Each conversation database is opened read-only and queried incrementally past the last generation index read; SSH hosts with `python3` read remote Antigravity conversation databases too. Gemini models have no bundled price yet, so their tokens count and their cost shows as `+`.
+
+Grok CLI sessions are read from `~/.grok/sessions/<encoded-cwd>/<session-id>/`, or under `GROK_HOME` when it is set. Only `summary.json` (session id, project folder, model and time) and `usage.json` (the real per-turn token counts Grok persists) are opened; `auth.json`, chat history and message text are never read. A session without `usage.json` contributes nothing: tokens are never estimated from context counts or message text. Grok models are priced from models.dev's `xai` entries when listed; a model the lists do not price counts toward tokens and its cost shows as `+`. When a Grok `usage.json` has only a session summary and no turns, that session's tokens are dated at the summary's time and land in one 15-minute slot. SSH hosts don't read Grok yet.
 
 Histories from all of them are combined. A transcript that several accounts share counts once, and so does a hard link or a copied Codex turn. Codex turns are matched by turn ID, so a session resumed or copied under a new session ID still counts once. Older Codex logs have no turn IDs and can't be matched across sessions. The transcripts don't say which subscription paid for a turn, so the totals cover all accounts together. The source strip under the filters shows each folder's status, files, turns and latest usage, and a transcript that several folders share is counted in each of them there.
 
@@ -150,7 +153,7 @@ Measured on a history of about 5,100 transcripts and 418,000 turns:
 
 * **Opening the panel** takes about 0.3 s, from the cache. The very first open, with no cache, reads everything once in about 2 s.
 * **After an agent turn**, only the new lines are read, and only the changed transcript is merged again (a few milliseconds). For OpenCode, only changed messages are queried (about 15 ms on a 50,000-turn database), and a restart doesn't open an unchanged database.
-* **Breakdown** reads every transcript the first time (a few seconds). After that it opens in about 0.2 s; switching back to a view or clicking into a project takes about 30 ms, and a view after new activity is rebuilt in about 0.1 s.
+* **Breakdown** reads every transcript the first time (a few seconds), plus each OpenCode database once (about 1.5 s for a 30,000-message database). After that it opens in about 0.2 s; switching back to a view or clicking into a project takes about 30 ms. A view after new transcript activity is rebuilt in about 0.1 s; a changed OpenCode database is read again when it changes.
 * **Memory**: the records take about 110 MB, and Breakdown about 50 MB more once opened. The first full read uses up to about 1 GB for a few seconds while it reads in parallel.
 
 The first open after updating from 1.1.0 reads everything once, like a first install, because the cache now keeps more per turn (such as 1-hour cache writes). The first Breakdown after updating to the OpenCode release reads its transcripts once more, because prompts over 512k tokens now have their own price band.
@@ -159,12 +162,12 @@ The first open after updating from 1.1.0 reads everything once, like a first ins
 
 Your transcripts stay on your machines. The plugin makes no network requests of its own, with two exceptions you start yourself: the SSH connections you add, and **Sync prices**, which downloads the public price lists from `raw.githubusercontent.com` (LiteLLM) and `models.dev` when you click it. Nothing about your usage is sent with those requests.
 
-**What it reads:** your Claude Code, Codex and Pi transcripts, including Codex's compressed `.jsonl.zst` files, plus your OpenCode and Antigravity SQLite databases. Breakdown does not read OpenCode or Antigravity yet, so their spend shows under **Not analysed**.
+**What it reads:** your Claude Code, Codex and Pi transcripts, including Codex's compressed `.jsonl.zst` files, plus your OpenCode and Antigravity SQLite databases, and Grok's `summary.json` and `usage.json` session files (never `auth.json` or message files). Breakdown reads the OpenCode database too, read-only, to split its spend. It does not read Antigravity or Grok for Breakdown, so their spend stays under **Not analysed** with the reason.
 
 **What it keeps** in its cache folder, so later opens are fast:
 
-* token counts, times, model names and project folders (OpenCode and Antigravity each in a file of their own);
-* for Breakdown, a small file per transcript (plus one with where to read on from, for transcripts that can grow) with token counts per bucket, file paths (relative to the project or under `~`; any other absolute path keeps at most its first five folders, such as `/usr/lib/node_modules/typescript/lib`, with a user name under `home` or `Users` replaced by `*`), and command families. A command family is the program and, for a few tools like `git` or `npm`, the subcommand (`$ git status`). Arguments are dropped.
+* token counts, times, model names and project folders (OpenCode, Antigravity and Grok each in a file of their own);
+* for Breakdown, a small file per transcript (plus one with where to read on from, for transcripts that can grow) and a cached digest per OpenCode database, with token counts per bucket, file paths (relative to the project or under `~`; any other absolute path keeps at most its first five folders, such as `/usr/lib/node_modules/typescript/lib`, with a user name under `home` or `Users` replaced by `*`), and command families. A command family is the program and, for a few tools like `git` or `npm`, the subcommand (`$ git status`). Arguments are dropped.
 
 It never stores message text, tool output, command arguments or file contents. The Explain prompt only contains numbers, paths and read commands; it is shown for you to copy, and nothing is sent anywhere until you paste it into an agent.
 

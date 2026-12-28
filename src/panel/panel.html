@@ -13,7 +13,7 @@
     <div id="banner" class="banner-wrap"></div>
     <div class="hero-text">
       <h1>Usage Insights</h1>
-      <p id="updated" class="muted">Reading your Claude Code, Codex, OpenCode, Pi and Antigravity usage…</p>
+      <p id="updated" class="muted">Reading your Claude Code, Codex, OpenCode, Pi, Antigravity and Grok usage…</p>
     </div>
     <div class="hero-stat"><strong id="hero-total"></strong><span id="hero-sub" class="muted"></span></div>
   </section>
@@ -57,7 +57,7 @@
           <div class="opt-list" role="radiogroup" aria-labelledby="hosts-title" id="hosts"></div>
         </section>
         <section class="pop-section" id="sec-cache">
-          <label class="toggle"><input type="checkbox" id="cache" checked> Include cache tokens</label>
+          <label class="toggle"><input type="checkbox" id="cache"> Include cache tokens</label>
         </section>
         <footer class="pop-foot"><button class="link-btn" id="filters-reset">Reset filters</button><button class="link-btn" id="filters-done">Done</button></footer>
       </div>
@@ -113,6 +113,13 @@
       <ul class="legend" id="daily-legend"></ul>
     </article>
 
+    <article class="card">
+      <header><h2>15-minute usage</h2><div class="qh-head"><p class="muted" id="quarter-hour-sub"></p><button class="link-btn" id="quarter-hour-today" hidden>Show Today</button></div></header>
+      <div id="quarter-hour" class="scroll-x" tabindex="0" role="region" aria-label="15-minute usage, scroll sideways"></div>
+      <ul class="legend" id="quarter-hour-legend"></ul>
+      <details id="quarter-hour-details" class="qh-data"><summary>View 15-minute data table</summary><div id="quarter-hour-table" class="table-wrap" tabindex="0" role="region" aria-label="15-minute usage data table"></div></details>
+    </article>
+
     <div class="grid-2">
       <article class="card">
         <header><h2>Activity</h2><span class="pill" id="peak"></span></header>
@@ -138,6 +145,11 @@
       <div class="table-wrap" tabindex="0" role="region" aria-label="Usage ranking, scroll sideways for more columns"><table class="bd" id="breakdown"></table></div>
     </article>
 
+    <article class="card">
+      <header><h2>Most expensive sessions</h2><p class="muted small">Top 10 sessions in range by estimated cost.</p></header>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Most expensive sessions, scroll sideways for more columns"><table class="bd sessions" id="top-sessions"></table></div>
+    </article>
+
     <div class="grid-2">
       <article class="card">
         <header><h2>Token mix</h2></header>
@@ -149,13 +161,14 @@
       </article>
     </div>
 
-    <p class="footnote muted">Read from Claude Code, Codex and Pi transcripts and the local OpenCode and Antigravity databases on this machine, including Orca's account homes, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
+    <p class="footnote muted">Read from Claude Code, Codex and Pi transcripts, the local OpenCode and Antigravity databases, and Grok session usage on this machine, including Orca's account homes, and the folders and SSH hosts in Settings. Account histories are combined. No usage data is sent anywhere. Cost is an estimate at list API prices.</p>
   </section>
   <section id="bd" aria-label="Breakdown" hidden>
     <p id="bd-status" class="status" role="status" hidden></p>
     <button id="bd-stale" class="stale" hidden>New usage since this view · Update</button>
     <div id="bd-body" hidden>
       <article class="card" id="bd-head"></article>
+      <article class="card advice-card" id="bd-advice" aria-labelledby="bd-advice-title" hidden></article>
       <article class="card">
         <header><h2>Where it went</h2><span class="muted small">Projects › folders › files, commands and tools</span></header>
         <nav class="crumbs" id="bd-crumbs" aria-label="Location"></nav>

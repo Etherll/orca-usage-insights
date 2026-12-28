@@ -1,5 +1,6 @@
 // Shared by the pure report builder, worker boundary and panel. Dates are local calendar
 // dates represented as whole days, never parsed as UTC instants or added as 24-hour durations.
+export const DEFAULT_INCLUDE_CACHE = false;
 export const RANGE_DAYS = new Map([['1d', 1], ['7d', 7], ['30d', 30], ['90d', 90]]);
 // Match the transcript parser's supported history and bound daily chart allocation.
 export const MIN_USAGE_DATE = '2020-01-01';
@@ -19,7 +20,7 @@ export function parseDateDay(value) {
   if (dayKey(day) !== value) throw new RangeError('date must be a real calendar date');
   return day;
 }
-export function normalizeQuery({ range = '7d', startDate, endDate, models, includeCache = true } = {}, now = new Date()) {
+export function normalizeQuery({ range = '7d', startDate, endDate, models, includeCache = DEFAULT_INCLUDE_CACHE } = {}, now = new Date()) {
   if (range !== 'all' && range !== 'custom' && !RANGE_DAYS.has(range)) throw new RangeError(`Unknown range: ${range}`);
   if (typeof includeCache !== 'boolean') throw new TypeError('includeCache must be a boolean');
   if (models !== undefined && (!Array.isArray(models) || !models.every((m) => typeof m === 'string' && m.trim() !== ''))) throw new TypeError('models must be an array of non-empty strings');

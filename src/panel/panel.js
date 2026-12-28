@@ -1,17 +1,22 @@
 // Panel controller: asks the worker for a Report and renders it. Knows nothing about transcripts.
-import { stackedBars, calendarHeatmap, punchCard, donut, hBars, sparkline, areaTrend, segmentBar, providerColor, compact, esc, TOKEN_KEYS, TOKEN_LABELS, TOKEN_COLORS, PROVIDER_LABELS } from './charts.mjs'
+import { stackedBars, quarterHourBars, calendarHeatmap, punchCard, donut, hBars, sparkline, areaTrend, segmentBar, providerColor, compact, esc, TOKEN_KEYS, TOKEN_LABELS, TOKEN_COLORS, PROVIDER_LABELS } from './charts.mjs'
 import { pixelBanner } from './art.mjs'
-import { headline, tree, findings, notAnalysed, legend, priceLine, syncBody, changedSyncRows } from './breakdown.js'
-import { normalizeQuery, localDay, dayKey, MIN_USAGE_DATE, RANGE_DAYS } from '../core/query.mjs'
+import { headline, tree, findings, notAnalysed, legend, priceLine, syncBody, changedSyncRows, adviceCard } from './breakdown.js'
+import { DEFAULT_INCLUDE_CACHE, normalizeQuery, localDay, dayKey, MIN_USAGE_DATE, RANGE_DAYS } from '../core/query.mjs'
 
 const $ = (id) => document.getElementById(id)
 const host = globalThis.orca
-const state = { view: 'usage', range: '7d', defaultRange: '7d', rangePicked: false, startDate: '', endDate: '', models: null, modelSearch: '', provider: 'all', host: 'all', scope: 'all', cache: true, metric: 'tokens', breakdown: 'model', sort: 'default', report: null, busy: false, bd: null, bdPath: [], prices: null, sync: null }
+const state = { view: 'usage', range: '7d', defaultRange: '7d', rangePicked: false, startDate: '', endDate: '', models: null, modelSearch: '', provider: 'all', host: 'all', scope: 'all', cache: DEFAULT_INCLUDE_CACHE, metric: 'tokens', breakdown: 'model', sort: 'default', report: null, busy: false, bd: null, bdPath: [], prices: null, sync: null }
 const NOTE_KEY = 'usage-insights.prices-note.1.2.0'
 
 function money(n) {
   const v = Number(n) || 0
   return '$' + (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2))
+}
+// Chart slot values can be positive yet round to $0.00; show they are tiny rather than free.
+function moneySlot(n) {
+  const v = Number(n) || 0
+  return v > 0 && v < 0.01 ? '<$0.01' : money(v)
 }
 // One decimal, never rounding up to 100.0% unless it is exactly 100%.
 function pct1(x) {
@@ -129,7 +134,7 @@ function activeFilters() {
   // Breakdown splits cost by what it went on, so the model and cache-token options don't apply there.
   if (state.view !== 'breakdown') {
     if (state.models !== null) out.push({ key: 'models', label: state.models.length ? `Models: ${state.models.join(', ')}` : 'No models selected' })
-    if (!state.cache) out.push({ key: 'cache', label: 'No cache tokens' })
+    if (state.cache) out.push({ key: 'cache', label: 'Include cache tokens' })
   }
   return out
 }
@@ -148,7 +153,7 @@ function clearFilter(key) {
   if (key === 'scope' || key === 'all') state.scope = 'all'
   if (key === 'provider' || key === 'all') state.provider = 'all'
   if (key === 'host' || key === 'all') state.host = 'all'
-  if (key === 'cache' || key === 'all') state.cache = true
+  if (key === 'cache' || key === 'all') state.cache = DEFAULT_INCLUDE_CACHE
   if (key === 'models' || key === 'all') {
     state.models = null
     state.modelSearch = ''
@@ -223,7 +228,7 @@ function sourceLabel(source) {
   const type = { orca: 'Orca root', default: 'Default', environment: 'Env root', extra: 'Folder' }[source.source] || 'Folder'
   let id = name
   if (source.source === 'orca') id = (name === 'home' ? parts.at(-2) || name : name).slice(0, 8)
-  else if (name === 'home' || name === 'claude' || name === 'codex' || name === 'conversations') id = parts.slice(-2).join('/')
+  else if (name === 'home' || name === 'claude' || name === 'codex' || name === 'conversations' || name === 'sessions') id = parts.slice(-2).join('/')
   return `${provider} · ${type} · ${id}`
 }
 
@@ -240,7 +245,7 @@ function renderSources(r) {
   if (!list.length) return
   const pill = (s) => {
     const state = STATE_WORDS[s.state] ? s.state : 'ok'
-    const empty = s.provider === 'opencode' || s.provider === 'antigravity' ? 'no database' : 'no transcripts'
+    const empty = s.provider === 'opencode' || s.provider === 'antigravity' ? 'no database' : s.provider === 'grok' ? 'no usage recorded' : 'no transcripts'
     const meta = state === 'off' ? 'turned off' : state === 'empty' ? empty : state === 'loading' ? 'connecting…' : state === 'error' ? 'failed' : state === 'warning' ? (s.message || 'check settings').toLowerCase().replace(/\.$/, '') : `${compact(s.records || 0)} turns · ${ago(s.lastScanAt)}`
     const detail = [s.path || '', s.source ? `Source: ${s.source}` : '', state === 'empty' ? empty.replace(/^no /, 'No ') : STATE_WORDS[state], s.message, s.files !== undefined ? `${s.files} files` : '', s.ms ? `scanned in ${s.ms} ms` : '', s.latestRecordAt ? `Latest recorded usage: ${new Date(s.latestRecordAt).toLocaleString()}` : ''].filter(Boolean).join(' · ')
     const icon = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SOURCE_ICONS[s.kind] || SOURCE_ICONS.local}</svg>`
@@ -346,7 +351,7 @@ export function render() {
   $('hero-total').title = `${shownTotal.toLocaleString('en-US')} tokens`
   const zone = timeZoneName()
   const span = r.startDate && r.endDate ? (r.startDate === r.endDate ? r.startDate : `${r.startDate} – ${r.endDate}`) : 'All history'
-  $('selection-summary').textContent = `${span} · ${zone} · ${includeCache ? 'Includes cache tokens' : 'Excludes cache tokens'} · all accounts combined`
+  $('selection-summary').textContent = `${span} · ${zone} · ${includeCache ? 'Includes cache tokens' : 'Excludes cache tokens from totals'} · all accounts combined`
   $('date-hint').textContent = `Inclusive local dates (${zone}). Use the same date for one day.`
   $('hero-sub').textContent = `tokens · ${money(t.costUsd)}${t.hasUnpriced ? '+' : ''} est.`
 
@@ -393,15 +398,17 @@ export function render() {
   const isCost = state.metric === 'cost'
   if (isCost) {
     $('daily-sub').textContent = 'Estimated cost by day, at API list prices.'
-    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: money, width: widthOf('daily'), height: 190 })
-    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', money(t.costUsd))
+    $('daily').innerHTML = stackedBars(r.daily, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width: widthOf('daily'), height: 190 })
+    $('daily-legend').innerHTML = legendItem('var(--s1)', 'Cost', moneySlot(t.costUsd) + (t.hasUnpriced ? '+' : ''))
   } else {
     $('daily-sub').textContent = includeCache ? 'Input, output, cache read and cache write by day.' : 'Input and output by day (cache tokens left out of every total).'
     $('daily').innerHTML = stackedBars(r.daily, { keys, width: widthOf('daily'), height: 190 })
     $('daily-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], TOKEN_LABELS[k], compact(t[k]))).join('')
   }
+  renderQuarterHour(r, keys, isCost, widthOf)
   renderOverview(r, keys, widthOf)
   renderBreakdown(r)
+  renderTopSessions(r)
   renderSources(r)
   syncRadioTabs()
   positionMenu()
@@ -415,6 +422,55 @@ export function render() {
   $('mix-legend').innerHTML = segs.map((s) => legendItem(s.color, s.label, `${compact(s.value)} · ${shownTotal ? ((s.value / shownTotal) * 100).toFixed(1) : '0.0'}%`)).join('')
 
   $('projects').innerHTML = hBars(r.byProject.map((p) => ({ label: p.project, value: p.total })), { width: widthOf('projects') })
+}
+
+// Exact slot values behind the 15-minute chart, readable without a pointer. The table is the raw
+// report data whatever metric the chart draws, so it always lists every token type and cost.
+// Missing or non-finite fields read as zero, unpriced-only slots say so, and labels are escaped.
+function quarterHourTable(buckets) {
+  const columns = ['Slot', 'Input', 'Output', 'Cache read', 'Cache write', 'Cost']
+  const exact = (n) => {
+    const v = Number(n)
+    return (Number.isFinite(v) ? v : 0).toLocaleString('en-US')
+  }
+  const head = `<caption class="sr-only">15-minute usage by local time slot</caption><thead><tr>${columns.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>`
+  const body = buckets.length
+    ? buckets.map((bucket) => {
+        const b = bucket && typeof bucket === 'object' ? bucket : {}
+        const raw = Number(b.costUsd)
+        const cost = Number.isFinite(raw) ? raw : 0
+        const costText = b.hasUnpriced === true ? (cost > 0 ? moneySlot(cost) + '+' : 'unpriced') : moneySlot(cost)
+        return `<tr><td>${esc(b.label ?? '')}</td><td>${esc(exact(b.input))}</td><td>${esc(exact(b.output))}</td><td>${esc(exact(b.cacheRead))}</td><td>${esc(exact(b.cacheWrite))}</td><td>${esc(costText)}</td></tr>`
+      }).join('')
+    : `<tr><td colspan="${columns.length}" class="muted">No 15-minute data in this report.</td></tr>`
+  return `<table class="bd">${head}<tbody>${body}</tbody></table>`
+}
+
+// Usage in the 96 local-time 15-minute slices of a day, summed over the selected range.
+// A report without the field still draws the chart's empty state. Only the table's inner HTML
+// is replaced, so the surrounding <details> keeps whatever open state the reader chose.
+function renderQuarterHour(r, keys, isCost, widthOf) {
+  const buckets = Array.isArray(r.byQuarterHour) ? r.byQuarterHour : []
+  let days = 0
+  if (r.startDate && r.endDate) {
+    const utc = (d) => { const [y, m, day] = String(d).split('-').map(Number); return Date.UTC(y, m - 1, day) }
+    days = Math.round((utc(r.endDate) - utc(r.startDate)) / 86400000) + 1
+  }
+  // Drilling into a single day only makes sense when the slots are summed over several.
+  $('quarter-hour-today').hidden = !(days > 1)
+  const summed = days > 1 ? ` Summed across ${days} days.` : ''
+  const width = widthOf('quarter-hour', 720)
+  if (isCost) {
+    $('quarter-hour-sub').textContent = `Estimated cost per 15-minute slice of the local day.${summed}`
+    $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys: ['costUsd'], colors: { costUsd: 'var(--s1)' }, labels: { costUsd: 'Cost' }, fmt: moneySlot, width, height: 190, id: 'qh' })
+    $('quarter-hour-legend').innerHTML = legendItem('var(--s1)', 'Cost', moneySlot(r.totals.costUsd) + (r.totals.hasUnpriced ? '+' : ''))
+  } else {
+    const includeCache = r.includeCache ?? state.cache
+    $('quarter-hour-sub').textContent = `${includeCache ? 'Input, output, cache read and cache write per 15-minute slice of the local day.' : 'Input and output per 15-minute slice of the local day.'}${summed}`
+    $('quarter-hour').innerHTML = quarterHourBars(buckets, { keys, width, height: 190, id: 'qh' })
+    $('quarter-hour-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], TOKEN_LABELS[k], compact(r.totals[k]))).join('')
+  }
+  $('quarter-hour-table').innerHTML = quarterHourTable(buckets)
 }
 
 // Provider split, smoothed trend, totals strip and the one-line token-type bar.
@@ -514,6 +570,32 @@ function renderBreakdown(r) {
   $('breakdown').innerHTML = head + `<tbody>${body}</tbody>`
 }
 
+// The ten costliest sessions in range. Unpriced usage adds "+" to a cost, and a session with no priced
+// usage shows a dash. Every field is escaped because projects, models and providers come from transcripts.
+function renderTopSessions(r) {
+  const sessions = r.topSessions || []
+  const providers = r.byProvider || []
+  const colorOf = (provider) => providerColor(provider, Math.max(0, providers.findIndex((x) => x.provider === provider)))
+  const head = `<thead><tr><th scope="col">Date</th><th scope="col">Project</th><th scope="col">Model</th><th scope="col">Turns</th><th scope="col">Tokens</th><th scope="col">Cost</th></tr></thead>`
+  const body = sessions.length
+    ? sessions.map((row) => {
+        const day = String(row.day ?? row.date ?? '')
+        const project = row.project == null || row.project === '' ? '—' : String(row.project)
+        const model = row.model == null || row.model === '' ? '—' : String(row.model)
+        const provider = row.provider ?? ''
+        const providerName = PROVIDER_LABELS[provider] || String(provider)
+        const extra = Math.max(0, Number(row.extraModels ?? (typeof row.models === 'number' ? row.models - 1 : 0)) || 0)
+        const turns = Number(row.turns) || 0
+        const total = Number(row.total) || 0
+        const cost = row.costUsd ?? row.cost ?? null
+        const costCell = cost == null ? '<td class="s-num muted">—</td>' : `<td class="s-num">${esc(money(cost) + (row.hasUnpriced ? '+' : ''))}</td>`
+        const extraHtml = extra > 0 ? `<span class="more" title="${esc(`${extra} more model${extra === 1 ? '' : 's'}`)}">+${esc(extra)}</span>` : ''
+        return `<tr><td class="s-date" title="${esc(day)}">${esc(prettyDay(day))}</td><td class="s-project" title="${esc(project)}"><span class="p-name">${esc(project)}</span></td><td class="s-model"><span class="nm"><span class="sw" style="background:${colorOf(provider)}" role="img" aria-label="${esc(providerName)}" title="${esc(providerName)}"></span><span class="m-name">${esc(model)}</span>${extraHtml}</span></td><td class="s-num">${esc(turns.toLocaleString('en-US'))}</td><td class="s-num" title="${esc(total.toLocaleString('en-US'))} tokens">${esc(compact(total))}</td>${costCell}</tr>`
+      }).join('')
+    : '<tr><td colspan="6" class="muted" style="text-align:center">No recorded usage matches these dates and filters.</td></tr>'
+  $('top-sessions').innerHTML = head + `<tbody>${body}</tbody>`
+}
+
 function renderView() {
   const bd = state.view === 'breakdown'
   for (const b of $('view').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.view === state.view))
@@ -581,6 +663,9 @@ function renderBreakdownView() {
   $('bd-status').hidden = true
   $('bd-body').hidden = false
   $('bd-head').innerHTML = headline(v)
+  const advice = adviceCard(v)
+  $('bd-advice').hidden = !advice
+  $('bd-advice').innerHTML = advice
   const t = tree(v)
   $('bd-crumbs').innerHTML = t.crumbs
   $('bd-tree').innerHTML = t.rows
@@ -825,6 +910,25 @@ function syncRadioTabs() {
   }
 }
 
+// Picking a preset range from the control strip, or Today from the 15-minute card. Custom opens
+// the date fields and changes the range on Apply; a preset already shown still counts as a pick.
+function pickRange(range) {
+  state.rangePicked = true
+  if (range === 'custom') {
+    // Custom opens the date fields; the range changes on Apply.
+    $('custom-range').hidden = false
+    if (!$('start-date').value) $('start-date').value = state.startDate || state.report?.startDate || dayKey(localDay())
+    if (!$('end-date').value) $('end-date').value = state.endDate || state.report?.endDate || dayKey(localDay())
+    $('start-date').focus()
+    return
+  }
+  $('custom-range').hidden = true
+  $('date-error').hidden = true
+  if (range === state.range) return
+  state.range = range
+  load()
+}
+
 function bindControls() {
   for (const id of ['view', 'ranges', 'metric', 'scope', 'providers', 'hosts', 'bd-mode']) bindRadioKeys($(id))
   $('scope').addEventListener('click', (e) => {
@@ -842,21 +946,10 @@ function bindControls() {
   $('ranges').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-range]')
     if (!b) return
-    state.rangePicked = true
-    if (b.dataset.range === 'custom') {
-      // Custom opens the date fields; the range changes on Apply.
-      $('custom-range').hidden = false
-      if (!$('start-date').value) $('start-date').value = state.startDate || state.report?.startDate || dayKey(localDay())
-      if (!$('end-date').value) $('end-date').value = state.endDate || state.report?.endDate || dayKey(localDay())
-      $('start-date').focus()
-      return
-    }
-    $('custom-range').hidden = true
-    $('date-error').hidden = true
-    if (b.dataset.range === state.range) return
-    state.range = b.dataset.range
-    load()
+    pickRange(b.dataset.range)
   })
+  // Same path as picking Today in the range control, so state.rangePicked and the radio both follow.
+  $('quarter-hour-today').addEventListener('click', () => pickRange('1d'))
   $('date-apply').addEventListener('click', applyDates)
   for (const id of ['start-date', 'end-date']) {
     $(id).min = MIN_USAGE_DATE

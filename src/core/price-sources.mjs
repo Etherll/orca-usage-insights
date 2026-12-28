@@ -3,13 +3,14 @@
 
 import { PROMPT_BANDS } from './bands.mjs';
 
-const PROVIDERS = ['anthropic', 'openai', 'opencode', 'opencode-go', 'mistral'];
+const PROVIDERS = ['anthropic', 'openai', 'opencode', 'opencode-go', 'mistral', 'xai'];
 // OpenCode prices depend on the channel (Console or Go) and share model ids, so their catalog ids are
 // qualified. A channel rate that is not listed means no charge.
 const CHANNELS = new Set(['opencode', 'opencode-go']);
 // Vendors that bill no cache write, so models.dev lists no cache_write rate for them: a missing write is 0,
-// not an incomplete entry. A missing cache read rate is still unknown.
-const FREE_WRITES = new Set(['mistral']);
+// not an incomplete entry. A missing cache read rate is still unknown. xAI lists no cache-write rate for
+// its Grok models and Grok's usage token types have no cache-write charge either.
+const FREE_WRITES = new Set(['mistral', 'xai']);
 const PREFIX = /^(anthropic\/|openai\/|us\.anthropic\.|eu\.anthropic\.|anthropic\.)/;
 const SUFFIX = /(\[1m\]|-v\d+:\d+|@\d{8}|-\d{8})$/;
 const DATED = /^(.*)-\d{8}$/;

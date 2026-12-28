@@ -7,8 +7,20 @@ import vm from 'node:vm'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 
-function sampleReport(range = '7d', includeCache = true) {
+function sampleReport(range = '7d', includeCache = false) {
   const daily = Array.from({ length: 7 }, (_, i) => ({ day: `2026-10-${String(28 + i).padStart(2, '0')}`.replace('2026-10-32', '2026-11-01').replace('2026-10-33', '2026-11-02').replace('2026-10-34', '2026-11-03'), input: 1000 * i, output: 500 * i, cacheRead: 9000 * i, cacheWrite: 300 * i, total: 10800 * i, costUsd: i }))
+  const pad = (n) => String(n).padStart(2, '0')
+  // The three busy slots add up to the report totals below, so a legend/bar mismatch would show.
+  const busy = {
+    9: { input: 1200, output: 300, cacheRead: 5000, cacheWrite: 200, costUsd: 0.42 },
+    40: { input: 800, output: 200, cacheRead: 4000, cacheWrite: 100, costUsd: 1.5 },
+    60: { input: 19000, output: 10000, cacheRead: 180000, cacheWrite: 6000, costUsd: 19.08 },
+  }
+  const byQuarterHour = Array.from({ length: 96 }, (_, i) => {
+    const minute = i * 15
+    const s = busy[i] || { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 }
+    return { minute, label: `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`, ...s, total: s.input + s.output + (includeCache ? s.cacheRead + s.cacheWrite : 0), hasUnpriced: false }
+  })
   const report = {
     includeCache, startDate: '2026-10-28', endDate: '2026-11-03', models: ['claude-opus-5-5', 'gpt-5-codex'],
     byDayModel: [
@@ -19,6 +31,7 @@ function sampleReport(range = '7d', includeCache = true) {
     totals: { input: 21000, output: 10500, cacheRead: 189000, cacheWrite: 6300, total: 226800, costUsd: 21, hasUnpriced: true, sessions: 3, turns: 42, cacheReuseRate: 0.9 },
     today: { total: 64800, costUsd: 6 },
     daily,
+    byQuarterHour,
     calendar: Array.from({ length: 182 }, (_, i) => ({ day: new Date(2026, 4, 5 + i).toLocaleDateString('en-CA'), total: i % 4 ? i * 10 : 0 })),
     punchCard: Array.from({ length: 168 }, (_, i) => i % 7),
     byModel: [{ model: 'claude-opus-5-5', total: 200000, costUsd: 20, share: 0.88 }, { model: 'gpt-5-codex', total: 26800, costUsd: null, share: 0.12 }],
@@ -65,6 +78,9 @@ test('built panel is a single classic script with no module syntax', () => {
   assert.ok(!/^\s*(import|export) /m.test(scripts[0]))
   assert.ok(!/<script src|<link /.test(html), 'no external resources')
   assert.match(html, /connect-src 'none'/)
+  assert.match(html, /How to spend less/)
+  assert.match(html, /id="quarter-hour"[^>]*tabindex="0"[^>]*role="region"[^>]*aria-label="15-minute usage, scroll sideways"/)
+  assert.match(html, /\.scroll-x:focus-visible/)
 })
 
 test('panel requests a report and renders every section', async () => {
@@ -79,13 +95,17 @@ test('panel requests a report and renders every section', async () => {
   const ctx = vm.createContext({ document, orca, window: { innerWidth: 800, innerHeight: 600 }, console, Date, Intl, JSON, Math })
   vm.runInContext(script, ctx)
   await new Promise((r) => setTimeout(r, 20))
-  assert.equal(JSON.stringify(calls.find(([name]) => name === 'usage.report')), JSON.stringify(['usage.report', { range: '7d', includeCache: true }]))
+  assert.equal(JSON.stringify(calls.find(([name]) => name === 'usage.report')), JSON.stringify(['usage.report', { range: '7d', includeCache: false }]))
   const get = (id) => els.get(id)
-  assert.match(get('tiles').innerHTML, /226\.8k/)
+  assert.match(get('tiles').innerHTML, /31\.5k/)
   assert.match(get('tiles').innerHTML, /Cache hit rate/)
   assert.match(get('tiles').innerHTML, /reuse/)
   assert.match(get('tiles').innerHTML, /\$21\.00\+/)
   assert.match(get('daily').innerHTML, /<svg/)
+  assert.match(get('quarter-hour').innerHTML, /<svg/)
+  assert.match(get('quarter-hour').innerHTML, /class="mark"/)
+  assert.match(get('quarter-hour-sub').textContent, /Input and output per 15-minute slice of the local day\. Summed across 7 days\./)
+  assert.match(get('quarter-hour-legend').innerHTML, /Input/)
   assert.match(get('calendar').innerHTML, /cell q4/)
   assert.match(get('punch').innerHTML, /<circle/)
   assert.match(get('donut').innerHTML, /stroke-dasharray/)
@@ -109,12 +129,12 @@ test('panel requests a report and renders every section', async () => {
   assert.equal(get('ov-hosts').hidden, false)
   assert.match(html, /data-range="7d" aria-checked="true">7d/)
   assert.match(html, /data-range="1d" aria-checked="false" tabindex="-1">Today/)
-  get('ranges').listeners.click({ target: { closest: () => ({ dataset: { range: '1d', includeCache: true } }) } })
+  get('ranges').listeners.click({ target: { closest: () => ({ dataset: { range: '1d' } }) } })
   await new Promise((r) => setTimeout(r, 20))
-  assert.equal(JSON.stringify(calls.at(-1)), JSON.stringify(['usage.report', { range: '1d', includeCache: true }]))
-  get('ranges').listeners.click({ target: { closest: () => ({ dataset: { range: '7d', includeCache: true } }) } })
+  assert.equal(JSON.stringify(calls.at(-1)), JSON.stringify(['usage.report', { range: '1d', includeCache: false }]))
+  get('ranges').listeners.click({ target: { closest: () => ({ dataset: { range: '7d' } }) } })
   await new Promise((r) => setTimeout(r, 20))
-  assert.equal(JSON.stringify(calls.at(-1)), JSON.stringify(['usage.report', { range: '7d', includeCache: true }]))
+  assert.equal(JSON.stringify(calls.at(-1)), JSON.stringify(['usage.report', { range: '7d', includeCache: false }]))
 })
 
 test('panel shows an error state when the worker fails', async () => {
@@ -143,7 +163,7 @@ async function mountPanel(makeReport = (input) => sampleReport(input.range, inpu
   await settle()
   const get = (id) => els.get(id)
   const click = (id, dataset) => get(id).listeners.click({ target: { closest: () => ({ dataset }) } })
-  return { calls, get, click, settle, viewport, events, pluginEvents }
+  return { calls, get, click, settle, viewport, events, pluginEvents, document }
 }
 
 test('custom dates validate before requesting, allow one local day, and presets discard dates', async () => {
@@ -164,13 +184,13 @@ test('custom dates validate before requesting, allow one local day, and presets 
   get('start-date').value = get('end-date').value = '2026-11-03'
   get('date-apply').listeners.click()
   await settle()
-  assert.deepEqual(calls.at(-1), { name: 'usage.report', input: { range: 'custom', includeCache: true, startDate: '2026-11-03', endDate: '2026-11-03' } })
+  assert.deepEqual(calls.at(-1), { name: 'usage.report', input: { range: 'custom', includeCache: false, startDate: '2026-11-03', endDate: '2026-11-03' } })
   assert.equal(get('date-error').hidden, true)
   assert.match(get('chips').innerHTML, /2026-11-03/)
   assert.match(get('date-hint').textContent, /Inclusive local dates/)
   click('ranges', { range: '30d' })
   await settle()
-  assert.deepEqual(calls.at(-1).input, { range: '30d', includeCache: true })
+  assert.deepEqual(calls.at(-1).input, { range: '30d', includeCache: false })
 })
 
 test('model checkboxes query multiple or zero models, search options, and All models resets', async () => {
@@ -198,8 +218,7 @@ test('model checkboxes query multiple or zero models, search options, and All mo
 
 test('cache switch requests consistent totals and token charts, and reset queries the worker', async () => {
   const { calls, get, settle } = await mountPanel()
-  get('cache').listeners.change({ target: { checked: false } })
-  await settle()
+  assert.equal(get('cache').checked, false)
   assert.equal(calls.at(-1).input.includeCache, false)
   assert.equal(get('hero-total').textContent, '31.5k')
   assert.match(get('totals').innerHTML, /Processed tokens<\/span><strong>31.5k/)
@@ -208,15 +227,237 @@ test('cache switch requests consistent totals and token charts, and reset querie
   assert.doesNotMatch(get('daily-legend').innerHTML, /Cache read|Cache write/)
   assert.doesNotMatch(get('mix-legend').innerHTML, /Cache read|Cache write/)
   assert.match(get('selection-summary').textContent, /Excludes cache tokens/)
+  get('cache').listeners.change({ target: { checked: true } })
+  await settle()
+  assert.equal(calls.at(-1).input.includeCache, true)
+  assert.equal(get('hero-total').textContent, '226.8k')
+  assert.match(get('daily-legend').innerHTML, /Cache read/)
+  assert.match(get('selection-summary').textContent, /Includes cache tokens/)
+  assert.match(get('chips').innerHTML, /data-clear="cache"/)
   get('filters-reset').listeners.click()
   await settle()
-  assert.deepEqual(calls.at(-1).input, { range: '7d', includeCache: true })
+  assert.deepEqual(calls.at(-1).input, { range: '7d', includeCache: false })
   assert.equal(get('chips').innerHTML, '')
+})
+
+test('15-minute usage switches to cost and respects the cache-token switch', async () => {
+  const { get, click, settle } = await mountPanel()
+  // Tokens without cache: only input and output, both in the legend and in the chart's buckets.
+  assert.equal(get('quarter-hour-sub').textContent, 'Input and output per 15-minute slice of the local day. Summed across 7 days.')
+  assert.match(get('quarter-hour-legend').innerHTML, /Input <span class="v">21k<\/span>/)
+  assert.match(get('quarter-hour-legend').innerHTML, /Output <span class="v">10\.5k<\/span>/)
+  assert.doesNotMatch(get('quarter-hour-legend').innerHTML, /Cache read|Cache write/)
+  const tokensHtml = get('quarter-hour').innerHTML
+  assert.match(tokensHtml, /<svg/)
+  assert.match(tokensHtml, /class="mark"/)
+  assert.match(tokensHtml, /02:15/)
+  assert.match(tokensHtml, /10:00/)
+  assert.doesNotMatch(tokensHtml, /Cache read|Cache write/)
+  // Cost: the same chart in dollars.
+  click('metric', { metric: 'cost' })
+  assert.equal(get('quarter-hour-sub').textContent, 'Estimated cost per 15-minute slice of the local day. Summed across 7 days.')
+  assert.match(get('quarter-hour-legend').innerHTML, /Cost <span class="v">\$21\.00\+<\/span>/)
+  const costHtml = get('quarter-hour').innerHTML
+  assert.notEqual(costHtml, tokensHtml)
+  assert.match(costHtml, /<svg/)
+  assert.match(costHtml, /class="mark"/)
+  assert.match(costHtml, /Cost/)
+  assert.match(costHtml, /\$0\.42/)
+  assert.match(costHtml, /\$1\.50/)
+  assert.doesNotMatch(costHtml, /Cache read|Cache write/)
+  // Back to tokens, then include cache: cache read and cache write join the keys and the subtitle.
+  click('metric', { metric: 'tokens' })
+  assert.equal(get('quarter-hour').innerHTML, tokensHtml)
+  get('cache').listeners.change({ target: { checked: true } })
+  await settle()
+  assert.equal(get('quarter-hour-sub').textContent, 'Input, output, cache read and cache write per 15-minute slice of the local day. Summed across 7 days.')
+  assert.match(get('quarter-hour-legend').innerHTML, /Input <span class="v">21k<\/span>/)
+  assert.match(get('quarter-hour-legend').innerHTML, /Cache read <span class="v">189k<\/span>/)
+  assert.match(get('quarter-hour-legend').innerHTML, /Cache write <span class="v">6\.3k<\/span>/)
+  const cacheHtml = get('quarter-hour').innerHTML
+  assert.notEqual(cacheHtml, tokensHtml)
+  assert.match(cacheHtml, /<svg/)
+  assert.match(cacheHtml, /class="mark"/)
+  assert.match(cacheHtml, /Cache read/)
+  assert.match(cacheHtml, /Cache write/)
+})
+
+test('sample report quarter-hour buckets add up to its totals', () => {
+  for (const includeCache of [false, true]) {
+    const r = sampleReport('7d', includeCache)
+    const sum = (k) => r.byQuarterHour.reduce((s, b) => s + b[k], 0)
+    for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'total', 'costUsd']) assert.ok(Math.abs(sum(k) - r.totals[k]) < 1e-9, `${k} includeCache=${includeCache}`)
+    assert.equal(r.byQuarterHour.length, 96)
+  }
+})
+
+test('cost mode marks unpriced slots and sub-cent bars, and the Daily legend flags unpriced', async () => {
+  const { get, click } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    const q = report.byQuarterHour.map((b) => ({ ...b, hasUnpriced: false }))
+    q[9] = { ...q[9], input: 5000, output: 0, cacheRead: 0, cacheWrite: 0, total: 5000, costUsd: 0, hasUnpriced: true }
+    q[40] = { ...q[40], input: 100, output: 0, cacheRead: 0, cacheWrite: 0, total: 100, costUsd: 0.004 }
+    report.byQuarterHour = q
+    report.daily[6] = { ...report.daily[6], costUsd: 0.004, hasUnpriced: false }
+    report.daily[5] = { ...report.daily[5], costUsd: 0, hasUnpriced: true }
+    report.totals = { ...report.totals, costUsd: 0.004, hasUnpriced: true }
+    return report
+  })
+  click('metric', { metric: 'cost' })
+  assert.match(get('quarter-hour-legend').innerHTML, /Cost <span class="v">&lt;\$0\.01\+<\/span>/)
+  const costHtml = get('quarter-hour').innerHTML
+  assert.match(costHtml, /unpriced/, 'an unpriced-only slot says so in its tooltip')
+  assert.match(costHtml, /&lt;\$0\.01/, 'a positive sub-cent bar is not shown as free')
+  const dailyHtml = get('daily').innerHTML
+  assert.match(dailyHtml, /&lt;\$0\.01/)
+  assert.match(dailyHtml, /unpriced/, 'an unpriced day says so in its tooltip')
+  assert.match(get('daily-legend').innerHTML, /Cost <span class="v">&lt;\$0\.01\+<\/span>/)
+})
+
+test('15-minute usage copes with a report that has no buckets and a single local day', async () => {
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    delete report.byQuarterHour
+    report.startDate = report.endDate = '2026-11-03'
+    return report
+  })
+  assert.equal(get('content').hidden, false)
+  assert.match(get('quarter-hour').innerHTML, /<svg/)
+  assert.doesNotMatch(get('quarter-hour').innerHTML, /class="mark"/)
+  assert.equal(get('quarter-hour-sub').textContent, 'Input and output per 15-minute slice of the local day.')
+  assert.match(get('quarter-hour-legend').innerHTML, /Output/)
+  assert.doesNotMatch(get('quarter-hour-sub').textContent, /Summed across/)
+  // The data disclosure stays useful when there are no buckets, and single-day views have no Show Today.
+  assert.match(get('quarter-hour-table').innerHTML, /No 15-minute data in this report\./)
+  assert.match(get('quarter-hour-table').innerHTML, /colspan="6"/)
+  assert.equal(get('quarter-hour-today').hidden, true)
+})
+
+test('built panel includes the collapsed 15-minute data disclosure, its region and the Show Today button', () => {
+  const html = readFileSync(new URL('../panel/index.html', import.meta.url), 'utf8')
+  assert.match(html, /<h2>15-minute usage<\/h2>/)
+  assert.match(html, /<button class="link-btn" id="quarter-hour-today" hidden>Show Today<\/button>/)
+  assert.ok(html.includes('<details id="quarter-hour-details" class="qh-data"><summary>View 15-minute data table</summary><div id="quarter-hour-table" class="table-wrap" tabindex="0" role="region" aria-label="15-minute usage data table"></div></details>'))
+  const start = html.indexOf('<details id="quarter-hour-details"')
+  const end = html.indexOf('</details>', start)
+  assert.ok(start > html.indexOf('id="quarter-hour-legend"'), 'the disclosure follows the legend')
+  assert.ok(!/\sopen(?=[\s>])/.test(html.slice(start, start + 120)), 'the disclosure starts collapsed')
+  assert.ok(end > start)
+  assert.match(html, /\.qh-data summary:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--s1\)/)
+  assert.match(html, /\.qh-data \.table-wrap\s*\{[^}]*max-height:\s*280px[^}]*overflow:\s*auto/)
+})
+
+test('15-minute table lists every slot with exact token counts and costs, independent of the chart metric', async () => {
+  const { get, click, settle, document } = await mountPanel()
+  const table = get('quarter-hour-table').innerHTML
+  assert.match(table, /<table class="bd">/)
+  assert.match(table, /<caption class="sr-only">15-minute usage by local time slot<\/caption>/)
+  for (const column of ['Slot', 'Input', 'Output', 'Cache read', 'Cache write', 'Cost']) assert.ok(table.includes(`<th scope="col">${column}</th>`), column)
+  const body = table.match(/<tbody>([\s\S]*)<\/tbody>/)[1]
+  assert.equal((body.match(/<tr>/g) || []).length, 96, 'one row per 15-minute bucket')
+  for (const row of [
+    '<tr><td>00:00</td><td>0</td><td>0</td><td>0</td><td>0</td><td>$0.00</td></tr>',
+    '<tr><td>02:15</td><td>1,200</td><td>300</td><td>5,000</td><td>200</td><td>$0.42</td></tr>',
+    '<tr><td>10:00</td><td>800</td><td>200</td><td>4,000</td><td>100</td><td>$1.50</td></tr>',
+    '<tr><td>15:00</td><td>19,000</td><td>10,000</td><td>180,000</td><td>6,000</td><td>$19.08</td></tr>',
+    '<tr><td>23:45</td><td>0</td><td>0</td><td>0</td><td>0</td><td>$0.00</td></tr>',
+  ]) assert.ok(table.includes(row), row)
+  const at = (label) => table.indexOf(`<td>${label}</td>`)
+  assert.ok(at('00:00') < at('02:15') && at('02:15') < at('10:00') && at('10:00') < at('15:00') && at('15:00') < at('23:45'), 'slots stay in ascending order')
+  // Switching the chart to Cost, or including cache tokens, leaves the raw slot table as it is.
+  // Only the table container's inner HTML changes, so an open disclosure stays open.
+  const details = document.getElementById('quarter-hour-details')
+  details.open = true
+  click('metric', { metric: 'cost' })
+  assert.equal(get('quarter-hour-table').innerHTML, table)
+  assert.equal(document.getElementById('quarter-hour-details'), details, 'the details element is not replaced')
+  assert.equal(details.open, true)
+  get('cache').listeners.change({ target: { checked: true } })
+  await settle()
+  assert.equal(get('quarter-hour-table').innerHTML, table)
+})
+
+test('15-minute table escapes hostile labels, marks unpriced and tiny costs, and zeroes missing values', async () => {
+  const hostile = '<img src=x onerror=alert(1)>'
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    const q = report.byQuarterHour.map((b) => ({ ...b }))
+    q[9] = { ...q[9], input: 5000, output: 0, cacheRead: 0, cacheWrite: 0, total: 5000, costUsd: 0, hasUnpriced: true }
+    q[40] = { ...q[40], input: 100, output: 0, cacheRead: 0, cacheWrite: 0, total: 100, costUsd: 0.004, hasUnpriced: false }
+    q[41] = { minute: 615, label: '10:15', input: 100, output: 0, cacheRead: 0, cacheWrite: 0, total: 100, costUsd: 0.004, hasUnpriced: true }
+    q[42] = { minute: 630, label: '10:30', input: 7, output: 0, cacheRead: 0, cacheWrite: 0, total: 7, costUsd: 2.5, hasUnpriced: true }
+    q[43] = { minute: 645, label: hostile, input: NaN, output: Infinity, cacheRead: undefined, cacheWrite: null, costUsd: 'nope', hasUnpriced: false }
+    q[44] = { minute: 660 }
+    report.byQuarterHour = q
+    return report
+  })
+  const table = get('quarter-hour-table').innerHTML
+  assert.doesNotMatch(table, /<img/)
+  assert.ok(table.includes('<tr><td>&lt;img src=x onerror=alert(1)&gt;</td><td>0</td><td>0</td><td>0</td><td>0</td><td>$0.00</td></tr>'))
+  assert.ok(table.includes('<tr><td>02:15</td><td>5,000</td><td>0</td><td>0</td><td>0</td><td>unpriced</td></tr>'))
+  assert.ok(table.includes('<tr><td>10:00</td><td>100</td><td>0</td><td>0</td><td>0</td><td>&lt;$0.01</td></tr>'))
+  assert.ok(table.includes('<tr><td>10:15</td><td>100</td><td>0</td><td>0</td><td>0</td><td>&lt;$0.01+</td></tr>'))
+  assert.ok(table.includes('<tr><td>10:30</td><td>7</td><td>0</td><td>0</td><td>0</td><td>$2.50+</td></tr>'))
+  assert.ok(table.includes('<tr><td></td><td>0</td><td>0</td><td>0</td><td>0</td><td>$0.00</td></tr>'), 'a bucket without a label or values still renders zeros')
+})
+
+test('15-minute table falls back gracefully when buckets are missing, empty or not an array', async () => {
+  for (const variant of ['missing', 'empty', 'string', 'null']) {
+    const { get } = await mountPanel((input) => {
+      const report = sampleReport(input.range, input.includeCache)
+      if (variant === 'missing') delete report.byQuarterHour
+      else if (variant === 'empty') report.byQuarterHour = []
+      else if (variant === 'string') report.byQuarterHour = 'not an array'
+      else report.byQuarterHour = null
+      return report
+    })
+    const table = get('quarter-hour-table').innerHTML
+    assert.match(table, /<table class="bd">/, variant)
+    const body = table.match(/<tbody>([\s\S]*)<\/tbody>/)[1]
+    assert.equal((body.match(/<tr>/g) || []).length, 1, variant)
+    assert.match(body, /<td colspan="6" class="muted">No 15-minute data in this report\.<\/td>/, variant)
+    assert.match(get('quarter-hour').innerHTML, /<svg/, variant)
+  }
+})
+
+test('Show Today appears only on multi-day reports and behaves exactly like picking the Today range', async () => {
+  const { calls, get, click, settle } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    if (input.range === '1d') report.startDate = report.endDate = '2026-11-03'
+    return report
+  })
+  assert.equal(get('quarter-hour-today').hidden, false, 'the 7-day sample spans more than one day')
+  assert.equal(calls.length, 1)
+  // Open the Custom picker first so the Today pick's cleanup is observable too.
+  click('ranges', { range: 'custom' })
+  assert.equal(get('custom-range').hidden, false)
+  assert.equal(calls.length, 1)
+  get('quarter-hour-today').listeners.click({})
+  await settle()
+  assert.deepEqual(calls.at(-1), { name: 'usage.report', input: { range: '1d', includeCache: false } })
+  assert.equal(get('custom-range').hidden, true)
+  assert.equal(get('quarter-hour-today').hidden, true, 'a single-day report hides Show Today')
+  click('ranges', { range: '7d' })
+  await settle()
+  assert.equal(get('quarter-hour-today').hidden, false, 'showing several days again brings it back')
+
+  // A single-day report hides it, and so does a report without usable dates.
+  for (const mutate of [
+    (report) => { report.startDate = report.endDate = '2026-11-03' },
+    (report) => { delete report.startDate; delete report.endDate },
+  ]) {
+    const single = await mountPanel((input) => {
+      const report = sampleReport(input.range, input.includeCache)
+      mutate(report)
+      return report
+    })
+    assert.equal(single.get('quarter-hour-today').hidden, true)
+  }
 })
 
 test('the Default range setting picks the opening range and the one a cleared custom range returns to', async () => {
   const { calls, get, click, settle } = await mountPanel(undefined, { get: async (key) => (key === 'defaultRange' ? '1d' : undefined) })
-  assert.deepEqual(calls, [{ name: 'usage.report', input: { range: '1d', includeCache: true } }])
+  assert.deepEqual(calls, [{ name: 'usage.report', input: { range: '1d', includeCache: false } }])
   click('ranges', { range: 'custom' })
   get('start-date').value = get('end-date').value = '2026-11-03'
   get('date-apply').listeners.click()
@@ -224,13 +465,13 @@ test('the Default range setting picks the opening range and the one a cleared cu
   assert.equal(calls.at(-1).input.range, 'custom')
   get('chips').listeners.click({ target: { closest: () => ({ dataset: { clear: 'range' } }) } })
   await settle()
-  assert.deepEqual(calls.at(-1).input, { range: '1d', includeCache: true })
+  assert.deepEqual(calls.at(-1).input, { range: '1d', includeCache: false })
 })
 
 test('an unknown or unreadable Default range opens on 7d, and a range picked before it is read is kept', async () => {
   for (const settings of [{ get: async () => '1y' }, { get: async () => { throw new Error('settings offline') } }]) {
     const { calls } = await mountPanel(undefined, settings)
-    assert.deepEqual(calls, [{ name: 'usage.report', input: { range: '7d', includeCache: true } }])
+    assert.deepEqual(calls, [{ name: 'usage.report', input: { range: '7d', includeCache: false } }])
   }
   let answer
   const { calls, click, settle } = await mountPanel(undefined, { get: () => new Promise((resolve) => { answer = resolve }) })
@@ -282,7 +523,7 @@ test('a Default range changed while the panel is open is where a cleared custom 
   await settle()
   get('chips').listeners.click({ target: { closest: () => ({ dataset: { clear: 'range' } }) } })
   await settle()
-  assert.deepEqual(calls.at(-1).input, { range: '90d', includeCache: true })
+  assert.deepEqual(calls.at(-1).input, { range: '90d', includeCache: false })
 })
 
 test('an older Default range read that answers last does not win over a newer one', async () => {
@@ -396,10 +637,12 @@ test('date and model detail shows exact escaped rows and visible sort choices', 
   assert.ok(position('2026-11-02') < position('2026-11-03'))
   get('rank-sort').listeners.change({ target: { value: 'tokens-asc' } })
   assert.ok(position('2026-11-03') < position('2026-11-02'))
-  get('cache').listeners.change({ target: { checked: false } })
-  await settle()
   assert.match(get('rank-note').textContent, /Total excludes cache tokens/)
   assert.match(get('breakdown').innerHTML, /1,238,567/)
+  get('cache').listeners.change({ target: { checked: true } })
+  await settle()
+  assert.match(get('rank-note').textContent, /Total includes cache tokens/)
+  assert.match(get('breakdown').innerHTML, /1,258,657/)
 })
 
 test('history empty state retains controls, source coverage and model options', async () => {
@@ -448,6 +691,21 @@ test('source roots have distinct short labels, neutral empty state and visible w
 })
 
 
+test('Grok source roots appear in the source strip with its name and empty state', async () => {
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    report.sources = [report.sources[0],
+      { kind: 'folder', label: '/Users/neo/.grok/sessions', path: '/Users/neo/.grok/sessions', provider: 'grok', source: 'default', state: 'ok', records: 3, latestRecordAt: '2026-11-03T10:00:00Z' },
+      { kind: 'folder', label: '/Users/neo/empty/.grok/sessions', path: '/Users/neo/empty/.grok/sessions', provider: 'grok', source: 'default', state: 'empty', records: 0 },
+    ]
+    return report
+  })
+  const html = get('sources').innerHTML
+  assert.match(html, /Grok · Default · \.grok\/sessions/)
+  assert.match(html, /3 turns/)
+  assert.match(html, /no usage recorded/)
+})
+
 test('an open filters menu stays within the resized viewport and leaves its footer reachable', async () => {
   const { get, viewport, events } = await mountPanel()
   const pop = get('filters-pop')
@@ -484,7 +742,7 @@ test('Breakdown takes the custom dates but not the model and cache-token options
   get('end-date').value = '2026-11-02'
   get('date-apply').listeners.click()
   await settle()
-  get('cache').listeners.change({ target: { checked: false } })
+  get('cache').listeners.change({ target: { checked: true } })
   await settle()
   click('view', { view: 'breakdown' })
   await settle()
@@ -492,8 +750,42 @@ test('Breakdown takes the custom dates but not the model and cache-token options
   const request = calls.find((c) => c.name === 'usage.breakdown')
   assert.deepEqual(request.input, { range: 'custom', startDate: '2026-11-01', endDate: '2026-11-02' })
   assert.equal(get('sec-models').hidden, true)
-  assert.doesNotMatch(get('chips').innerHTML, /No cache tokens/)
+  assert.doesNotMatch(get('chips').innerHTML, /data-clear="cache"/)
   assert.match(get('chips').innerHTML, /2026-11-01/)
+})
+
+test('most expensive sessions card escapes values, shows unpriced costs as a dash plus, and keeps rows ordered', async () => {
+  const hostile = '<img src=x onerror=alert(1)>'
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    report.topSessions = [
+      { day: '2026-11-03', project: hostile, provider: 'claude', model: hostile, extraModels: 2, turns: 1234, input: 1000, output: 200, cacheRead: 5000, cacheWrite: 50, total: 6250, costUsd: 12.5, hasUnpriced: true },
+      { day: '2026-11-02', project: 'pyrosome', provider: 'codex', model: 'gpt-5-codex', extraModels: 0, turns: 2, input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, costUsd: null, hasUnpriced: true },
+    ]
+    return report
+  })
+  const html = get('top-sessions').innerHTML
+  assert.doesNotMatch(html, /<img/)
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/)
+  assert.match(html, /\$12\.50\+/)
+  assert.match(html, /\+2/)
+  assert.match(html, /6\.3k/)
+  assert.match(html, /1,234/)
+  assert.match(html, /—/)
+  assert.ok(html.indexOf('$12.50+') < html.indexOf('—'), 'priced rows come before the dash')
+  assert.doesNotMatch(html, /\+0/)
+})
+
+test('most expensive sessions card has an empty state and the built panel includes it', async () => {
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    report.topSessions = []
+    return report
+  })
+  assert.match(get('top-sessions').innerHTML, /colspan="6"/)
+  const html = readFileSync(new URL('../panel/index.html', import.meta.url), 'utf8')
+  assert.match(html, /Most expensive sessions/)
+  assert.match(html, /id="top-sessions"/)
 })
 
 test('a folder pill is a toggle: clicking it asks the worker to turn the folder off or on, then reloads', async () => {

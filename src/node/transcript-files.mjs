@@ -45,7 +45,8 @@ export async function listTranscripts({ fs, platform = process.platform, roots, 
   const statAll = (paths) =>
     mapLimit(paths.filter((path) => !statted.has(path)), STAT_LIMIT, async (path) => {
       try {
-        statted.set(path, await fs.stat(path));
+        const st = await fs.stat(path);
+        statted.set(path, await withBigInode(fs, path, st));
       } catch {
         statted.set(path, null);
       }
@@ -174,9 +175,32 @@ function physicalId(path, st, platform) {
   return `path:${identityOf(path, platform)}`;
 }
 
+// On Windows a 64-bit NTFS file index can exceed Number.MAX_SAFE_INTEGER, so a hardlinked file's
+// ino arrives rounded. Re-stat hardlinks with bigint so equal files still share one identity.
+async function withBigInode(fs, path, st) {
+  if (!st || !exactInteger(st.nlink, 2) || exactInteger(st.ino, 1)) return st;
+  let big = null;
+  try {
+    big = await fs.stat(path, { bigint: true });
+  } catch {}
+  if (!big || typeof big.ino !== 'bigint') {
+    try {
+      big = await fsp.stat(path, { bigint: true });
+    } catch {}
+  }
+  if (big && typeof big.ino === 'bigint' && typeof big.dev === 'bigint') {
+    try {
+      Object.defineProperty(st, 'bigInode', { value: `${big.dev}:${big.ino}`, enumerable: false });
+    } catch {}
+  }
+  return st;
+}
+
 // 'dev:ino', or null when the stat has no trustworthy one. A file replaced by rename changes it.
 function inodeOf(st) {
-  return st && exactInteger(st.ino, 1) && exactInteger(st.dev, 0) ? `${st.dev}:${st.ino}` : null;
+  if (!st) return null;
+  if (typeof st.bigInode === 'string') return st.bigInode;
+  return exactInteger(st.ino, 1) && exactInteger(st.dev, 0) ? `${st.dev}:${st.ino}` : null;
 }
 
 function exactInteger(value, minimum) {
