@@ -5,9 +5,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bundledSubset, inBundleScope, parseLiteLLM, parseModelsDev, today } from '../src/core/price-sources.mjs'
 
-// Models.dev providers whose entries are bundled: the OpenCode channels and Mistral, which is where Pi's
-// model ids (zai-glm-5-3, mistral-large-4, ...) are priced.
-const BUNDLED_PROVIDERS = ['opencode', 'opencode-go', 'mistral']
+// Models.dev providers whose entries are bundled: the OpenCode channels, Mistral (where Pi's model
+// ids such as zai-glm-5-3 are priced) and xAI for Grok CLI's direct model ids.
+const BUNDLED_PROVIDERS = ['opencode', 'opencode-go', 'mistral', 'xai']
 const OUT = fileURLToPath(new URL('../src/core/catalog-data.mjs', import.meta.url))
 const args = process.argv.slice(2)
 const files = args.filter((arg) => !arg.startsWith('--'))

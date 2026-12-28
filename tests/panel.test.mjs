@@ -457,6 +457,21 @@ test('source roots have distinct short labels, neutral empty state and visible w
 })
 
 
+test('Grok source roots appear in the source strip with its name and empty state', async () => {
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    report.sources = [report.sources[0],
+      { kind: 'folder', label: '/Users/neo/.grok/sessions', path: '/Users/neo/.grok/sessions', provider: 'grok', source: 'default', state: 'ok', records: 3, latestRecordAt: '2026-11-03T10:00:00Z' },
+      { kind: 'folder', label: '/Users/neo/empty/.grok/sessions', path: '/Users/neo/empty/.grok/sessions', provider: 'grok', source: 'default', state: 'empty', records: 0 },
+    ]
+    return report
+  })
+  const html = get('sources').innerHTML
+  assert.match(html, /Grok · Default · \.grok\/sessions/)
+  assert.match(html, /3 turns/)
+  assert.match(html, /no usage recorded/)
+})
+
 test('an open filters menu stays within the resized viewport and leaves its footer reachable', async () => {
   const { get, viewport, events } = await mountPanel()
   const pop = get('filters-pop')

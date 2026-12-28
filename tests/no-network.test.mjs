@@ -122,6 +122,7 @@ test('activate, poll and usage.report never call the network', async (t) => {
     ANTIGRAVITY_APP_DATA_DIR: path.join(base, 'antigravity'),
     ANTIGRAVITY_CLI_DIR: '',
     PI_CODING_AGENT_DIR: '',
+    GROK_HOME: '',
     ORCA_USER_DATA_PATH: path.join(base, 'orca-user-data'),
   };
   const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
