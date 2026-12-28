@@ -154,6 +154,7 @@ function analyze({ table: records, digests, files, catalog, range, startDate, en
   const pUsd = [];
   const pGroup = [];
   const digestUsd = new Map();
+  const digestSeen = new Set();
   for (let index = 0; index < digests.length; index++) {
     const raw = digests[index]?.digest;
     if (!raw || !(Array.isArray(raw.rows) || ArrayBuffer.isView(raw.rows))) continue;
@@ -168,12 +169,15 @@ function analyze({ table: records, digests, files, catalog, range, startDate, en
     const session = sessions.id(d.harness, host, d.sessionId ?? digests[index].sessionId ?? '') * SESSION + DAY_OFFSET;
     const { usd: rowUsd, day: rowDay } = pricedRows(d, catalog, zone, toLocal);
     for (let r = 0; r < d.rowCount; r++) {
-      const usd = rowUsd[r];
-      if (!(usd > 0)) continue; // unpriced (its records are unpriced too) or free
-      if (kept && !kept[d.rowCwd?.[r] ?? 0]) continue;
       const day = rowDay[r];
       if (!inRange(day)) continue;
+      if (kept && !kept[d.rowCwd?.[r] ?? 0]) continue;
+      const usd = rowUsd[r];
       const g = session + day;
+      if (!(usd > 0)) {
+        if (usd === 0) digestSeen.add(g); // a priced free row still has transcript detail
+        continue; // unpriced (its records are unpriced too) or free
+      }
       pDigest.push(index);
       pRow.push(r);
       pUsd.push(usd);
@@ -195,6 +199,7 @@ function analyze({ table: records, digests, files, catalog, range, startDate, en
     const u = usage.get(g) ?? { usd: 0, turns: 0 };
     const dUsd = digestUsd.get(g) ?? 0;
     if (dUsd === 0) {
+      if (digestSeen.has(g)) continue;
       const [provider, host, sessionId] = sessions.list[Math.floor(g / SESSION)];
       const reason = fileReasons.get(sessionKey(provider, host, sessionId)) ?? (host !== 'local' ? 'ssh' : provider === 'opencode' ? 'opencode' : provider === 'antigravity' ? 'antigravity' : 'unmatched');
       const bucket = notAnalysed.get(reason);
@@ -258,7 +263,7 @@ function analyze({ table: records, digests, files, catalog, range, startDate, en
     const day = (pGroup[p] % SESSION) - DAY_OFFSET;
     const bucketIndex = rows[at + 3];
     if (bucketIndex === B.tools) feed(slot.large ?? (slot.large = finding(findingAcc, 'large-results', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
-    if (rows[at + 6] === 1 && target[2] === 'file' && (d.harness === 'claude' || d.harness === 'pi')) feed(slot.repeat ?? (slot.repeat = finding(findingAcc, 'repeat-reads', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
+    if (rows[at + 6] === 1 && target[2] === 'file' && (d.harness === 'claude' || d.harness === 'pi' || d.harness === 'opencode')) feed(slot.repeat ?? (slot.repeat = finding(findingAcc, 'repeat-reads', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
     if (bucketIndex === B.rebuilds && target[0] === 'rebuild:idle') feed(slot.idle ?? (slot.idle = finding(findingAcc, 'cache-expired', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
   }
 
@@ -442,7 +447,7 @@ function finding(acc, findingKind, d, item, target, t, memo) {
   }
   const file = item.path;
   f.sessions.add(file ?? d.sessionId);
-  if (findingKind !== 'cache-expired' && file) {
+  if (findingKind !== 'cache-expired' && file && !d.db) {
     for (const big of d.big ?? []) {
       if (big[2] !== t) continue;
       const ek = `${file}:${big[0]}`;

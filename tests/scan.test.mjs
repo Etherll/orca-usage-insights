@@ -1004,6 +1004,9 @@ test('defaults, environment homes and Orca accounts union with hardlink and copi
   const body = lines(meta, codexTurn('gpt-5-codex'), codexUsage(5));
   const original = path.join(defaultHome, 'sessions', 'original.jsonl');
   await fsp.writeFile(original, body);
+  // NTFS file IDs are 64-bit and usually too large to hold exactly, so the scanner rightly does not trust them.
+  const { ino, dev } = await fsp.stat(original);
+  if (!Number.isSafeInteger(ino) || !Number.isSafeInteger(dev) || ino < 1) return t.skip('this file system has no inode the scanner can trust');
   await fsp.link(original, path.join(fx.codex, 'sessions', 'hardlink-env.jsonl'));
   await fsp.link(original, path.join(account, 'sessions', 'hardlink-account.jsonl'));
   await fsp.writeFile(path.join(account, 'sessions', 'renamed-copy.jsonl'), body);

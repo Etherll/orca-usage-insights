@@ -79,7 +79,7 @@ Each pattern has an **Explain** button. It gives you a prompt to paste into Clau
   <img src="images/screenshot-explain.png" alt="The Explain dialog with a prompt for one pattern, ready to copy" width="720">
 </p>
 
-`≈` marks a split that is estimated (several tool results in one turn are split by size). Spend that can't be split, such as usage on SSH hosts, in OpenCode or in Antigravity, is listed under **Not analysed** with the reason. Breakdown follows the range, custom dates included, but not the model or cache-token filters. The first Breakdown reads the transcripts changed within the range, which takes a few seconds on a big history; after that only new lines are read.
+`≈` marks a split that is estimated (several tool results in one turn are split by size). OpenCode spend is split too: Breakdown reads its SQLite database read-only and turns each session into the same buckets and targets. Spend that can't be split, such as usage on SSH hosts or in Antigravity, is listed under **Not analysed** with the reason. Antigravity's database records token totals per generation but not the structured message and tool detail needed to split them honestly, so it stays under **Not analysed**. Breakdown follows the range, custom dates included, but not the model or cache-token filters. The first Breakdown reads the transcripts changed within the range and the OpenCode databases, which takes a few seconds on a big history; after that only new lines and changed databases are read.
 
 ## Prices
 
@@ -114,7 +114,7 @@ The first entry changes one price of a known model, the second adds a new model,
 
 By default the plugin reads this machine's `~/.claude`, `~/.config/claude`, `~/.codex` and `~/.pi/agent`, plus `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `PI_CODING_AGENT_DIR` when they're set, and every Claude profile and Codex account home Orca manages. A new account shows up on the next scan.
 
-OpenCode 2.x is read from `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db` (on Windows, `%USERPROFILE%\.local\share\opencode`, not `%APPDATA%`), or from the file `OPENCODE_DB` names. Channel builds such as `opencode-dev.db` count too, and installs older than 2.x are read from their old tables. The database is opened read-only and only changed messages are read. **Refresh** also drops messages deleted in OpenCode. It needs `node:sqlite` (Node 22.5 or newer, which Orca ships); without it the source shows a warning and everything else still works. SSH hosts don't read OpenCode yet.
+OpenCode 2.x is read from `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db` (on Windows, `%USERPROFILE%\.local\share\opencode`, not `%APPDATA%`), or from the file `OPENCODE_DB` names. Channel builds such as `opencode-dev.db` count too, and installs older than 2.x are read from their old tables. The database is opened read-only, and Usage reads only changed messages. **Refresh** also drops messages deleted in OpenCode. Breakdown reads the same database read-only for its digests and reuses a cached digest until the database changes. It needs `node:sqlite` (Node 22.5 or newer, which Orca ships); without it the source shows a warning and everything else still works. SSH hosts don't read OpenCode yet.
 
 Antigravity (`agy`) is read from `~/.gemini/antigravity-cli/conversations/*.db`, or from the `conversations` folder under `ANTIGRAVITY_APP_DATA_DIR` (or `ANTIGRAVITY_CLI_DIR`) when one is set. Each conversation database is opened read-only and queried incrementally past the last generation index read; SSH hosts with `python3` read remote Antigravity conversation databases too. Gemini models have no bundled price yet, so their tokens count and their cost shows as `+`.
 
@@ -150,7 +150,7 @@ Measured on a history of about 5,100 transcripts and 418,000 turns:
 
 * **Opening the panel** takes about 0.3 s, from the cache. The very first open, with no cache, reads everything once in about 2 s.
 * **After an agent turn**, only the new lines are read, and only the changed transcript is merged again (a few milliseconds). For OpenCode, only changed messages are queried (about 15 ms on a 50,000-turn database), and a restart doesn't open an unchanged database.
-* **Breakdown** reads every transcript the first time (a few seconds). After that it opens in about 0.2 s; switching back to a view or clicking into a project takes about 30 ms, and a view after new activity is rebuilt in about 0.1 s.
+* **Breakdown** reads every transcript the first time (a few seconds), plus each OpenCode database once (about 1.5 s for a 30,000-message database). After that it opens in about 0.2 s; switching back to a view or clicking into a project takes about 30 ms. A view after new transcript activity is rebuilt in about 0.1 s; a changed OpenCode database is read again when it changes.
 * **Memory**: the records take about 110 MB, and Breakdown about 50 MB more once opened. The first full read uses up to about 1 GB for a few seconds while it reads in parallel.
 
 The first open after updating from 1.1.0 reads everything once, like a first install, because the cache now keeps more per turn (such as 1-hour cache writes). The first Breakdown after updating to the OpenCode release reads its transcripts once more, because prompts over 512k tokens now have their own price band.
@@ -159,12 +159,12 @@ The first open after updating from 1.1.0 reads everything once, like a first ins
 
 Your transcripts stay on your machines. The plugin makes no network requests of its own, with two exceptions you start yourself: the SSH connections you add, and **Sync prices**, which downloads the public price lists from `raw.githubusercontent.com` (LiteLLM) and `models.dev` when you click it. Nothing about your usage is sent with those requests.
 
-**What it reads:** your Claude Code, Codex and Pi transcripts, including Codex's compressed `.jsonl.zst` files, plus your OpenCode and Antigravity SQLite databases. Breakdown does not read OpenCode or Antigravity yet, so their spend shows under **Not analysed**.
+**What it reads:** your Claude Code, Codex and Pi transcripts, including Codex's compressed `.jsonl.zst` files, plus your OpenCode and Antigravity SQLite databases. Breakdown reads the OpenCode database too, read-only, to split its spend. It does not read Antigravity for Breakdown, so Antigravity spend stays under **Not analysed** with the reason.
 
 **What it keeps** in its cache folder, so later opens are fast:
 
 * token counts, times, model names and project folders (OpenCode and Antigravity each in a file of their own);
-* for Breakdown, a small file per transcript (plus one with where to read on from, for transcripts that can grow) with token counts per bucket, file paths (relative to the project or under `~`; any other absolute path keeps at most its first five folders, such as `/usr/lib/node_modules/typescript/lib`, with a user name under `home` or `Users` replaced by `*`), and command families. A command family is the program and, for a few tools like `git` or `npm`, the subcommand (`$ git status`). Arguments are dropped.
+* for Breakdown, a small file per transcript (plus one with where to read on from, for transcripts that can grow) and a cached digest per OpenCode database, with token counts per bucket, file paths (relative to the project or under `~`; any other absolute path keeps at most its first five folders, such as `/usr/lib/node_modules/typescript/lib`, with a user name under `home` or `Users` replaced by `*`), and command families. A command family is the program and, for a few tools like `git` or `npm`, the subcommand (`$ git status`). Arguments are dropped.
 
 It never stores message text, tool output, command arguments or file contents. The Explain prompt only contains numbers, paths and read commands; it is shown for you to copy, and nothing is sent anywhere until you paste it into an agent.
 
