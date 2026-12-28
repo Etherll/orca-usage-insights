@@ -289,6 +289,19 @@ table.bd { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .amt { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .pct { color: var(--muted-fg); font-variant-numeric: tabular-nums; text-align: right; font-size: 12px; }
 
+.advice-card[hidden] { display: none; }
+.advice-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.advice-item { padding: 10px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.advice-item:first-child { border-top: 0; padding-top: 0; }
+.advice-item:last-child { padding-bottom: 0; }
+.advice-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.advice-head h3 { margin: 0; font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.advice-cost { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; min-width: 0; font-variant-numeric: tabular-nums; }
+.advice-cost .label { color: var(--muted-fg); font-size: 11px; }
+.advice-cost .amt { font-weight: 600; }
+.advice-cost .pct { color: var(--muted-fg); font-size: 11px; }
+.advice-actions { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; color: var(--muted-fg); font-size: 12px; overflow-wrap: anywhere; }
+
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12px; }
 .crumb { border: 0; background: none; color: var(--muted-fg); font: inherit; padding: 4px 6px; border-radius: 6px; cursor: pointer; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb:hover { color: var(--fg); background: var(--accent); }
@@ -608,6 +621,7 @@ button.src:disabled { cursor: progress; opacity: .7; }
     <button id="bd-stale" class="stale" hidden>New usage since this view · Update</button>
     <div id="bd-body" hidden>
       <article class="card" id="bd-head"></article>
+      <article class="card advice-card" id="bd-advice" aria-labelledby="bd-advice-title" hidden></article>
       <article class="card">
         <header><h2>Where it went</h2><span class="muted small">Projects › folders › files, commands and tools</span></header>
         <nav class="crumbs" id="bd-crumbs" aria-label="Location"></nav>
@@ -715,6 +729,132 @@ const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', p
 
 function providerLabel(provider, fallback = provider) {
   return Object.hasOwn(PROVIDER_LABELS, provider) ? PROVIDER_LABELS[provider] : fallback
+}
+
+// src/core/breakdown/advice.mjs
+// Concrete suggestions for spending less, based only on the Breakdown view's buckets and findings.
+// Pure: no Node built-ins, no network, and no transcript text.
+
+const MIN_SHARE = 0.05;
+const MAX_SUGGESTIONS = 4;
+
+const BUCKET_ADVICE = {
+  startup: {
+    title: 'Session start loads every time',
+    actions: [
+      'Disable unused MCP servers, plugins and skills.',
+      'Shorten CLAUDE.md / AGENTS.md files loaded at the start of every session.',
+    ],
+  },
+  tools: {
+    title: 'Tool results stay in context',
+    actions: [
+      'Filter command output before it enters context.',
+      'Read file ranges instead of whole files.',
+    ],
+  },
+  rebuilds: {
+    title: 'Cache rebuilds rewrite context',
+    actions: [
+      'Start a new session after a long break.',
+      'Start a new session when switching models or after compaction.',
+    ],
+  },
+  replies: {
+    title: 'Earlier replies are re-read',
+    actions: [
+      'Ask for shorter replies and keep long plans in files.',
+      'Start a new session for a new task so old replies stop being re-read.',
+    ],
+  },
+  output: {
+    title: 'Output is paid per token',
+    actions: [
+      'Ask for concise answers and small focused edits.',
+      'Use a lower reasoning or verbosity setting for routine work.',
+    ],
+  },
+};
+
+const FINDING_ADVICE = {
+  'large-results': {
+    title: 'Large tool results stay in context',
+    actions: [
+      'Filter command output before it enters context.',
+      'Redirect long output to a file and read only the parts you need.',
+    ],
+  },
+  'repeat-reads': {
+    title: 'Repeated file reads add up',
+    actions: [
+      'Read each file once and keep the relevant lines in context.',
+      'When you need it again, read only the changed range.',
+    ],
+  },
+  'cache-expired': {
+    title: 'Cache expires after a break',
+    actions: [
+      'Start a new session after a long break.',
+      'Note where you left off so a new session can continue.',
+    ],
+  },
+};
+
+// Each suggestion reports what was spent on that item, never a predicted saving.
+function spendingAdvice(view) {
+  const analysed = positive(view?.totals?.analysedUsd);
+  if (!analysed) return [];
+
+  const candidates = [];
+  let order = 0;
+  const add = (key, entry, usd, est) => {
+    if (!(usd > 0)) return;
+    const share = usd / analysed;
+    if (!(share >= MIN_SHARE)) return;
+    candidates.push({
+      key,
+      title: entry.title,
+      usd,
+      share,
+      est: est === true,
+      actions: [...entry.actions],
+      order: order++,
+    });
+  };
+
+  const buckets = new Map();
+  for (const b of Array.isArray(view?.buckets) ? view.buckets : []) {
+    if (b && typeof b.key === 'string' && BUCKET_ADVICE[b.key] && !buckets.has(b.key)) buckets.set(b.key, b);
+  }
+  for (const [key, entry] of Object.entries(BUCKET_ADVICE)) {
+    const b = buckets.get(key);
+    if (b) add(key, entry, positive(b.usd), b.est === true);
+  }
+
+  const byKind = new Map();
+  for (const f of Array.isArray(view?.findings) ? view.findings : []) {
+    if (!f || !FINDING_ADVICE[f.kind]) continue;
+    const group = byKind.get(f.kind) ?? { usd: 0, est: false };
+    group.usd += positive(f.usd);
+    group.est = group.est || f.est === true;
+    byKind.set(f.kind, group);
+  }
+  for (const kind of ['large-results', 'repeat-reads', 'cache-expired']) {
+    // Cache expiry is part of the cache rebuilds bucket; avoid repeating the same advice and spend.
+    if (kind === 'cache-expired' && candidates.some((c) => c.key === 'rebuilds')) continue;
+    const group = byKind.get(kind);
+    if (group) add(kind, FINDING_ADVICE[kind], group.usd, group.est);
+  }
+
+  return candidates
+    .sort((a, b) => b.usd - a.usd || a.order - b.order)
+    .slice(0, MAX_SUGGESTIONS)
+    .map(({ order: _order, ...suggestion }) => suggestion);
+}
+
+function positive(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 // src/panel/charts.mjs
@@ -1324,6 +1464,18 @@ function headline(view) {
     ? `${usd(t.analysedUsd)} broken down · ${usd(rest)} not analysed (below)`
     : 'All of it broken down'
   return `<div class="bd-head"><div><span class="label">Spent</span><strong class="bd-total">${esc(usd(t.usageUsd, { plus: unpriced }))}</strong><p class="muted">${esc(sub)}</p></div></div>${bar}<ul class="bucket-list">${list}</ul>`
+}
+
+function adviceCard(view) {
+  const suggestions = spendingAdvice(view)
+  if (!suggestions.length) return ''
+  const items = suggestions
+    .map((s) => {
+      const actions = (s.actions || []).map((action) => `<li>${esc(action)}</li>`).join('')
+      return `<li class="advice-item"><div class="advice-head"><h3>${esc(s.title)}</h3><div class="advice-cost"><span class="label">Spent</span><span class="amt">${esc(usd(s.usd, { est: s.est }))}</span><span class="pct">${esc(share(s.share))} of analysed cost</span></div></div><ul class="advice-actions">${actions}</ul></li>`
+    })
+    .join('')
+  return `<header><h2 id="bd-advice-title">How to spend less</h2><span class="muted small">What this range spent on each item</span></header><ul class="advice-list">${items}</ul>`
 }
 
 const OWN_TARGETS = {
@@ -2081,6 +2233,9 @@ function renderBreakdownView() {
   $('bd-status').hidden = true
   $('bd-body').hidden = false
   $('bd-head').innerHTML = headline(v)
+  const advice = adviceCard(v)
+  $('bd-advice').hidden = !advice
+  $('bd-advice').innerHTML = advice
   const t = tree(v)
   $('bd-crumbs').innerHTML = t.crumbs
   $('bd-tree').innerHTML = t.rows

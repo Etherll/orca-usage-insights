@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { findings, headline, legend, notAnalysed, priceLine, syncBody, tree, usd } from '../src/panel/breakdown.js'
+import { adviceCard, findings, headline, legend, notAnalysed, priceLine, syncBody, tree, usd } from '../src/panel/breakdown.js'
 
 const view = {
   totals: {
@@ -29,7 +29,7 @@ test('usd marks estimates, unpriced and unmeasurable values', () => {
 })
 
 test('builders escape every label from the worker', () => {
-  const html = [headline(view), tree(view).crumbs, tree(view).rows, findings(view), notAnalysed(view)].join('')
+  const html = [headline(view), tree(view).crumbs, tree(view).rows, findings(view), notAnalysed(view), adviceCard(view)].join('')
   assert.ok(!html.includes('<b>'), 'no raw markup from data')
   assert.ok(html.includes('a&lt;b&gt;.mjs'))
   assert.ok(html.includes('&lt;b&gt;mystery&lt;/b&gt;'))
@@ -54,6 +54,20 @@ test('finding cards carry an Explain button with the finding id and no total', (
   assert.match(html, /data-explain="large-results:abc"/)
   assert.match(html, /Cost of this pattern/)
   assert.match(findings({ ...view, findings: [] }), /No pattern above \$1/)
+})
+
+test('advice card lists spent amounts, shares and actions, and hides with no suggestions', () => {
+  const html = adviceCard(view)
+  assert.match(html, /How to spend less/)
+  assert.match(html, /Spent/)
+  assert.match(html, /≈\$6\.00/)
+  assert.match(html, /60\.0% of analysed cost/)
+  assert.match(html, /Tool results/)
+  assert.match(html, /Filter command output/)
+  assert.ok(html.indexOf('Tool results') < html.indexOf('Output'))
+  assert.ok(html.indexOf('Output') < html.indexOf('Large tool results'))
+  assert.equal(adviceCard({ totals: { analysedUsd: 100 }, buckets: [], findings: [] }), '')
+  assert.equal(adviceCard(null), '')
 })
 
 test('not analysed lists reasons with next steps and the unpriced models', () => {

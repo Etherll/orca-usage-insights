@@ -44,7 +44,7 @@ test('topSessions sums turns, tokens and models per session and names the costli
     rec(ago(2), { sessionId: 'multi', model: 'claude-sonnet-4-5', input: 100_000 }), // $0.30
     rec(ago(1), { sessionId: 'multi', model: 'claude-opus-5-5', input: 250_000, output: 10_000 }), // $1 + $0.20
     rec(ago(1), { sessionId: 'multi', model: 'claude-opus-5-5', input: 10_000, cacheRead: 5_000, cacheWrite: 1_000 }),
-  ]);
+  ], '7d', { includeCache: true });
   assert.equal(r.topSessions.length, 1);
   const s = r.topSessions[0];
   assert.equal(s.day, keyOf(ago(2)), 'the date is the first in-range day of the session, in local time');
