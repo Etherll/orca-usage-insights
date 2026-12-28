@@ -840,8 +840,9 @@ function spendingAdvice(view) {
     byKind.set(f.kind, group);
   }
   for (const kind of ['large-results', 'repeat-reads', 'cache-expired']) {
-    // Cache expiry is part of the cache rebuilds bucket; avoid repeating the same advice and spend.
-    if (kind === 'cache-expired' && candidates.some((c) => c.key === 'rebuilds')) continue;
+    // Each finding is part of a bucket's spend; when that bucket is listed, don't count the money twice.
+    const parent = kind === 'cache-expired' ? 'rebuilds' : 'tools';
+    if (candidates.some((c) => c.key === parent)) continue;
     const group = byKind.get(kind);
     if (group) add(kind, FINDING_ADVICE[kind], group.usd, group.est);
   }

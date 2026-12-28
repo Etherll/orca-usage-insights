@@ -99,3 +99,11 @@ test('the advice module is pure and uses no Node built-ins', () => {
   assert.doesNotMatch(source, /\brequire\s*\(/);
   assert.doesNotMatch(source, /['"]node:/);
 });
+
+test('tool-result findings are folded into the tool results suggestion when that bucket qualifies', () => {
+  const suggestions = spendingAdvice(makeView(
+    [bucket('tools', 30)],
+    [{ kind: 'large-results', usd: 20 }, { kind: 'repeat-reads', usd: 8 }],
+  ));
+  assert.deepEqual(suggestions.map((s) => s.key), ['tools']);
+});
