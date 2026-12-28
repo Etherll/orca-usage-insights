@@ -402,6 +402,7 @@ export function render() {
   }
   renderOverview(r, keys, widthOf)
   renderBreakdown(r)
+  renderTopSessions(r)
   renderSources(r)
   syncRadioTabs()
   positionMenu()
@@ -512,6 +513,32 @@ function renderBreakdown(r) {
       }).join('')
     : `<tr><td colspan="5" class="muted" style="text-align:center">No recorded usage matches these dates and filters.</td></tr>`
   $('breakdown').innerHTML = head + `<tbody>${body}</tbody>`
+}
+
+// The ten costliest sessions in range. Unpriced usage adds "+" to a cost, and a session with no priced
+// usage shows a dash. Every field is escaped because projects, models and providers come from transcripts.
+function renderTopSessions(r) {
+  const sessions = r.topSessions || []
+  const providers = r.byProvider || []
+  const colorOf = (provider) => providerColor(provider, Math.max(0, providers.findIndex((x) => x.provider === provider)))
+  const head = `<thead><tr><th scope="col">Date</th><th scope="col">Project</th><th scope="col">Model</th><th scope="col">Turns</th><th scope="col">Tokens</th><th scope="col">Cost</th></tr></thead>`
+  const body = sessions.length
+    ? sessions.map((row) => {
+        const day = String(row.day ?? row.date ?? '')
+        const project = row.project == null || row.project === '' ? '—' : String(row.project)
+        const model = row.model == null || row.model === '' ? '—' : String(row.model)
+        const provider = row.provider ?? ''
+        const providerName = PROVIDER_LABELS[provider] || String(provider)
+        const extra = Math.max(0, Number(row.extraModels ?? (typeof row.models === 'number' ? row.models - 1 : 0)) || 0)
+        const turns = Number(row.turns) || 0
+        const total = Number(row.total) || 0
+        const cost = row.costUsd ?? row.cost ?? null
+        const costCell = cost == null ? '<td class="s-num muted">—</td>' : `<td class="s-num">${esc(money(cost) + (row.hasUnpriced ? '+' : ''))}</td>`
+        const extraHtml = extra > 0 ? `<span class="more" title="${esc(`${extra} more model${extra === 1 ? '' : 's'}`)}">+${esc(extra)}</span>` : ''
+        return `<tr><td class="s-date" title="${esc(day)}">${esc(prettyDay(day))}</td><td class="s-project" title="${esc(project)}"><span class="p-name">${esc(project)}</span></td><td class="s-model"><span class="nm"><span class="sw" style="background:${colorOf(provider)}" role="img" aria-label="${esc(providerName)}" title="${esc(providerName)}"></span><span class="m-name">${esc(model)}</span>${extraHtml}</span></td><td class="s-num">${esc(turns.toLocaleString('en-US'))}</td><td class="s-num" title="${esc(total.toLocaleString('en-US'))} tokens">${esc(compact(total))}</td>${costCell}</tr>`
+      }).join('')
+    : '<tr><td colspan="6" class="muted" style="text-align:center">No recorded usage matches these dates and filters.</td></tr>'
+  $('top-sessions').innerHTML = head + `<tbody>${body}</tbody>`
 }
 
 function renderView() {

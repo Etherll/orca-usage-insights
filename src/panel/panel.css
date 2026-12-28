@@ -424,3 +424,24 @@ button.src:disabled { cursor: progress; opacity: .7; }
 .src.off { color: var(--muted-fg); border-style: dashed; }
 .src.off .name { font-weight: 500; text-decoration: line-through; }
 .src.off .state { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted-fg); }
+
+/* Most expensive sessions: compact enough for a 360px sidebar, readable in both themes. */
+.bd.sessions { font-size: 12px; }
+.bd.sessions th, .bd.sessions td { padding: 8px 6px; }
+.bd.sessions th:nth-child(-n+3), .bd.sessions td:nth-child(-n+3) { text-align: left; }
+.bd.sessions td { vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+.bd.sessions td.s-date, .bd.sessions td.s-num { white-space: nowrap; }
+.bd.sessions td.s-date { color: var(--muted-fg); }
+.bd.sessions td.s-project { white-space: nowrap; overflow-wrap: normal; }
+.sessions .p-name { display: block; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sessions .nm { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 1px 5px; min-width: 0; }
+.sessions .nm .sw { margin-top: 4px; }
+.sessions .m-name { min-width: 0; overflow-wrap: anywhere; }
+.sessions .more { color: var(--muted-fg); font-size: 11px; white-space: nowrap; }
+@media (max-width: 480px) {
+  .bd.sessions { font-size: 11px; }
+  .bd.sessions th, .bd.sessions td { padding: 7px 2px; }
+  .sessions .p-name { max-width: 72px; }
+  .sessions .nm { gap: 1px 4px; }
+  .sessions .nm .sw { margin-top: 3px; }
+}

@@ -504,6 +504,40 @@ test('Breakdown takes the custom dates but not the model and cache-token options
   assert.match(get('chips').innerHTML, /2026-11-01/)
 })
 
+test('most expensive sessions card escapes values, shows unpriced costs as a dash plus, and keeps rows ordered', async () => {
+  const hostile = '<img src=x onerror=alert(1)>'
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    report.topSessions = [
+      { day: '2026-11-03', project: hostile, provider: 'claude', model: hostile, extraModels: 2, turns: 1234, input: 1000, output: 200, cacheRead: 5000, cacheWrite: 50, total: 6250, costUsd: 12.5, hasUnpriced: true },
+      { day: '2026-11-02', project: 'pyrosome', provider: 'codex', model: 'gpt-5-codex', extraModels: 0, turns: 2, input: 100, output: 50, cacheRead: 0, cacheWrite: 0, total: 150, costUsd: null, hasUnpriced: true },
+    ]
+    return report
+  })
+  const html = get('top-sessions').innerHTML
+  assert.doesNotMatch(html, /<img/)
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/)
+  assert.match(html, /\$12\.50\+/)
+  assert.match(html, /\+2/)
+  assert.match(html, /6\.3k/)
+  assert.match(html, /1,234/)
+  assert.match(html, /—/)
+  assert.ok(html.indexOf('$12.50+') < html.indexOf('—'), 'priced rows come before the dash')
+  assert.doesNotMatch(html, /\+0/)
+})
+
+test('most expensive sessions card has an empty state and the built panel includes it', async () => {
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    report.topSessions = []
+    return report
+  })
+  assert.match(get('top-sessions').innerHTML, /colspan="6"/)
+  const html = readFileSync(new URL('../panel/index.html', import.meta.url), 'utf8')
+  assert.match(html, /Most expensive sessions/)
+  assert.match(html, /id="top-sessions"/)
+})
+
 test('a folder pill is a toggle: clicking it asks the worker to turn the folder off or on, then reloads', async () => {
   let off = false
   const { calls, get, settle } = await mountPanel((input) => {
