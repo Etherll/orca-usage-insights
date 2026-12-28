@@ -282,6 +282,19 @@ table.bd { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .amt { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .pct { color: var(--muted-fg); font-variant-numeric: tabular-nums; text-align: right; font-size: 12px; }
 
+.advice-card[hidden] { display: none; }
+.advice-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.advice-item { padding: 10px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.advice-item:first-child { border-top: 0; padding-top: 0; }
+.advice-item:last-child { padding-bottom: 0; }
+.advice-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.advice-head h3 { margin: 0; font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.advice-cost { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; min-width: 0; font-variant-numeric: tabular-nums; }
+.advice-cost .label { color: var(--muted-fg); font-size: 11px; }
+.advice-cost .amt { font-weight: 600; }
+.advice-cost .pct { color: var(--muted-fg); font-size: 11px; }
+.advice-actions { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; color: var(--muted-fg); font-size: 12px; overflow-wrap: anywhere; }
+
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12px; }
 .crumb { border: 0; background: none; color: var(--muted-fg); font: inherit; padding: 4px 6px; border-radius: 6px; cursor: pointer; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb:hover { color: var(--fg); background: var(--accent); }

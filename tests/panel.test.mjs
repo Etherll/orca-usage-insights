@@ -65,6 +65,7 @@ test('built panel is a single classic script with no module syntax', () => {
   assert.ok(!/^\s*(import|export) /m.test(scripts[0]))
   assert.ok(!/<script src|<link /.test(html), 'no external resources')
   assert.match(html, /connect-src 'none'/)
+  assert.match(html, /How to spend less/)
 })
 
 test('panel requests a report and renders every section', async () => {

@@ -1,7 +1,7 @@
 // Panel controller: asks the worker for a Report and renders it. Knows nothing about transcripts.
 import { stackedBars, calendarHeatmap, punchCard, donut, hBars, sparkline, areaTrend, segmentBar, providerColor, compact, esc, TOKEN_KEYS, TOKEN_LABELS, TOKEN_COLORS, PROVIDER_LABELS } from './charts.mjs'
 import { pixelBanner } from './art.mjs'
-import { headline, tree, findings, notAnalysed, legend, priceLine, syncBody, changedSyncRows } from './breakdown.js'
+import { headline, tree, findings, notAnalysed, legend, priceLine, syncBody, changedSyncRows, adviceCard } from './breakdown.js'
 import { normalizeQuery, localDay, dayKey, MIN_USAGE_DATE, RANGE_DAYS } from '../core/query.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -581,6 +581,9 @@ function renderBreakdownView() {
   $('bd-status').hidden = true
   $('bd-body').hidden = false
   $('bd-head').innerHTML = headline(v)
+  const advice = adviceCard(v)
+  $('bd-advice').hidden = !advice
+  $('bd-advice').innerHTML = advice
   const t = tree(v)
   $('bd-crumbs').innerHTML = t.crumbs
   $('bd-tree').innerHTML = t.rows
