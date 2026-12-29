@@ -37,6 +37,7 @@ The panel reads your Claude Code, Codex and Pi transcripts, plus the local OpenC
 * **A 26-week activity calendar** and a weekday by hour chart of when you work.
 * **Rankings** by model, project and machine, and a sortable **Date × model** table with exact input, output and cache token counts.
 * **A Breakdown view** that shows what your spend went on, down to the file or command ([more below](#breakdown)).
+* **Manager vs worker**: how much went to the agents you talk to and how much to the agents they start, with and without cache tokens ([how it is decided](#manager-vs-worker)).
 * **A pixel-art skyline** at the top, drawn from your daily usage. The stars are your streak.
 
 It updates a few seconds after an agent finishes a turn, so the numbers keep up while you work.
@@ -57,6 +58,24 @@ One **Filters** menu narrows it down: only sessions that ran in an Orca worktree
 </table>
 
 Cost is an estimate at list API prices, so it's what the same tokens would cost on the API, not your bill. Claude, OpenAI, OpenCode and Mistral models are priced, per exact model, with long-prompt tiers and 1-hour cache writes ([more below](#prices)). OpenCode model names keep their channel (`opencode/` for Console, `opencode-go/` for Go), since the same model can cost different amounts on each; Pi keeps Mistral's own ids (`mistral-large-4`, `zai-glm-5-3`, ...), which models.dev prices under `mistral` and **Sync prices** downloads. A model with no price counts toward tokens, and its cost shows as `+`.
+
+### Manager vs worker
+
+A **worker** is an agent that another agent started. A **manager** is the main agent of a session that started one. The card shows two splits: with cache tokens (input, output, cache read and cache write) and fresh tokens only (input and output). It shows both even when the cache filter is on.
+
+| | Worker | Manager |
+| --- | --- | --- |
+| Claude Code | sidechain turns with an agent ID, or an Orca dispatch header | the session sharing a subagent’s session ID, or an Orca launch command |
+| Codex | subagent metadata or an Orca dispatch header | a thread whose first session metadata ID matches a child’s parent ID, or an Orca launch command |
+
+Open **How were turns classified?** to see turns, tokens with cache and fresh tokens for each reason. The report omits session IDs, prompts and commands. The first local scan after this change rereads Claude Code and Codex files to refresh cached evidence.
+
+* A worker that starts helpers stays a worker. Session evidence applies to earlier turns too, even when the filter hides the child.
+* **Unknown** includes unmarked sessions, incomplete or conflicting metadata, internal provider requests, unsupported providers and SSH hosts. These turns count toward totals and stay outside both manager and worker shares.
+* Orca dispatch requires a user message beginning with the worker header, distinct coordinator and worker session IDs and a task ID. A complete header pasted verbatim can still look like a dispatch.
+* A supported shell tool calling `orca orchestration worker-start` with a spec or `dispatch` with a task counts as a launch attempt. Success is unverified. Complex shell wrappers and unfamiliar message formats can go unrecognized.
+
+To see it with made-up data and without installing anything, run `node scripts/preview.mjs --demo` and open the file it prints.
 
 ## Breakdown
 
@@ -142,7 +161,7 @@ It uses your own `ssh` with your keys or ssh-agent, and never asks for a passwor
 
 Using an Orca server? Install the plugin there too, or add the server as an SSH host to see it here.
 
-The first scan after this update reads every Codex transcript again, so copied turns can be matched. Claude transcripts aren't read again. An offline SSH host shows its Codex history again when it reconnects.
+The first scan after this update reads every local Claude and Codex transcript again, to tell managers from workers. An offline SSH host shows its Codex history again when it reconnects.
 
 ## Speed
 
@@ -163,7 +182,7 @@ Your transcripts stay on your machines. The plugin makes no network requests of 
 
 **What it keeps** in its cache folder, so later opens are fast:
 
-* token counts, times, model names and project folders (OpenCode and Antigravity each in a file of their own);
+* token counts, times, model names, project folders and whether a turn shows signs of a manager or a worker (OpenCode and Antigravity each in a file of their own);
 * for Breakdown, a small file per transcript (plus one with where to read on from, for transcripts that can grow) with token counts per bucket, file paths (relative to the project or under `~`; any other absolute path keeps at most its first five folders, such as `/usr/lib/node_modules/typescript/lib`, with a user name under `home` or `Users` replaced by `*`), and command families. A command family is the program and, for a few tools like `git` or `npm`, the subcommand (`$ git status`). Arguments are dropped.
 
 It never stores message text, tool output, command arguments or file contents. The Explain prompt only contains numbers, paths and read commands; it is shown for you to copy, and nothing is sent anywhere until you paste it into an agent.
@@ -180,7 +199,7 @@ node --test tests/*.test.mjs    # tests
 orca plugin dev load .          # try it in Orca
 ```
 
-There's also `scripts/preview.mjs` to render the panel with your own data in a browser (`--breakdown` opens the Breakdown view), `scripts/bench-worker.mjs` to time it, `scripts/prices.mjs` to regenerate the bundled prices from LiteLLM and models.dev price files (`node scripts/prices.mjs <litellm.json> [modelsdev.json] --write`), and `scripts/media/render.mjs`, which makes the images above from made-up demo data.
+There's also `scripts/preview.mjs` to render the panel with your own data in a browser (`--breakdown` opens the Breakdown view, `--demo` uses made-up data instead of yours), `scripts/bench-worker.mjs` to time it, `scripts/prices.mjs` to regenerate the bundled prices from LiteLLM and models.dev price files (`node scripts/prices.mjs <litellm.json> [modelsdev.json] --write`), and `scripts/media/render.mjs`, which makes the images above from made-up demo data.
 
 ## License
 

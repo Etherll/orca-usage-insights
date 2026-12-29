@@ -117,6 +117,27 @@ test('panel requests a report and renders every section', async () => {
   assert.equal(JSON.stringify(calls.at(-1)), JSON.stringify(['usage.report', { range: '7d', includeCache: true }]))
 })
 
+test('the manager vs worker card shows both shares and keeps unknown usage apart', async () => {
+  const side = (withCache, fresh, withCacheShare, freshShare, costUsd) => ({ withCache, fresh, withCacheShare, freshShare, costUsd, hasUnpriced: false, turns: 5 })
+  const report = sampleReport()
+  const { get } = await mountPanel(() => report)
+  assert.equal(get('roles').hidden, true, 'a report without the split has no card')
+  report.byRole = {
+    manager: side(2_000_000, 1000, 0.9996, 0.25, 4),
+    worker: side(800, 3000, 0.0004, 0.75, 2),
+    unknown: { ...side(500_000, 400, 0.2, 0.1, null), reasons: [{ reason: 'unmarked', withCache: 400_000, fresh: 300, turns: 4 }, { reason: 'remote', withCache: 100_000, fresh: 100, turns: 1 }] },
+  }
+  const shown = await mountPanel(() => report)
+  assert.equal(shown.get('roles').hidden, false)
+  const bars = shown.get('role-bars').innerHTML
+  assert.match(bars, /With cache tokens[\s\S]*99\.9% · 2M[\s\S]*&lt;0\.1% · 800[\s\S]*Fresh tokens only[\s\S]*25\.0%[\s\S]*75\.0%/)
+  assert.ok(!/Unknown/.test(bars), 'unknown usage is not part of the bars')
+  assert.match(shown.get('role-table').innerHTML, /Unknown<\/span><\/td><td>500,000<\/td><td>400<\/td><td>—/)
+  assert.match(shown.get('role-unknown').textContent, /20\.0% of all tokens in range, 10\.0% of fresh ones: .*no sign.*\(400(\.0)?k\), SSH hosts \(100(\.0)?k\)/)
+  Object.assign(report.byRole.manager, { withCacheShare: null, freshShare: null })
+  assert.match((await mountPanel(() => report)).get('role-bars').innerHTML, /Nothing here is known/)
+})
+
 test('panel shows an error state when the worker fails', async () => {
   const html = readFileSync(new URL('../panel/index.html', import.meta.url), 'utf8')
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]

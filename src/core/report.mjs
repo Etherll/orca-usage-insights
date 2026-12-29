@@ -1,8 +1,9 @@
 // Use case: usage records -> the Report the panel renders (contract in PLAN.md). Pure: no Node
 // built-in or Orca imports. Days and hours bucket in local time. Records with a bad timestamp or
-// a day after `now` belong to no window, so they are skipped. Each record is visited twice, once
-// to normalize and once to aggregate.
+// a day after `now` belong to no window, so they are skipped. Role evidence is resolved across sessions
+// before aggregating the filtered rows.
 import { ratesFor } from './catalog.mjs';
+import { ROLE_REASONS, resolveRoles } from './roles.mjs';
 import { DEFAULT_CATALOG, tableCosts } from './pricing.mjs';
 import { dayKey, selectRecords } from './filters.mjs';
 import { normalizeQuery } from './query.mjs';
@@ -22,6 +23,8 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
   const nameOf = (id) => (id < 0 ? undefined : names[id]);
 
   // Pass 2: perDay covers every day (streak, calendar). The rest only count in-range records.
+  const roleOf = resolveRoles(table, hostNames);
+  const roles = Object.fromEntries(Object.values(ROLE_REASONS).flat().map((reason) => [reason, blank()]));
   const perDay = new Map();
   const perProviderDay = new Map(); // provider id -> day -> bucket, in-range records only
   const totals = { ...blank(), savingsUsd: 0 };
@@ -56,6 +59,7 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
     const sessionId = sessionCol[i];
     const host = hostNames[hostCol[i] + 1];
     add(totals, input, output, cacheRead, cacheWrite, cost);
+    add(roles[roleOf(i)], input, output, cacheRead, cacheWrite, cost);
     if (cost === null) {
       const unpriced = getOrSet(unpricedByModel, model, () => ({ model: nameOf(model), turns: 0, tokens: 0 }));
       unpriced.turns += 1;
@@ -218,6 +222,7 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
         turns: b.pricedTurns + b.unpricedTurns,
       }))
       .sort(byTotal),
+    byRole: roleSplit(roles),
     streak: { current, longest },
     peakDay,
   };
@@ -296,4 +301,45 @@ function topProvider(tokensByProvider) {
     if (tokens > top || (tokens === top && provider < best)) best = provider;
   }
   return best;
+}
+
+// Manager and worker, with and without cache tokens whatever `includeCache` says. Their shares are of the usage
+// known to be one or the other, so they add up to 1; unknown usage has its share of everything instead.
+// A share is null when there is nothing to divide by.
+function roleSplit(buckets) {
+  const turnsOf = (b) => b.pricedTurns + b.unpricedTurns;
+  const mergeBucket = (a, b) => {
+    for (const key of Object.keys(a)) a[key] += b[key];
+    return a;
+  };
+  const total = (role) => ROLE_REASONS[role].reduce((sum, reason) => mergeBucket(sum, buckets[reason]), blank());
+  const manager = total('manager');
+  const worker = total('worker');
+  const withCache = (b) => b.input + b.output + b.cacheRead + b.cacheWrite;
+  const fresh = (b) => b.input + b.output;
+  const known = mergeBucket(mergeBucket(blank(), manager), worker);
+  const unknown = total('unknown');
+  const all = mergeBucket(mergeBucket(blank(), known), unknown);
+  const part = (value, whole) => (whole > 0 ? value / whole : null);
+  const side = (b, whole) => ({
+    withCache: withCache(b),
+    fresh: fresh(b),
+    withCacheShare: part(withCache(b), withCache(whole)),
+    freshShare: part(fresh(b), fresh(whole)),
+    costUsd: costOf(b),
+    hasUnpriced: b.unpricedTurns > 0,
+    turns: turnsOf(b),
+  });
+  const explain = (role, bucket, whole) => ({
+    ...side(bucket, whole),
+    reasons: ROLE_REASONS[role].map((reason) => {
+      const b = buckets[reason];
+      return { reason, withCache: withCache(b), fresh: fresh(b), turns: turnsOf(b) };
+    }).filter((r) => r.turns > 0),
+  });
+  return {
+    manager: explain('manager', manager, known),
+    worker: explain('worker', worker, known),
+    unknown: explain('unknown', unknown, all),
+  };
 }

@@ -401,6 +401,7 @@ export function render() {
     $('daily-legend').innerHTML = keys.map((k) => legendItem(TOKEN_COLORS[k], TOKEN_LABELS[k], compact(t[k]))).join('')
   }
   renderOverview(r, keys, widthOf)
+  renderRoles(r, widthOf)
   renderBreakdown(r)
   renderSources(r)
   syncRadioTabs()
@@ -452,6 +453,49 @@ function renderOverview(r, keys, widthOf) {
   const segs = keys.map((k) => ({ label: TOKEN_LABELS[k], value: t[k] || 0, color: TOKEN_COLORS[k] }))
   $('typebar').innerHTML = segmentBar(segs, { width: widthOf('typebar'), id: 'typebar' })
   $('type-legend').innerHTML = segs.map((s) => legendItem(s.color, s.label, compact(s.value))).join('')
+}
+
+const ROLE_COLORS = { manager: 'var(--s5)', worker: 'var(--s3)' }
+const ROLE_WORDS = {
+  orcaLaunch: 'Orca launch command',
+  orcaDispatch: 'Orca dispatch header with session and task IDs',
+  claudeAgent: 'Claude Code sidechain with an agent ID',
+  claudeParent: 'Claude Code session with a subagent',
+  codexAgent: 'Codex subagent metadata',
+  codexParent: 'Codex thread named by a subagent',
+  ambiguous: 'incomplete or conflicting session metadata',
+  internal: 'internal provider requests',
+  unmarked: 'sessions with no sign of a manager or a worker',
+  unsupported: 'OpenCode, Pi and Antigravity',
+  remote: 'SSH hosts',
+}
+
+// Manager against worker, counted with cache tokens and without. Both are shown whatever the cache option says.
+function renderRoles(r, widthOf) {
+  const split = r.byRole
+  $('roles').hidden = !split
+  if (!split) return
+  const { manager, worker, unknown } = split
+  const known = [['manager', 'Manager', manager], ['worker', 'Worker', worker]]
+  const share = (x) => (x > 0 && x < 0.001 ? '<0.1%' : pct1(x))
+  const measures = [['withCache', 'With cache tokens', 'input, output, cache read and cache write'], ['fresh', 'Fresh tokens only', 'input and output']]
+  $('role-bars').innerHTML = measures.map(([key, title, what]) => {
+    const head = `<h3>${title} <small>${what}</small></h3>`
+    if (manager[`${key}Share`] == null) return `<div>${head}<p class="muted">Nothing here is known to be a manager or a worker.</p></div>`
+    const bar = segmentBar(known.map(([id, label, side]) => ({ label, value: side[key], color: ROLE_COLORS[id] })), {
+      width: widthOf('role-bars'), height: 14, id: `role-${key}`, label: `${title}: ${known.map(([, label, side]) => `${label} ${share(side[`${key}Share`])}`).join(', ')}`,
+    })
+    return `<div>${head}${bar}<ul class="legend">${known.map(([id, label, side]) => legendItem(ROLE_COLORS[id], label, `${share(side[`${key}Share`])} · ${compact(side[key])}`)).join('')}</ul></div>`
+  }).join('')
+  const exact = (n) => (Number(n) || 0).toLocaleString('en-US')
+  const row = (name, side, color) => `<tr><td class="name"><span class="nm"><span class="sw" style="background:${color}"></span>${name}</span></td><td>${exact(side.withCache)}</td><td>${exact(side.fresh)}</td><td>${side.costUsd == null ? '—' : money(side.costUsd) + (side.hasUnpriced ? '+' : '')}</td><td>${exact(side.turns)}</td></tr>`
+  $('role-table').innerHTML = `<thead><tr>${['Agent', 'With cache', 'Fresh', 'Est. cost', 'Turns'].map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${known.map(([id, label, side]) => row(label, side, ROLE_COLORS[id])).join('')}${row('Unknown', unknown, 'var(--s7)')}</tbody>`
+  $('role-evidence').innerHTML = [...known, ['unknown', 'Unknown', unknown]].flatMap(([, label, side]) =>
+    (side.reasons ?? []).map((r) => `<li><strong>${label}</strong> · ${esc(ROLE_WORDS[r.reason] ?? r.reason)} · ${exact(r.turns)} turns · ${exact(r.withCache)} tokens with cache · ${exact(r.fresh)} fresh</li>`)
+  ).join('')
+  $('role-unknown').textContent = unknown.turns
+    ? `Unknown is left out of the shares above. It is ${share(unknown.withCacheShare)} of all tokens in range, ${share(unknown.freshShare)} of fresh ones: ${unknown.reasons.map((u) => `${ROLE_WORDS[u.reason] ?? u.reason} (${compact(u.withCache)})`).join(', ')}.`
+    : 'No unknown usage in range.'
 }
 
 // Ranked table by model or by day, or every date x model pair with exact counts. The thin line under each

@@ -281,6 +281,7 @@ export function createRecordStore({ names = new NameDict() } = {}) {
     out.sessionId[i] = id(t.sessionId[r]);
     out.cwd[i] = id(t.cwd[r]);
     out.host[i] = id(t.host[r]);
+    out.role[i] = id(t.role[r]);
   }
 
   function remapFor(dict) {
