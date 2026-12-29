@@ -33,6 +33,7 @@ Needs Orca 1.4.248 or newer.
 The panel reads your Claude Code, Codex and Pi transcripts, plus the local OpenCode and Antigravity (`agy`) databases, and turns them into:
 
 * **Totals** for today, 7 days, 30 days, 90 days, everything or dates you pick: tokens, estimated cost, today, cache hit rate, sessions and your streak.
+* **More or less than before**: tokens and cost against the period just before, such as `▲ 23% vs the previous 7 days` or `▼ 8% vs yesterday by now` ([how it compares](#more-or-less-than-before)).
 * **Daily charts** of tokens or cost, per token type and per provider.
 * **A 26-week activity calendar** and a weekday by hour chart of when you work.
 * **Rankings** by model, project and machine, and a sortable **Date × model** table with exact input, output and cache token counts.
@@ -44,6 +45,14 @@ It updates a few seconds after an agent finishes a turn, so the numbers keep up 
 **7d** is the default range; **Default range** in **Settings → Plugins → Usage Insights** changes it. **Today** is the current local day from midnight, not the last 24 hours. **Custom** takes a start and end date (both included, in local time; pick the same date twice for one day). The calendar and streak keep their full history whatever the range.
 
 One **Filters** menu narrows it down: only sessions that ran in an Orca worktree, one provider, one or more models, one machine, or no cache tokens. Turning cache tokens off takes them out of every total, share and chart; the cache read and write counts and the cost stay as recorded. A model selection is a fixed list, so a model that shows up later is only included under **All models**.
+
+### More or less than before
+
+The Tokens and Est. cost tiles compare the range with the equally long period just before it. Hover or focus a tile for the dates and both amounts. The comparison is like for like:
+
+* Today isn't over yet, so the earlier period stops at the same clock time. **Today** is set against yesterday up to now, not all of yesterday.
+* A provider on a machine whose history starts partway through is left out of both sides, and the tile says so. Claude Code deletes old transcripts (after 30 days unless you change `cleanupPeriodDays`), so 30d would otherwise look like a big rise every time. When that leaves out most of the usage, the tile says there is no full earlier period.
+* There is no comparison for **All**, or with **Orca worktrees only**, because worktrees you have removed no longer count there.
 
 <table>
   <tr>

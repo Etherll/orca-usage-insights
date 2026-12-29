@@ -985,16 +985,20 @@ test('usage.breakdown and usage.explain reject bad input', async () => {
 test('usage.report builds a new Report after local midnight even when the records are unchanged', async () => {
   const mock = mockOrca();
   const { build, options } = recordingBuild();
-  let clock = new Date(2026, 10, 3, 23, 59, 0);
+  let clock = new Date(2026, 10, 3, 23, 39, 0);
   const same = result([usageRecord()]);
   const worker = startWorker(mock.orca, fakeScanner(() => same), { now: () => clock, pollMs: 60_000, build });
   await worker.ready;
   const handler = mock.handlers.get('usage.report');
   await handler({ range: '7d' });
+  const early = options.length;
+  clock = new Date(2026, 10, 3, 23, 59, 0);
+  await handler({ range: '7d' });
   const built = options.length;
+  assert.equal(built, early + 1, 'later that day: the compared period ends at a new clock time');
   clock = new Date(2026, 10, 3, 23, 59, 30);
   await handler({ range: '7d' });
-  assert.equal(options.length, built, 'same day: reused');
+  assert.equal(options.length, built, 'a moment later: reused');
   clock = new Date(2026, 10, 4, 0, 0, 30);
   await handler({ range: '7d' });
   assert.equal(options.length, built + 1, 'a new day: rebuilt');

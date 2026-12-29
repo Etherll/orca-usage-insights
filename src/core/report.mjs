@@ -5,7 +5,7 @@
 import { ratesFor } from './catalog.mjs';
 import { DEFAULT_CATALOG, tableCosts } from './pricing.mjs';
 import { dayKey, selectRecords } from './filters.mjs';
-import { normalizeQuery } from './query.mjs';
+import { localDay, normalizeQuery } from './query.mjs';
 
 const CALENDAR_DAYS = 182;
 const TOP_PROJECTS = 8;
@@ -20,6 +20,9 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
   const { costs, entries } = tableCosts(table, catalog);
   const { names } = table;
   const nameOf = (id) => (id < 0 ? undefined : names[id]);
+  // 'all' has no earlier period. Orca lists only the worktrees that still exist, so under a scope the
+  // earlier period would be missing the removed ones and every comparison would read as a rise.
+  const earlier = range === 'all' || scope ? null : earlierPeriod(table, { startDay, endDay, today, now });
 
   // Pass 2: perDay covers every day (streak, calendar). The rest only count in-range records.
   const perDay = new Map();
@@ -49,6 +52,8 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
     const cacheRead = readCol[i];
     const cacheWrite = writeCol[i];
     add(bucket(perDay, day), input, output, cacheRead, cacheWrite, cost);
+    const side = earlier?.sideOf(i, day);
+    if (side) add(side, input, output, cacheRead, cacheWrite, cost);
     if (day < startDay || day > endDay) continue;
     const tokens = input + output + (includeCache ? cacheRead + cacheWrite : 0);
     const provider = providerCol[i];
@@ -167,6 +172,7 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
       cacheHitRate: reads + totals.cacheWrite > 0 ? totals.cacheRead / (reads + totals.cacheWrite) : 0,
     },
     today: { ...tokenFields(todayBucket), costUsd: costOf(todayBucket) },
+    comparison: earlier ? earlier.result({ nameOf, hostNames }) : null,
     daily,
     seriesByProvider,
     calendar,
@@ -221,6 +227,83 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
     streak: { current, longest },
     peakDay,
   };
+}
+
+// The range against the equally long period just before it. When the range runs to today, the earlier
+// period stops at the same local clock time on its last day, so a part day is never set against a full one.
+// A source (provider and machine) counts only when its history reaches the start of the earlier period:
+// Claude Code deletes old transcripts, and a history that starts halfway would read as a rise. A source
+// left out is left out of both sides and listed in `omitted`. `comparable` is false when that leaves less
+// than half of the range's tokens, because the change would describe the smaller part of the total shown.
+function earlierPeriod(table, { startDay, endDay, today, now }) {
+  const length = endDay - startDay + 1;
+  const from = startDay - length;
+  const to = startDay - 1;
+  const until = endDay === today ? shiftDays(now, -length).getTime() : Infinity;
+  const { provider, host, ms } = table;
+  const stride = table.names.length + 1;
+  const sources = new Map(); // provider id and host id -> its first record and its two sides
+  let lastKey = -1;
+  let source;
+  const sourceOf = (i) => {
+    const key = (provider[i] + 1) * stride + host[i] + 1;
+    if (key !== lastKey) {
+      source = getOrSet(sources, key, () => ({ provider: provider[i], host: host[i], first: Infinity, current: blank(), previous: blank() }));
+      lastKey = key;
+    }
+    return source;
+  };
+  // Every record counts here, whatever the filters: a model first used this week is not a short history.
+  for (let i = 0; i < table.length; i++) {
+    const s = sourceOf(i);
+    if (ms[i] < s.first) s.first = ms[i];
+  }
+  return {
+    // The bucket a record belongs to, or null outside both periods.
+    sideOf(i, day) {
+      if (day >= startDay && day <= endDay) return sourceOf(i).current;
+      return day >= from && day <= to && ms[i] <= until ? sourceOf(i).previous : null;
+    },
+    result({ nameOf, hostNames }) {
+      const used = [...sources.values()].filter((s) => turnsOf(s.current) + turnsOf(s.previous) > 0);
+      const reaches = (s) => localDay(new Date(s.first)) <= from;
+      const compared = used.filter(reaches);
+      const tokensNow = (list) => list.reduce((n, s) => n + s.current.total, 0);
+      const sum = (side) => {
+        const b = compared.reduce((acc, s) => mergeBucket(acc, s[side]), blank());
+        return { total: b.total, costUsd: costOf(b), turns: turnsOf(b), hasUnpriced: b.unpricedTurns > 0 };
+      };
+      return {
+        startDate: dayKey(from),
+        endDate: dayKey(to),
+        days: length,
+        until: until === Infinity ? null : new Date(until).toISOString(),
+        comparable: compared.length > 0 && tokensNow(compared) * 2 >= tokensNow(used),
+        current: sum('current'),
+        previous: sum('previous'),
+        omitted: used
+          .filter((s) => !reaches(s))
+          .map((s) => ({ provider: nameOf(s.provider), host: hostNames[s.host + 1], since: dayKey(localDay(new Date(s.first))) }))
+          .sort((a, b) => compareText(a.provider, b.provider) || compareText(a.host, b.host)),
+      };
+    },
+  };
+}
+
+// The same local clock time some days away, across a DST change too.
+function shiftDays(date, days) {
+  const out = new Date(date);
+  out.setDate(out.getDate() + days);
+  return out;
+}
+
+function turnsOf(b) {
+  return b.pricedTurns + b.unpricedTurns;
+}
+
+function mergeBucket(a, b) {
+  for (const key of Object.keys(a)) a[key] += b[key];
+  return a;
 }
 
 // 'local' first, the other hosts sorted. The stable second sort keeps the sorted order of the rest.

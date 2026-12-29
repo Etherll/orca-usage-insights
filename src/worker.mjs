@@ -304,12 +304,14 @@ export function startWorker(orca, scanner, {
   }
 
   // Reports are kept per request shape for as long as the records they came from are current and the
-  // local day is the same (ranges, the calendar and today's total move at midnight). The merged records
-  // array is reused while its inputs are, so an unchanged request is a cache hit.
+  // local day is the same (ranges, the calendar and today's total move at midnight), up to ten minutes:
+  // the earlier period a range is compared with ends at the current clock time. The merged records array
+  // is reused while its inputs are, so an unchanged request is a cache hit.
   function reportFor(records, { range, startDate, endDate, models, includeCache = true, providers, hosts, scope, catalog }) {
     const at = now();
     const day = localDayKey(at);
-    if (cache.records !== records || cache.day !== day) cache = { records, day, reports: new Map() };
+    const slot = Math.floor(at.getTime() / 600_000);
+    if (cache.records !== records || cache.day !== day || cache.slot !== slot) cache = { records, day, slot, reports: new Map() };
     const key = JSON.stringify([range, startDate ?? null, endDate ?? null, models ?? null, includeCache, providers ?? null, hosts ?? null, scope ?? null, catalog.version]);
     let report = cache.reports.get(key);
     if (!report) {
