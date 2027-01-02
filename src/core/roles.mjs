@@ -98,9 +98,14 @@ export const ROLE_REASONS = {
   unknown: ['unmarked', 'unsupported', 'remote', 'ambiguous', 'internal'],
 };
 
+// Filtering changes which rows contribute, but the evidence belongs to the entire snapshot.
+const roleMemo = new WeakMap();
 export function resolveRoles(table, hostNames) {
+  if (table.frozen && roleMemo.has(table)) return roleMemo.get(table);
   const { names, length, provider, sessionId, host, role } = table;
-  const sessionKey = (i) => (provider[i] + 1) * (names.length + 1) + sessionId[i] + 1;
+  // Other snapshots can append names to the shared dictionary.
+  const stride = names.length + 1;
+  const sessionKey = (i) => (provider[i] + 1) * stride + sessionId[i] + 1;
   const sessions = new Map();
   const parents = new Set();
   const threads = new Map();
@@ -125,7 +130,7 @@ export function resolveRoles(table, hostNames) {
     if (reason && priority.indexOf(reason) > priority.indexOf(sessions.get(key))) sessions.set(key, reason);
   }
   for (const [key, id] of threads) if (!sessions.has(key) && parents.has(id)) sessions.set(key, 'codexParent');
-  return (i) => {
+  const roleOf = (i) => {
     if (hostNames[host[i] + 1] !== 'local') return 'remote';
     const name = names[provider[i]];
     if (name !== 'claude' && name !== 'codex') return 'unsupported';
@@ -135,4 +140,6 @@ export function resolveRoles(table, hostNames) {
     if (mark === 'internal') return 'internal';
     return sessions.get(sessionKey(i)) ?? 'unmarked';
   };
+  if (table.frozen) roleMemo.set(table, roleOf);
+  return roleOf;
 }

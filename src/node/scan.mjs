@@ -280,6 +280,11 @@ export function createScanner({
         drop(run, file.path);
         return;
       case 'read':
+        // An upgrade invalidates the key, not the cached usage. Retry the whole file next scan.
+        if (result.error && result.whole && prior?.key === null) {
+          run.errors++;
+          return;
+        }
         run.changed = true;
         touched.add(file.path);
         // Lines already pushed stay counted; a full re-read on the next scan keeps them exact.

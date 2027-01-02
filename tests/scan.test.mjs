@@ -1317,3 +1317,30 @@ test('a turned-off root is left out and keeps its cache, so turning it on reads 
   assert.equal(on.records.length, 2);
   assert.deepEqual(rec.log.opened, [], 'the cached Codex file is not read again');
 });
+
+test('a failed role upgrade keeps cached turns until a complete reread succeeds', async (t) => {
+  const fx = await fixture(t);
+  const file = fx.file('a.jsonl');
+  await fsp.writeFile(file, lines(claudeLine({ id: 'm1' }), claudeLine({ id: 'm2' })));
+  const opts = { env: fx.env, home: fx.base, cacheFile: fx.cacheFile, threads: 0 };
+  const first = createScanner(opts);
+  const original = await first.scan();
+  await first.flush();
+  const cache = JSON.parse(await fsp.readFile(fx.cacheFile, 'utf8'));
+  delete cache.files[file].state.roleVersion;
+  await fsp.writeFile(fx.cacheFile, JSON.stringify(cache));
+
+  let fail = true;
+  const fs = { ...fsp, async open(name, flags) {
+    const handle = await fsp.open(name, flags);
+    if (name !== file || !fail) return handle;
+    return { async read() { throw new Error('interrupted read'); }, close: () => handle.close() };
+  } };
+  const restarted = createScanner({ ...opts, fs });
+  const failed = await restarted.scan();
+  assert.equal(failed.errors, 1);
+  assert.deepEqual(failed.records.toRecords(), original.records.toRecords());
+  fail = false;
+  await fsp.appendFile(file, lines(claudeLine({ id: 'm3' })));
+  assert.equal((await restarted.scan({ force: true })).records.length, 3);
+});

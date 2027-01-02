@@ -248,3 +248,11 @@ test('ambiguous and internal rows stay separate even beside strong evidence', ()
   assert.equal(report.worker.reasons[0].reason, 'claudeAgent')
   assert.ok(!JSON.stringify(report).includes(PARENT))
 })
+
+test('range changes reuse frozen role evidence even as the shared dictionary grows', () => {
+  const table = tableFromRecords([{ ts: T, provider: 'claude', sessionId: 'manager', role: 'manager', input: 5 }])
+  const report = (range) => buildReport(table, { now: NOW, range }).byRole
+  assert.deepEqual(turns(report('7d')), [1, 0, 0])
+  table.dict.id('another session')
+  assert.deepEqual(turns(report('all')), [1, 0, 0])
+})
