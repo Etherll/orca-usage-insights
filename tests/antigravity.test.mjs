@@ -627,9 +627,20 @@ test('a regular file in place of an Antigravity directory is reported as a warni
   await fsp.writeFile(root, '');
   const source = createAntigravitySource({ home, env: { ORCA_USER_DATA_PATH: home, ANTIGRAVITY_APP_DATA_DIR: root } });
   const { folders } = await source.scan();
-  assert.equal(folders.find((f) => f.source === 'environment')?.state, 'warning');
+  const override = folders.find((f) => f.source === 'environment');
+  assert.equal(override?.state, 'warning');
+  assert.equal(override.message, 'Not a folder');
   const orca = createAntigravitySource({ home, env: { ORCA_USER_DATA_PATH: home } });
-  assert.equal((await orca.scan()).folders.find((f) => f.source === 'orca')?.state, 'warning');
+  const container = (await orca.scan()).folders.find((f) => f.source === 'orca');
+  assert.equal(container?.state, 'warning');
+  assert.equal(container.message, 'Not a folder');
+
+  const cli = path.join(home, '.gemini', 'antigravity-cli');
+  await fsp.mkdir(path.dirname(cli), { recursive: true });
+  await fsp.writeFile(cli, '');
+  const fallback = (await source.scan()).folders.find((f) => f.source === 'default');
+  assert.equal(fallback?.state, 'warning');
+  assert.equal(fallback.message, 'Not a folder');
 });
 
 test('cache creation alone is enough to retain an Antigravity transcript turn', async (t) => {

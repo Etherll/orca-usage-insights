@@ -560,50 +560,22 @@ async function discoverRoots({ fs, p, platform, env, home, extra }) {
     return true;
   };
 
-  // 1. Environment overrides (or default ~/.gemini/antigravity-cli first, matching existing behavior).
-  if (envDirs.length > 0) {
-    for (const dir of envDirs) {
-      if (!markBase(dir)) continue;
-      const convDir = p.join(dir, 'conversations');
-      const real = await existingPath(fs, dir);
-      roots.push({
-        base: dir,
-        displayPath: convDir,
-        disablePaths: [convDir, dir],
-        source: 'environment',
-        layout: 'app-data',
-        missing: real === null,
-        notDir: false,
-      });
-    }
-    // Also include ~/.gemini/antigravity-cli if it exists and differs from env overrides.
-    if (markBase(cliBase)) {
-      if ((await existingPath(fs, cliBase)) !== null) {
-        const convDir = p.join(cliBase, 'conversations');
-        roots.push({
-          base: cliBase,
-          displayPath: convDir,
-          disablePaths: [convDir, cliBase],
-          source: 'default',
-          layout: 'app-data',
-          missing: false,
-          notDir: false,
-        });
-      }
-    }
-  } else if (markBase(cliBase)) {
-    const convDir = p.join(cliBase, 'conversations');
-    const missing = (await existingPath(fs, cliBase)) === null;
+  const addAppDataRoot = async (dir, source, optional = false) => {
+    if (!markBase(dir)) return;
+    const status = await checkRootDir(fs, dir);
+    if (optional && status.missing) return;
+    const convDir = p.join(dir, 'conversations');
     roots.push({
-      base: cliBase,
+      base: dir,
       displayPath: convDir,
-      disablePaths: [convDir, cliBase],
-      source: 'default',
+      disablePaths: [convDir, dir],
+      source,
       layout: 'app-data',
-      missing,
-      notDir: false,
+      ...status,
     });
-  }
+  };
+  for (const dir of envDirs) await addAppDataRoot(dir, 'environment');
+  await addAppDataRoot(cliBase, 'default', envDirs.length > 0);
 
   // 2. Standalone ~/.gemini/antigravity: check read-only ONLY if local transcript.jsonl files exist there.
   if (markBase(agyBase) && (await existingPath(fs, agyBase)) !== null) {
@@ -625,25 +597,15 @@ async function discoverRoots({ fs, p, platform, env, home, extra }) {
 
   // 3. Orca's agy-sessions container (macOS ~/Library/Application Support/orca/agy-sessions, Linux/Windows equivalents).
   if (markBase(orcaAgy)) {
-    const res = await checkDirExists(fs, orcaAgy);
-    if (res.error) {
+    const status = await checkRootDir(fs, orcaAgy);
+    if (!status.missing) {
       roots.push({
         base: orcaAgy,
         displayPath: orcaAgy,
         disablePaths: [orcaAgy],
         source: 'orca',
         layout: 'sessions-container',
-        error: `Cannot list Antigravity data (${res.error.code ?? 'error'})`,
-      });
-    } else if (res.exists) {
-      roots.push({
-        base: orcaAgy,
-        displayPath: orcaAgy,
-        disablePaths: [orcaAgy],
-        source: 'orca',
-        layout: 'sessions-container',
-        missing: false,
-        notDir: false,
+        ...status,
       });
     }
   }
@@ -912,15 +874,12 @@ async function existingPath(fs, file) {
   }
 }
 
-async function checkDirExists(fs, dir) {
-  try {
-    if (typeof fs.realpath === 'function') await fs.realpath(dir);
-    else await fs.readdir(dir);
-    return { exists: true, error: null };
-  } catch (error) {
-    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return { exists: false, error: null };
-    return { exists: false, error };
-  }
+async function checkRootDir(fs, dir) {
+  // Windows can report ENOENT for children of a regular file. Check the root itself.
+  if (typeof fs.realpath === 'function' && (await existingPath(fs, dir)) === null) return { missing: true };
+  const { stat, error } = await statCheck(fs, dir);
+  if (error) return { error: `Cannot list Antigravity data (${error.code ?? 'error'})` };
+  return stat ? { notDir: !stat.isDirectory() } : { missing: true };
 }
 
 async function statCheck(fs, file) {
