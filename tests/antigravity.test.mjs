@@ -907,10 +907,10 @@ test('a partial Orca listing keeps only the failed subtree across restart', asyn
   assert.equal((await restarted.scan()).sources.length, 1);
 });
 
-test('a larger replacement after restart rereads the revised prefix', async (t) => {
+async function checkReplacement(t, fs) {
   const home = await temp(t);
   const file = await writeTranscript(home);
-  const opts = { home, env: {}, cacheFile: path.join(home, 'cache.json') };
+  const opts = { home, fs, env: {}, cacheFile: path.join(home, 'cache.json') };
   const source = createAntigravitySource(opts);
   await source.scan({ extra: [home] });
   await source.flush();
@@ -919,6 +919,17 @@ test('a larger replacement after restart rereads the revised prefix', async (t) 
   await fsp.rename(file + '.new', file);
   const run = await createAntigravitySource(opts).scan({ extra: [home] });
   assert.deepEqual(run.sources[0].table.toRecords().map((r) => r.input), [999, 200]);
+}
+
+test('a larger replacement after restart rereads the revised prefix', (t) => checkReplacement(t, fsp));
+
+test('a larger replacement rereads the prefix when the file ID is not reliable', async (t) => {
+  const fs = { ...fsp, async stat(file, options) {
+    const stat = await fsp.stat(file, options);
+    if (file.endsWith('transcript.jsonl')) stat.ino = Number.MAX_SAFE_INTEGER + 1;
+    return stat;
+  } };
+  await checkReplacement(t, fs);
 });
 
 test('a failed tail probe reports a warning and retries without losing previous usage', async (t) => {

@@ -448,7 +448,8 @@ export function createAntigravitySource({
     const prior = sameIdentity && entry.fileId === fileId ? {
       key: entry.key,
       offset: entry.offset,
-      consumer: entry.parser,
+      // Without a reliable file ID, growth may be a replacement. Reuse unchanged keys only.
+      consumer: fileId === null ? null : entry.parser,
       onAdvance: (offset) => { entry.offset = offset; },
     } : null;
     let result;
