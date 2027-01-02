@@ -1,7 +1,7 @@
 // Evidence is resolved across all local rows before filtering. Keep only labels and
 // thread identifiers in the cache, never prompt text or shell arguments.
 export const ROLE_MARKS = ['You are a dispatched worker', 'orchestration'];
-export const ROLE_VERSION = 3;
+export const ROLE_VERSION = 4;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const validId = (id) => typeof id === 'string' && UUID.test(id);
 const CLAUDE_OWN_REQUEST = /^a(?:compact|prompt_suggestion|side_question)\b/;
@@ -42,6 +42,11 @@ function launched(payload) {
 // A worker can start helpers. Its origin takes precedence over a launch.
 export function createRoleNotes(saved, onChange) {
   const notes = new Map(Array.isArray(saved) ? saved : []);
+  const codexMark = () => {
+    const role = notes.get('');
+    const thread = notes.get('thread');
+    return thread && (role === 'manager' || role === 'worker') ? thread + ':' + role : role;
+  };
   const rank = (role) => !role ? 0 : role.startsWith('thread:') ? 1 : role === 'manager' ? 2 : role === 'worker' ? 3 : 4;
   const set = (session, role) => {
     if (rank(role) <= rank(notes.get(session))) return;
@@ -50,6 +55,7 @@ export function createRoleNotes(saved, onChange) {
   };
   return {
     of: (session) => notes.get(session),
+    codexMark,
     state: () => [...notes],
     claudeLine(obj, session) {
       if (obj?.isSidechain === true || obj?.message?.role !== obj?.type) return;
@@ -83,7 +89,12 @@ export function createRoleNotes(saved, onChange) {
         if (sub === 'review' || (payload.thread_source === 'subagent' && sub === undefined)) return set('', validId(parent) ? 'spawn:' + parent : 'subagent');
         return set('', 'ambiguous');
       }
-      if (validId(payload.id)) set('', 'thread:' + payload.id);
+      if (validId(payload.id)) {
+        const thread = 'thread:' + payload.id;
+        notes.set('thread', thread);
+        if (notes.has('')) onChange?.('', notes.get(''));
+        else set('', thread);
+      }
     },
   };
 }
@@ -105,34 +116,40 @@ const roleMemo = new WeakMap();
 export function resolveRoles(table, hostNames) {
   if (table.frozen && roleMemo.has(table)) return roleMemo.get(table);
   const { names, length, provider, sessionId, host, role } = table;
-  // Codex filenames can repeat. Its marks already identify the thread or its
-  // final classification. Keep those keys separate from Claude session ids.
-  const sessionKey = (i) => names[provider[i]] === 'codex' ? -role[i] - 1 : sessionId[i] + 1;
-  const sessions = new Map();
-  const parents = new Set();
+  const claude = new Map();
+  const codex = new Map();
   const threads = new Map();
-  const priority = ['claudeParent', 'orcaLaunch', 'orcaDispatch', 'codexAgent', 'ambiguous', 'internal'];
+  const parents = new Set();
+  const launches = new Map();
+  const noteThread = (mark) => {
+    const [, id, role] = mark.split(':');
+    if (role === 'worker') launches.set(id, 'orcaDispatch');
+    else if (role === 'manager' && !launches.has(id)) launches.set(id, 'orcaLaunch');
+    return id;
+  };
+  for (const mark of table.copiedThreads ?? []) noteThread(mark);
   for (let i = 0; i < length; i++) {
-    if (role[i] < 0 || hostNames[host[i] + 1] !== 'local' || !names[sessionId[i]]) continue;
-    const providerName = names[provider[i]];
-    if (providerName !== 'claude' && providerName !== 'codex') continue;
-    const mark = names[role[i]];
-    const key = sessionKey(i);
-    let reason;
-    if (mark === 'manager') reason = 'orcaLaunch';
-    else if (mark === 'worker') reason = 'orcaDispatch';
-    else if (providerName === 'claude') {
-      if (mark === 'side') reason = 'claudeParent';
-    } else if (mark.startsWith('thread:')) {
-      if (!threads.has(key)) threads.set(key, mark.slice(7));
-    } else if (mark.startsWith('spawn:')) {
-      parents.add(mark.slice(6));
-      reason = 'codexAgent';
-    } else if (mark === 'subagent') reason = 'codexAgent';
-    else if (mark === 'ambiguous' || mark === 'internal') reason = mark;
-    if (reason && priority.indexOf(reason) > priority.indexOf(sessions.get(key))) sessions.set(key, reason);
+    const key = role[i];
+    if (key < 0 || hostNames[host[i] + 1] !== 'local' || !names[sessionId[i]]) continue;
+    const mark = names[key];
+    if (names[provider[i]] === 'claude') {
+      const session = sessionId[i];
+      if (mark === 'worker') claude.set(session, 'orcaDispatch');
+      else if (mark === 'manager' && claude.get(session) !== 'orcaDispatch') claude.set(session, 'orcaLaunch');
+      else if (mark === 'side' && !claude.has(session)) claude.set(session, 'claudeParent');
+    } else if (names[provider[i]] === 'codex' && !codex.has(key)) {
+      let reason = 'unmarked';
+      if (mark.startsWith('thread:')) threads.set(key, noteThread(mark));
+      else if (mark.startsWith('spawn:')) {
+        parents.add(mark.slice(6));
+        reason = 'codexAgent';
+      } else if (mark === 'subagent') reason = 'codexAgent';
+      else if (mark === 'manager') reason = 'orcaLaunch';
+      else if (mark === 'worker') reason = 'orcaDispatch';
+      codex.set(key, reason);
+    }
   }
-  for (const [key, id] of threads) if (!sessions.has(key) && parents.has(id)) sessions.set(key, 'codexParent');
+  for (const [key, id] of threads) codex.set(key, launches.get(id) ?? (parents.has(id) ? 'codexParent' : 'unmarked'));
   const roleOf = (i) => {
     if (hostNames[host[i] + 1] !== 'local') return 'remote';
     const name = names[provider[i]];
@@ -141,7 +158,7 @@ export function resolveRoles(table, hostNames) {
     if (name === 'claude' && mark === 'side') return 'claudeAgent';
     if (!names[sessionId[i]] || mark === 'ambiguous') return 'ambiguous';
     if (mark === 'internal') return 'internal';
-    return sessions.get(sessionKey(i)) ?? 'unmarked';
+    return (name === 'codex' ? codex.get(role[i]) : claude.get(sessionId[i])) ?? 'unmarked';
   };
   if (table.frozen) roleMemo.set(table, roleOf);
   return roleOf;

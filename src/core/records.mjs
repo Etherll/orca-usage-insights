@@ -111,9 +111,9 @@ export function createCodexParser(ctx, state, { names } = {}) {
   const identity = createCodexIdentity(ctx, state);
   let metaSeen = state?.metaSeen === true;
   const table = restoreTable(state, names);
-  const notes = createRoleNotes(state?.roles, (_, role) => {
+  const notes = createRoleNotes(state?.roles, () => {
     if (!table.length) return;
-    table.role.fill(table.dict.id(role), 0, table.length);
+    table.role.fill(table.dict.id(notes.codexMark()), 0, table.length);
     for (let i = 0; i < table.length; i++) table.markReplaced(i);
   });
   const parse = timestampParser();
@@ -138,7 +138,7 @@ export function createCodexParser(ctx, state, { names } = {}) {
       const event = identity.tokenCount(obj, payload, model, timed);
       if (!event) return;
       const { input, output, cacheRead, cacheWrite } = codexUsage(event.usage);
-      table.push(event.key, ms, 'codex', model, currentProject, sessionId, currentCwd, host, input, output, cacheRead, cacheWrite, 0, notes.of(''));
+      table.push(event.key, ms, 'codex', model, currentProject, sessionId, currentCwd, host, input, output, cacheRead, cacheWrite, 0, notes.codexMark());
     }
   };
   return {

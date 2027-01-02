@@ -192,11 +192,19 @@ export function createRecordStore({ names = new NameDict() } = {}) {
     const prev = output;
     let total = 0;
     const wide = new Set();
+    const copiedThreads = new Set();
     for (const src of sources) {
       total += src.table.length - src.dropped.size;
+      // A continued copy may only add a launch after its last billable turn.
+      const t = src.table;
+      for (const r of src.dropped) {
+        const mark = t.names[t.role[r]];
+        if (mark?.startsWith('thread:') && t.names[t.provider[r]] === 'codex' && (t.names[t.host[r]] ?? 'local') === 'local') copiedThreads.add(mark);
+      }
       for (const field of TOKEN_FIELDS) if (src.table[field] instanceof Float64Array) wide.add(field);
     }
     const out = new RecordTable(0, names);
+    if (copiedThreads.size) out.copiedThreads = copiedThreads;
     out.length = total;
     out.ms = new Float64Array(total);
     for (const field of TOKEN_FIELDS) out[field] = wide.has(field) ? new Float64Array(total) : new Uint32Array(total);
