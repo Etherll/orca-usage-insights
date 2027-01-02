@@ -159,12 +159,14 @@ async function mountPanel(makeReport = (input) => sampleReport(input.range, inpu
   const orca = { plugin: { request: async (name, input) => { if (name.startsWith('prices.')) return null; calls.push(JSON.parse(JSON.stringify({ name, input }))); return makeReport(input) }, on(name, handler) { pluginEvents[name] = handler } }, on() {}, settings }
   const viewport = { innerWidth: 320, innerHeight: 600 }
   const events = {}
+  const documentEvents = {}
+  document.addEventListener = (name, handler) => { documentEvents[name] = handler }
   vm.runInContext(script, vm.createContext({ document, orca, window: viewport, addEventListener: (name, handler) => { events[name] = handler }, console, Date, Intl, JSON, Math, setTimeout, clearTimeout }))
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
   await settle()
   const get = (id) => els.get(id)
   const click = (id, dataset) => get(id).listeners.click({ target: { closest: () => ({ dataset }) } })
-  return { calls, get, click, settle, viewport, events, pluginEvents }
+  return { calls, get, click, settle, viewport, events, pluginEvents, documentEvents, document }
 }
 
 test('custom dates validate before requesting, allow one local day, and presets discard dates', async () => {
@@ -538,4 +540,67 @@ test('a folder pill is a toggle: clicking it asks the worker to turn the folder 
   assert.match(get('sources').innerHTML, /class="src off"[^>]*aria-pressed="false"/)
   assert.match(get('sources').innerHTML, /turned off/)
   assert.match(get('sources').innerHTML, /1 local source · 1 off/)
+})
+
+test('the token and cost tiles show the change from the period before', async () => {
+  const comparison = (over) => ({ startDate: '2026-10-21', endDate: '2026-10-27', days: 7, until: '2026-10-27T15:30:00.000Z', comparable: true, current: { total: 1230, costUsd: 5, turns: 2, hasUnpriced: false }, previous: { total: 1000, costUsd: 10, turns: 2, hasUnpriced: false }, omitted: [], ...over })
+  const tiles = async (over) => {
+    const { get } = await mountPanel(() => ({ ...sampleReport(), comparison: over === null ? null : comparison(over) }))
+    return get('tiles').innerHTML.replace(/<svg[\s\S]*?<\/svg>/g, '')
+  }
+  const both = await tiles({})
+  assert.match(both, /Up<\/span> 23% vs the previous 7 days/)
+  assert.match(both, /Down<\/span> 50% vs the previous 7 days/)
+  assert.match(await tiles({ days: 1, previous: { total: 0, costUsd: null } }), /none yesterday by now/)
+  assert.match(await tiles({ days: 1, until: null, previous: { total: 100, costUsd: null } }), /12× the day before/)
+  const unknown = await tiles({ current: { total: 1230, costUsd: null, turns: 2, hasUnpriced: true } })
+  assert.match(unknown, /23% vs/)
+  assert.doesNotMatch(unknown, /Down/, 'an unknown cost is not a fall to zero')
+  const omitted = [{ provider: 'claude', host: 'ssh:devbox', since: '2026-10-25' }]
+  assert.match(await tiles({ omitted }), /without Claude Code on devbox/)
+  assert.match(await tiles({ omitted, comparable: false }), /no full earlier period to compare/)
+  assert.doesNotMatch(await tiles(null), /vs the|earlier period/)
+})
+
+test('scrolling a focused comparison tile into view keeps its tooltip until dismissal', async () => {
+  const { get, events, documentEvents, document } = await mountPanel()
+  const tip = get('tip')
+  const tile = {
+    closest: () => tile,
+    getAttribute: () => JSON.stringify({ title: 'Compared with yesterday', rows: [['Before', '100']] }),
+    getBoundingClientRect: () => ({ left: 10, width: 120, top: 300, bottom: 400 }),
+  }
+  document.activeElement = tile
+  documentEvents.focusin({ target: tile })
+  events.scroll()
+  assert.equal(tip.hidden, false)
+  documentEvents.keydown({ key: 'Escape' })
+  events.scroll()
+  assert.equal(tip.hidden, true)
+  documentEvents.pointermove({ target: tile, clientX: 24, clientY: 310 })
+  events.scroll()
+  assert.equal(tip.hidden, true)
+})
+
+test('a clock tick refreshes live comparisons without disrupting Breakdown or past ranges', async () => {
+  const { calls, pluginEvents, click, settle } = await mountPanel(() => ({
+    ...sampleReport(), comparison: { until: '2026-10-27T15:30:00.000Z', comparable: false },
+  }))
+  const reports = () => calls.filter((c) => c.name === 'usage.report').length
+  pluginEvents['usage.comparison']()
+  await settle()
+  assert.equal(reports(), 2)
+  click('view', { view: 'breakdown' })
+  await settle()
+  const before = calls.length
+  pluginEvents['usage.comparison']()
+  await settle()
+  assert.equal(calls.length, before)
+  click('view', { view: 'usage' })
+  await settle()
+  assert.equal(reports(), 3)
+  const past = await mountPanel(() => ({ ...sampleReport(), comparison: { until: null, comparable: false } }))
+  past.pluginEvents['usage.comparison']()
+  await past.settle()
+  assert.equal(past.calls.length, 1)
 })

@@ -988,16 +988,20 @@ test('usage.breakdown and usage.explain reject bad input', async () => {
 test('usage.report builds a new Report after local midnight even when the records are unchanged', async () => {
   const mock = mockOrca();
   const { build, options } = recordingBuild();
-  let clock = new Date(2026, 10, 3, 23, 59, 0);
+  let clock = new Date(2026, 10, 3, 23, 39, 0);
   const same = result([usageRecord()]);
   const worker = startWorker(mock.orca, fakeScanner(() => same), { now: () => clock, pollMs: 60_000, build });
   await worker.ready;
   const handler = mock.handlers.get('usage.report');
   await handler({ range: '7d' });
+  const early = options.length;
+  clock = new Date(2026, 10, 3, 23, 59, 0);
+  await handler({ range: '7d' });
   const built = options.length;
+  assert.equal(built, early + 1, 'later that day: the compared period ends at a new clock time');
   clock = new Date(2026, 10, 3, 23, 59, 30);
   await handler({ range: '7d' });
-  assert.equal(options.length, built, 'same day: reused');
+  assert.equal(options.length, built, 'a moment later: reused');
   clock = new Date(2026, 10, 4, 0, 0, 30);
   await handler({ range: '7d' });
   assert.equal(options.length, built + 1, 'a new day: rebuilt');
@@ -1180,6 +1184,25 @@ test('sources.toggle keeps the turned-off folders in the disabledFolders setting
     for (const bad of [null, {}, { path: '', enabled: true }, { path: '/a\n/b', enabled: false }, { path: '/a', enabled: 'no' }]) {
       await assert.rejects(toggle(bad), { code: 'invalid_params' });
     }
+  } finally {
+    await worker.stop();
+  }
+});
+
+test('the comparison cutoff advances once per cache slot even on an idle panel', async () => {
+  const mock = mockOrca();
+  let at = new Date(2026, 10, 3, 9);
+  const current = result([usageRecord(), usageRecord({ ts: new Date(2026, 10, 2, 9, 30).toISOString() })]);
+  const worker = startWorker(mock.orca, fakeScanner(() => current), { now: () => at, pollMs: 2 });
+  try {
+    await worker.ready;
+    const today = () => mock.handlers.get('usage.report')({ range: '1d' });
+    assert.equal((await today()).comparison.previous.total, 0);
+    at = new Date(2026, 10, 3, 10);
+    for (let i = 0; i < 100 && !mock.posts.length; i++) await sleep(2);
+    await sleep(10);
+    assert.deepEqual(mock.posts, [['usage.comparison', { generatedAt: at.toISOString() }]]);
+    assert.equal((await today()).comparison.previous.total, 150);
   } finally {
     await worker.stop();
   }

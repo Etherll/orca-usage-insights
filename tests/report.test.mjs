@@ -570,3 +570,42 @@ test('day model rows separate providers and count distinct sessions and turns', 
 test('pure report validates malformed date and model queries', () => {
   for (const extra of [{ range: 'custom', startDate: '2026-02-30', endDate: '2026-03-01' }, { range: 'custom', startDate: '2026-11-03', endDate: '2026-11-02' }, { range: 'custom', startDate: '2026-11-03', endDate: '2026-11-04' }, { models: [''] }, { models: null }, { includeCache: null }, { startDate: '2026-11-01' }]) assert.throws(() => buildReport([], { range: '7d', now: NOW, ...extra }));
 });
+
+test('comparison sets a range against the period before it, up to the same clock time', () => {
+  const at = (days, hour, minute, input, over) => rec(new Date(2026, 10, 3 - days, hour, minute), { input, ...over });
+  const r = build([
+    at(30, 12, 0, 1),
+    at(0, 9, 0, 300), at(6, 0, 0, 100),
+    at(7, 15, 30, 70), at(7, 15, 31, 5000), // the earlier period ends 7 days ago at 15:30
+    at(13, 0, 0, 30), at(14, 23, 59, 9000),
+  ]);
+  const { current, previous, ...rest } = r.comparison;
+  assert.deepEqual(rest, { startDate: '2026-10-21', endDate: '2026-10-27', days: 7, until: new Date(2026, 9, 27, 15, 30).toISOString(), comparable: true, omitted: [] });
+  assert.deepEqual([current.total, current.turns, previous.total, previous.turns], [400, 2, 100, 2]);
+
+  // A range that ended before today is made of full days, and so is the period before it.
+  const past = build([at(30, 12, 0, 1), at(1, 12, 0, 8), at(2, 23, 59, 4)], 'custom', { startDate: '2026-11-02', endDate: '2026-11-02' });
+  assert.equal(past.comparison.until, null);
+  assert.deepEqual([past.comparison.current.total, past.comparison.previous.total], [8, 4]);
+});
+
+test('comparison leaves out a source whose history starts after the earlier period does', () => {
+  const records = [
+    rec(ago(20), { input: 50 }), rec(ago(1), { input: 1000 }), // Claude history starts 20 days ago
+    rec(ago(90), { provider: 'codex', input: 7 }), rec(ago(40), { provider: 'codex', input: 10 }), rec(ago(1), { provider: 'codex', input: 20 }),
+  ];
+  const month = build(records, '30d').comparison;
+  assert.deepEqual([month.current.total, month.previous.total], [20, 10]);
+  assert.equal(month.comparable, false, 'what is left is a small part of the total shown');
+  const mostly = build([...records, rec(ago(2), { provider: 'codex', input: 3000 })], '30d').comparison;
+  assert.deepEqual([mostly.comparable, mostly.current.total, mostly.omitted.length], [true, 3020, 1]);
+  assert.deepEqual(month.omitted, [{ provider: 'claude', host: 'local', since: keyOf(ago(20)) }]);
+  const week = build(records, '7d').comparison;
+  assert.deepEqual([week.current.total, week.previous.total, week.omitted.length], [1020, 0, 0]);
+  assert.equal(build(records, '30d', { providers: ['claude'] }).comparison.comparable, false);
+  // A model first used this week is compared with none, not treated as a short history.
+  const fresh = build([...records, rec(ago(0), { model: 'new-model', input: 5 })], '7d', { models: ['new-model'] }).comparison;
+  assert.deepEqual([fresh.comparable, fresh.current.total, fresh.previous.total], [true, 5, 0]);
+  assert.equal(build(records, 'all').comparison, null);
+  assert.equal(build(records, '7d', { scope: { roots: ['/x'] } }).comparison, null);
+});

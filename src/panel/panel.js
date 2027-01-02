@@ -87,8 +87,49 @@ function showStatus(text, isError = false) {
   if (isError || !state.report) $('content').hidden = true
 }
 
-function tile(label, value, sub = '', extra = '') {
-  return `<div class="tile"><span class="label">${esc(label)}</span><span class="value" title="${esc(value)}">${esc(value)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}${extra}</div>`
+// "▲ 23% vs the previous 7 days" under a total, with both amounts in the tooltip. Up and down look the same:
+// more use isn't good or bad.
+function changeLine(c, key, fmt) {
+  const none = { line: '', attrs: '' }
+  if (!c) return none
+  const span = c.startDate === c.endDate ? prettyDay(c.startDate) : `${prettyDay(c.startDate)} – ${prettyDay(c.endDate)}`
+  const left = (c.omitted || []).map((o) => [`${providerLabel(o.provider, o.provider)}${o.host === 'local' ? '' : ` on ${hostLabel(o.host)}`}`, `since ${prettyDay(o.since)}`])
+  const attrs = (title, rows) => ` data-tip="${esc(JSON.stringify({ title, rows }))}" tabindex="0"`
+  if (!c.comparable) {
+    if (!left.length || key !== 'total') return none
+    return { line: '<span class="sub">no full earlier period to compare</span>', attrs: attrs(`Most history starts after ${prettyDay(c.startDate)}`, left) }
+  }
+  // Turns with no priced model among them have an unknown cost, not a cost of zero.
+  if (key === 'costUsd' && [c.current, c.previous].some((side) => side?.costUsd == null && side?.turns > 0)) return none
+  const now = Number(c.current?.[key]) || 0
+  const before = Number(c.previous?.[key]) || 0
+  if (now === 0 && before === 0) return none
+  const oneDay = c.days === 1
+  const period = oneDay ? (c.until ? 'yesterday by now' : 'the day before') : `the previous ${c.days} days`
+  const percent = Math.round(Math.abs(now / before - 1) * 100)
+  let mark = ''
+  let text
+  if (before === 0) text = `none ${oneDay ? '' : 'in '}${period}`
+  else if (percent === 0) text = `same as ${period}`
+  else {
+    mark = `<span aria-hidden="true">${now > before ? '▲' : '▼'}</span><span class="sr-only">${now > before ? 'Up' : 'Down'}</span> `
+    // Past 10 times, a factor reads better than a percentage. A fall shows 100% only when nothing is left.
+    if (now >= before * 10) text = `${Math.round(now / before).toLocaleString('en-US')}× ${period}`
+    else text = `${now > 0 && now < before ? Math.min(99, percent) : percent}% vs ${period}`
+  }
+  const clock = c.until ? new Date(c.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+  const partly = key === 'costUsd' && (c.current.hasUnpriced || c.previous.hasUnpriced)
+  const rows = [
+    ['Before', fmt(before)],
+    ['Now', fmt(now)],
+    ...(partly ? [['', 'Models without a price are not counted']] : []),
+    ...(left.length ? [['', 'Left out of both, history starts later:'], ...left] : []),
+  ]
+  return { line: `<span class="sub change">${mark}${esc(text)}${left.length ? ` <span class="without">· without ${esc(left.length > 1 ? `${left.length} sources` : left[0][0])}</span>` : ''}</span>`, attrs: attrs(`Compared with ${span}${clock ? `, until ${clock}` : ''}`, rows) }
+}
+
+function tile(label, value, sub = '', extra = '', attrs = '') {
+  return `<div class="tile"${attrs}><span class="label">${esc(label)}</span><span class="value" title="${esc(value)}">${esc(value)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}${extra}</div>`
 }
 
 // One tile for both cache measures: hit rate as the headline (cache writes count as misses),
@@ -380,10 +421,12 @@ export function render() {
   }
   $('content').hidden = state.view === 'breakdown'
 
-  const daySpark = sparkline(r.daily.map((d) => keys.reduce((s, k) => s + (d[k] || 0), 0)))
+  const daySpark = sparkline(r.daily.map((d) => keys.reduce((s, k) => s + (Number(d[k]) || 0), 0)))
+  const tokenChange = changeLine(r.comparison, 'total', compact)
+  const costChange = changeLine(r.comparison, 'costUsd', money)
   $('tiles').innerHTML = [
-    tile('Tokens', compact(shownTotal), `${compact(t.input)} in · ${compact(t.output)} out`, `<div class="spark-wrap">${daySpark}</div>`),
-    tile('Est. cost', money(t.costUsd) + (t.hasUnpriced ? '+' : ''), t.hasUnpriced ? 'some models unpriced' : 'at API list prices'),
+    tile('Tokens', compact(shownTotal), `${compact(t.input)} in · ${compact(t.output)} out`, `${tokenChange.line}<div class="spark-wrap">${daySpark}</div>`, tokenChange.attrs),
+    tile('Est. cost', money(t.costUsd) + (t.hasUnpriced ? '+' : ''), t.hasUnpriced ? 'some models unpriced' : 'at API list prices', costChange.line, costChange.attrs),
     tile('Today', compact(r.today.total), r.today.costUsd == null ? '—' : money(r.today.costUsd)),
     cacheTile(t),
     tile('Sessions / turns', `${t.sessions.toLocaleString()} / ${t.turns.toLocaleString()}`),
@@ -819,31 +862,54 @@ function onChanged() {
 
 function bindTooltip() {
   const tip = $('tip')
-  document.addEventListener('pointermove', (e) => {
-    const el = e.target.closest?.('[data-tip]')
-    if (!el) { tip.hidden = true; return }
+  const showTip = (el, clientX, clientY) => {
     let data
     try { data = JSON.parse(el.getAttribute('data-tip')) } catch { return }
-    const fmt = (v) => (typeof v === 'number' ? `${compact(v)}${v >= 1000 ? ` (${v.toLocaleString()})` : ''}` : v)
-    tip.innerHTML = `<b>${esc(data.title)}</b>` + data.rows.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span>${esc(fmt(v))}</span></div>`).join('') + (data.total !== undefined ? `<div class="row"><span>Total</span><span>${esc(fmt(data.total))}</span></div>` : '')
+    const rows = Array.isArray(data?.rows) ? data.rows : []
+    const fmt = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${compact(v)}${Math.abs(v) >= 1000 ? ` (${v.toLocaleString()})` : ''}` : v)
+    tip.innerHTML = `<b>${esc(data?.title ?? '')}</b>` + rows.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span>${esc(fmt(v))}</span></div>`).join('') + (data?.total !== undefined ? `<div class="row"><span>Total</span><span>${esc(fmt(data.total))}</span></div>` : '')
     tip.hidden = false
     const pad = 12
     const edge = 4
     // clientWidth/clientHeight leave out a classic scrollbar, which innerWidth/innerHeight count.
-    const W = document.documentElement.clientWidth || window.innerWidth
-    const H = document.documentElement.clientHeight || window.innerHeight
+    const W = document.documentElement?.clientWidth || window.innerWidth || 800
+    const H = document.documentElement?.clientHeight || window.innerHeight || 600
     // Measure at the top left: left where it last sat, the tooltip would shrink to the room it had there.
     tip.style.maxWidth = `${Math.max(0, W - 2 * edge)}px`
     tip.style.left = '0px'
     tip.style.top = '0px'
     const { width, height } = tip.getBoundingClientRect()
     // Right of the pointer when it fits, else left of it; never past either edge.
-    const left = e.clientX + pad + width <= W - edge ? e.clientX + pad : e.clientX - pad - width
-    const top = e.clientY + pad + height <= H - edge ? e.clientY + pad : e.clientY - pad - height
+    const left = clientX + pad + width <= W - edge ? clientX + pad : clientX - pad - width
+    const top = clientY + pad + height <= H - edge ? clientY + pad : clientY - pad - height
     tip.style.left = `${Math.max(edge, Math.min(left, W - width - edge))}px`
     tip.style.top = `${Math.max(edge, Math.min(top, H - height - edge))}px`
+  }
+  let keyboardTip = false
+  document.addEventListener('pointermove', (e) => {
+    keyboardTip = false
+    const el = e.target.closest?.('[data-tip]')
+    if (!el) { tip.hidden = true; return }
+    showTip(el, e.clientX, e.clientY)
   })
+  const showFocusedTip = (el) => {
+    const rect = el?.getBoundingClientRect?.()
+    if (!rect || rect.bottom <= 0 || rect.top >= window.innerHeight) { tip.hidden = true; return }
+    showTip(el, rect.left + rect.width / 2, rect.bottom)
+  }
+  document.addEventListener('focusin', (e) => {
+    keyboardTip = true
+    showFocusedTip(e.target.closest?.('[data-tip]'))
+  })
+  document.addEventListener('focusout', () => { tip.hidden = true })
   document.addEventListener('pointerleave', () => { tip.hidden = true })
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !tip.hidden) tip.hidden = true })
+  globalThis.addEventListener?.('scroll', () => {
+    // Tab can scroll the tile into view just after focusin.
+    if (tip.hidden) return
+    if (keyboardTip) showFocusedTip(document.activeElement?.closest?.('[data-tip]'))
+    else tip.hidden = true
+  }, { passive: true })
 }
 
 // Radio groups: arrow keys move the choice (and focus), as the radiogroup pattern expects.
@@ -978,6 +1044,11 @@ function bindControls() {
   $('refresh').addEventListener('click', () => load('usage.refresh'))
   $('sources').addEventListener('click', (e) => toggleSource(e.target.closest?.('button[data-source-path]')))
   host?.plugin?.on?.('usage.changed', onChanged)
+  host?.plugin?.on?.('usage.comparison', () => {
+    if (!state.report?.comparison?.until) return
+    if (state.view === 'breakdown') state.report = null
+    else load()
+  })
   host?.on?.('theme', () => state.report && render())
   // Charts are drawn at the container's pixel width, so redraw when the panel is resized.
   let lastW = 0
