@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import activate, { compact, deactivate, startWorker } from '../src/worker.mjs';
 import { buildReport } from '../src/core/report.mjs';
 import { cacheDir } from '../src/node/paths.mjs';
+import { createScanner } from '../src/node/scan.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const NOON = () => new Date(2026, 10, 3, 12, 0, 0); // local noon, 2026-11-03
@@ -1039,6 +1040,32 @@ test('model, date and cache options are validated, passed through and cache isol
       for (const bad of [{ models: null }, { models: [''] }, { includeCache: 1 }, { range: 'custom' }, { ...base, startDate: '2026-02-30' }, { ...base, endDate: '2026-11-04' }, { ...base, startDate: '2026-11-03' }]) await assert.rejects(handler(bad), { code: 'invalid_params' });
     }
   } finally { await worker.stop(); }
+});
+
+test('the default Antigravity toggle clears the disabled alias of a removed extra folder', async (t) => {
+  const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-toggle-'));
+  t.after(() => fsp.rm(home, { recursive: true, force: true }));
+  const dir = path.join(home, '.gemini', 'antigravity-cli');
+  const logs = path.join(dir, 'brain', 'session', '.system_generated', 'logs');
+  await fsp.mkdir(logs, { recursive: true });
+  await fsp.writeFile(path.join(logs, 'transcript.jsonl'), JSON.stringify({ created_at: NOON().toISOString(), step_index: 1, input_tokens: 100 }) + '\n');
+  const mock = mockOrca({ settings: { extraAntigravityFolders: dir, disabledFolders: '~/unrelated' } });
+  const worker = startWorker(mock.orca, createScanner({ home, env: {}, threads: 0 }), { now: NOON, pollMs: 60_000, home });
+  try {
+    await worker.ready;
+    const toggle = mock.handlers.get('sources.toggle');
+    const report = () => mock.handlers.get('usage.report')({});
+    assert.equal((await report()).totals.total, 100);
+    await toggle({ path: dir, enabled: false });
+    mock.settings.extraAntigravityFolders = '';
+    const off = (await report()).sources.find((s) => s.provider === 'antigravity' && s.source === 'default');
+    assert.equal(off.state, 'off');
+    await toggle({ path: off.path, enabled: true });
+    assert.equal((await report()).totals.total, 100);
+    assert.equal(mock.settings.disabledFolders, '~/unrelated');
+  } finally {
+    await worker.stop();
+  }
 });
 
 test('sources.toggle keeps the turned-off folders in the disabledFolders setting and the scanner gets them', async () => {

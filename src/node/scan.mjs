@@ -79,7 +79,7 @@ export function createScanner({
   // Parse threads open files with the real fs, so an injected fs (tests) parses inline.
   const pool = threads > 0 && fs === fsp ? createParsePool(threads) : null;
 
-  return { scan, reset, flush, close: () => pool?.close(), setExtraRoots, pool: () => pool };
+  return { scan, reset, flush, close: () => pool?.close(), setExtraRoots, pool: () => pool, togglePaths: antigravity.togglePaths };
 
   // Extra folders are read next to the default roots; `disabled` lists roots and folders turned off. A
   // change drops the reuse window, and a run that started with the old folders finishes before a new one

@@ -15,7 +15,7 @@ import { buildExplainPrompt } from './core/breakdown/explain.mjs';
 import { providerLabel } from './core/provider-names.mjs';
 import { createDigestScanner } from './node/digest-scan.mjs';
 import { zstdAvailable } from './node/zstd.mjs';
-import { cacheDir, homeDir, pathFor } from './node/paths.mjs';
+import { cacheDir, homeDir, isTurnedOff, pathFor } from './node/paths.mjs';
 import { createPriceBook } from './node/price-book.mjs';
 import { createScanner } from './node/scan.mjs';
 import { createSshSource } from './node/ssh-source.mjs';
@@ -372,8 +372,8 @@ export function startWorker(orca, scanner, {
   async function toggleSource({ path, enabled }) {
     const settings = (await orca.host.call('settings.get'))?.settings ?? {};
     const lines = settingLines(settings.disabledFolders);
-    const key = (value) => (platform === 'win32' ? value.toLowerCase() : value);
-    const kept = lines.filter((line) => key(expandHome(line, { platform, home })) !== key(path));
+    const aliases = enabled ? scanner.togglePaths?.(path) ?? [path] : [path];
+    const kept = lines.filter((line) => !isTurnedOff(expandHome(line, { platform, home }), aliases, platform));
     const next = enabled ? kept : [...kept, path];
     if (next.length !== lines.length || next.some((line, i) => line !== lines[i])) {
       await orca.host.call('settings.set', { key: 'disabledFolders', value: next.join('\n') });

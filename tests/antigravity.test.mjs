@@ -912,3 +912,23 @@ test('an unreadable extra root keeps direct files even if layout probes also fai
   await fsp.unlink(file);
   assert.equal((await restarted.scan({ extra })).sources.length, 0);
 });
+
+test('overlapping exports retain unique steps and later appends in either folder order', async (t) => {
+  const home = await temp(t);
+  const dirs = ['a', 'b'].map((name) => path.join(home, name));
+  const sid = '33333333-4444-4555-8666-777777777777';
+  const line = (step) => transcriptLine({ session_id: sid, step_index: step, input_tokens: step * 100 }) + '\n';
+  for (const dir of dirs) await fsp.mkdir(dir);
+  await fsp.writeFile(path.join(dirs[0], 'first.jsonl'), line(1));
+  const second = path.join(dirs[1], 'second.jsonl');
+  await fsp.writeFile(second, line(1) + line(2));
+  const scanner = createScanner({ home, env: {}, threads: 0 });
+  const inputs = async (antigravity) => {
+    scanner.setExtraRoots({ antigravity });
+    return (await scanner.scan({ force: true })).records.toRecords().map((r) => r.input).sort();
+  };
+  assert.deepEqual(await inputs(dirs), [100, 200]);
+  assert.deepEqual(await inputs([...dirs].reverse()), [100, 200]);
+  await fsp.appendFile(second, line(3));
+  assert.deepEqual(await inputs(dirs), [100, 200, 300]);
+});

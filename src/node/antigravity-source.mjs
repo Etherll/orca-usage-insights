@@ -39,6 +39,8 @@ export function createAntigravitySource({
   let transcripts = new Map(); // jsonl path -> { key, offset, ctx, parser, table, latest }
   let rootSources = new Map(); // rootKey -> Array<{ id, table }> kept when a root fails to list
   let lastSources = null;
+  let aliases = new Map();
+  const togglePaths = (path) => aliases.get(pathIdentity(path, platform)) ?? [path];
   let loaded = false;
   let dirty = false;
   const partitions = new WeakMap();
@@ -64,13 +66,18 @@ export function createAntigravitySource({
     return parts;
   }
 
-  return { scan, flush, reset };
+  return { scan, flush, reset, togglePaths };
 
   // `{ sources, folders, folder, files, errors, changed }`. `force` (Refresh) also drops deleted DB rows.
   // `extra` is `extraAntigravityFolders` from settings; `disabled` is `disabledFolders`.
   async function scan({ force = false, extra = [], disabled = [] } = {}) {
     const out = { sources: [], folders: [], folder: null, files: 0, errors: 0, changed: false };
     const roots = await discoverRoots({ fs, p, platform, env, home, extra });
+    aliases = new Map();
+    for (const root of roots) {
+      const key = pathIdentity(root.displayPath, platform);
+      aliases.set(key, [...(aliases.get(key) ?? []), ...root.disablePaths]);
+    }
     const hasAnyExisting = roots.some((r) => !r.missing);
     // Load cache once at least one root exists, so a machine without Antigravity never opens the cache file.
     if (hasAnyExisting && !loaded) {
@@ -92,8 +99,13 @@ export function createAntigravitySource({
         const session = UUID_RE.test(declared) ? declared : fileSession;
         const partId = part === table ? id : id + '\u0000' + declared;
         const key = UUID_RE.test(session) ? session.toLowerCase() : partId.replace(/\.(jsonl|db)$/i, '');
-        if (!selected.has(key) || selected.get(key).rank < rank) {
-          selected.set(key, { id, rank, src: { id: partId, table: part } });
+        const prior = selected.get(key);
+        const candidate = { id, src: { id: partId, table: part } };
+        if (!prior || prior.rank < rank) {
+          selected.set(key, { rank, candidates: new Map([[partId, candidate]]) });
+        } else if (rank === prior.rank && JSONL_FILE.test(id)) {
+          // Exports can overlap only in part. The record store deduplicates their step keys.
+          prior.candidates.set(partId, candidate);
         }
       }
     };
@@ -247,9 +259,11 @@ export function createAntigravitySource({
     }
 
     const files = new Set();
-    for (const { id, src } of selected.values()) {
-      files.add(id);
-      if (src.table.length) out.sources.push(src);
+    for (const { candidates } of selected.values()) {
+      for (const { id, src } of candidates.values()) {
+        files.add(id);
+        if (src.table.length) out.sources.push(src);
+      }
     }
     out.files = files.size;
 
