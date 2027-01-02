@@ -9,6 +9,7 @@ import { BUNDLED } from '../src/core/catalog-data.mjs';
 import { NameDict } from '../src/core/table.mjs';
 import { analyzeBreakdown } from '../src/core/breakdown/analyze.mjs';
 import { EXPLAIN_MARKER } from '../src/core/breakdown/claude-events.mjs';
+import { buildExplainPrompt } from '../src/core/breakdown/explain.mjs';
 import { readAntigravityDb } from '../src/node/antigravity-db.mjs';
 import { createDigestScanner } from '../src/node/digest-scan.mjs';
 
@@ -293,7 +294,14 @@ test('repeat-reads clears a file after edit_file and large-results clears the US
   assert.ok(large);
   assert.equal(large.harness, 'antigravity');
   assert.ok(large.usd >= Math.max(1, 0.005 * view.totals.analysedUsd));
-  assert.ok(large.evidence.length > 0);
+  // A step index is not a byte offset into the database, so Explain must get no excerpt commands.
+  for (const finding of [large, repeats[0]]) {
+    assert.deepEqual(finding.evidence, []);
+    const { prompt } = buildExplainPrompt(finding, { harnessLabel: 'Antigravity' });
+    assert.ok(!prompt.includes('node -e'));
+    assert.ok(!prompt.includes('findings.db'));
+    assert.match(prompt, /There are no transcript excerpts/);
+  }
 });
 
 test('protobuf-wrapped EXPLAIN_MARKER contributes health spend and suppresses findings', async (t) => {

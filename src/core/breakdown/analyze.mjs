@@ -442,7 +442,8 @@ function finding(acc, findingKind, d, item, target, t, memo) {
   }
   const file = item.path;
   f.sessions.add(file ?? d.sessionId);
-  if (findingKind !== 'cache-expired' && file) {
+  // Antigravity offsets are step indexes in a SQLite database, which the Explain commands can't read.
+  if (findingKind !== 'cache-expired' && d.harness !== 'antigravity' && file) {
     for (const big of d.big ?? []) {
       if (big[2] !== t) continue;
       const ek = `${file}:${big[0]}`;
