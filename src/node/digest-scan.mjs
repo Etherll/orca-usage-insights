@@ -7,9 +7,11 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import { join } from 'node:path';
 import { decodeDigest, encodeDigest, packDigest } from '../core/breakdown/digest-rows.mjs';
+import { antigravityKey, findAntigravityDbs } from './antigravity-db.mjs';
+import { readAntigravityDigest } from './antigravity-digest.mjs';
 import { createDigestConsumer } from './digest-consumer.mjs';
 import { createParsePool } from './parse-pool.mjs';
-import { rootSpecs } from './paths.mjs';
+import { isTurnedOff, rootSpecs } from './paths.mjs';
 import { listTranscripts, readTranscript } from './transcript-files.mjs';
 
 // 4: requests over 512k prompt tokens got their own price band. Older shards hold the band each request
@@ -29,6 +31,7 @@ export function createDigestScanner({
   home = os.homedir(),
   threads = Math.min(4, Math.max(0, (os.availableParallelism?.() ?? os.cpus().length) - 1)),
   sharedPool = null,
+  loadSqlite,
 } = {}) {
   const files = new Map();
   // Returned again by a scan that finds the same digests and states, so the Breakdown analysis is reused.
@@ -39,6 +42,7 @@ export function createDigestScanner({
   let pool = sharedPool;
   let run = null;
   let progress = { done: 0, total: 0 };
+  let agDir = null;
 
   return { scan, progress: () => ({ ...progress }), close };
 
@@ -69,8 +73,25 @@ export function createDigestScanner({
     const roots = await rootSpecs({ platform, env, home, readdir: fs.readdir });
     const listing = { errors: 0, failed: [], disabled: [] };
     const { found } = await listTranscripts({ fs, platform, roots, extra, run: listing });
-    progress = { done: 0, total: found.length };
+    let agDbs = [];
+    try {
+      const ag = await findAntigravityDbs({ fs, platform, env, home });
+      agDir = ag.dir;
+      if (!ag.missing && isTurnedOff(ag.dir, extra?.disabled, platform)) {
+        // Keep cached Antigravity shards so re-enabling the folder restores them without a database read.
+        listing.disabled.push(ag.dir);
+      } else {
+        agDbs = ag.dbs;
+      }
+    } catch {
+      listing.errors++;
+      // A listing error says nothing about databases found by an earlier scan.
+      if (agDir) listing.failed.push(agDir);
+    }
+
+    progress = { done: 0, total: found.length + agDbs.length };
     const statuses = new Map();
+    const agStatuses = new Map();
     let next = 0;
     const lanes = Array.from({ length: Math.min(CONCURRENCY, found.length) }, async () => {
       while (next < found.length) {
@@ -79,8 +100,17 @@ export function createDigestScanner({
         progress.done++;
       }
     });
-    await Promise.all(lanes);
-    const walked = new Set(found.map((file) => file.path));
+    let agNext = 0;
+    const agLanes = Array.from({ length: Math.min(CONCURRENCY, agDbs.length) }, async () => {
+      while (agNext < agDbs.length) {
+        const db = agDbs[agNext++];
+        agStatuses.set(db.path, await refreshAntigravity(db, since, sessions).catch(() => 'error'));
+        progress.done++;
+      }
+    });
+    await Promise.all([...lanes, ...agLanes]);
+
+    const walked = new Set([...found.map((file) => file.path), ...agDbs.map((db) => db.path)]);
     const sep = platform === 'win32' ? '\\' : '/';
     const underFailed = (path) => listing.failed.some((dir) => path.startsWith(dir.endsWith(sep) ? dir : dir + sep));
     const kept = [];
@@ -105,6 +135,15 @@ export function createDigestScanner({
       status.push({ path: file.path, provider: file.kind, host: 'local', sessionId: file.ctx.sessionId, state });
       if (state === 'ok' && entry?.digest) digests.push({ path: file.path, compressed: file.compressed, sessionId: file.ctx.sessionId, digest: entry.digest });
     }
+    for (const db of agDbs) {
+      const entry = files.get(db.path);
+      const state = agStatuses.get(db.path) ?? 'error';
+      const sessionId = entry?.sessionId ?? sessionIdFromPath(db.path);
+      status.push({ path: db.path, provider: 'antigravity', host: 'local', sessionId, state });
+      if (state === 'ok' && entry?.digest) {
+        digests.push({ path: db.path, compressed: false, sessionId: entry.sessionId, digest: entry.digest });
+      }
+    }
     for (const path of kept) {
       const entry = files.get(path);
       if (entry?.digest) digests.push({ path, compressed: entry.compressed, sessionId: entry.sessionId, digest: entry.digest });
@@ -112,6 +151,65 @@ export function createDigestScanner({
     if (last !== null && sameResult(last, digests, status)) return last;
     last = { digests, files: status, done: progress.done, total: progress.total };
     return last;
+  }
+
+  async function refreshAntigravity(db, since, sessions) {
+    const path = db.path;
+    let entry = files.get(path);
+    if (!entry && !loaded.has(path)) {
+      loaded.add(path);
+      entry = await loadShard({ path, kind: 'antigravity' });
+      if (entry) files.set(path, entry);
+    }
+
+    let key;
+    try {
+      key = await antigravityKey({ fs, path });
+    } catch {
+      files.set(path, { key: null, offset: 0, compressed: false, kind: 'antigravity', sessionId: entry?.sessionId ?? sessionIdFromPath(path), digest: null });
+      return 'error';
+    }
+    if (key === null) {
+      files.delete(path);
+      await removeShard(path);
+      return 'error';
+    }
+    if (since > 0) {
+      const latest = Math.max(0, ...key.split('|').map((p) => Number(p.split(':')[0]) || 0));
+      const filenameId = sessionIdFromPath(path);
+      if (latest < since && !sessions?.has(filenameId) && !sessions?.has(entry?.sessionId)) return 'old';
+    }
+    if (entry && entry.key === key && entry.kind === 'antigravity') return 'ok';
+
+    const result = await readAntigravityDigest({ fs, path, key, home, loadSqlite });
+    if (result.status === 'missing') {
+      files.delete(path);
+      await removeShard(path);
+      return 'error';
+    }
+    if (result.status === 'unsupported') return 'unsupported';
+    if (result.status === 'error') {
+      files.set(path, { key: null, offset: 0, compressed: false, kind: 'antigravity', sessionId: entry?.sessionId ?? sessionIdFromPath(path), digest: null });
+      await removeShard(path);
+      return 'error';
+    }
+
+    const nextEntry = {
+      key,
+      offset: 0,
+      compressed: false,
+      kind: 'antigravity',
+      sessionId: result.sessionId,
+      digest: result.digest ? compact(packDigest(result.digest)) : null,
+    };
+    files.set(path, nextEntry);
+    if (nextEntry.digest) {
+      await saveShard(path, { key, offset: 0, compressed: false, kind: 'antigravity', sessionId: result.sessionId }, result.digest, null);
+    } else {
+      // Empty and schema-less databases are valid, but have no digest worth persisting.
+      await removeShard(path);
+    }
+    return 'ok';
   }
 
   async function refresh(listed, since) {
@@ -289,6 +387,11 @@ export function createDigestScanner({
 
 }
 
+function sessionIdFromPath(filePath) {
+  const parts = String(filePath ?? '').split(/[\\/]+/).filter(Boolean);
+  return (parts[parts.length - 1] ?? '').replace(/\.db$/i, '');
+}
+
 function sameResult(last, digests, status) {
   if (last.digests.length !== digests.length || last.files.length !== status.length) return false;
   for (let i = 0; i < digests.length; i++) {
@@ -303,4 +406,3 @@ function sameResult(last, digests, status) {
   }
   return true;
 }
-

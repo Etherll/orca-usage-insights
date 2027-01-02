@@ -258,7 +258,7 @@ function analyze({ table: records, digests, files, catalog, range, startDate, en
     const day = (pGroup[p] % SESSION) - DAY_OFFSET;
     const bucketIndex = rows[at + 3];
     if (bucketIndex === B.tools) feed(slot.large ?? (slot.large = finding(findingAcc, 'large-results', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
-    if (rows[at + 6] === 1 && target[2] === 'file' && (d.harness === 'claude' || d.harness === 'pi')) feed(slot.repeat ?? (slot.repeat = finding(findingAcc, 'repeat-reads', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
+    if (rows[at + 6] === 1 && target[2] === 'file' && (d.harness === 'claude' || d.harness === 'pi' || d.harness === 'antigravity')) feed(slot.repeat ?? (slot.repeat = finding(findingAcc, 'repeat-reads', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
     if (bucketIndex === B.rebuilds && target[0] === 'rebuild:idle') feed(slot.idle ?? (slot.idle = finding(findingAcc, 'cache-expired', d, digests[index], target, rows[at + 4], memo)), rows, at, usd, est, day);
   }
 
@@ -442,7 +442,8 @@ function finding(acc, findingKind, d, item, target, t, memo) {
   }
   const file = item.path;
   f.sessions.add(file ?? d.sessionId);
-  if (findingKind !== 'cache-expired' && file) {
+  // Antigravity offsets are step indexes in a SQLite database, which the Explain commands can't read.
+  if (findingKind !== 'cache-expired' && d.harness !== 'antigravity' && file) {
     for (const big of d.big ?? []) {
       if (big[2] !== t) continue;
       const ek = `${file}:${big[0]}`;
