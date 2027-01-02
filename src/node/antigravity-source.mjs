@@ -17,7 +17,7 @@ import { decodeTable, encodeTable } from '../core/table-codec.mjs';
 import { NameDict } from '../core/table.mjs';
 import { antigravityKey, readAntigravityDb } from './antigravity-db.mjs';
 import { homeDir, isTurnedOff, orcaUserDataDir, pathFor, pathIdentity } from './paths.mjs';
-import { readTranscript } from './transcript-files.mjs';
+import { inodeOf, readTranscript } from './transcript-files.mjs';
 
 const CACHE_VERSION = 1;
 const DB_FILE = /\.db$/i;
@@ -38,6 +38,7 @@ export function createAntigravitySource({
   let dbs = new Map(); // db path -> { key, table, rows, cursor, size, gens, latest }
   let transcripts = new Map(); // jsonl path -> { key, offset, ctx, parser, table, latest }
   let rootSources = new Map(); // rootKey -> Array<{ id, table }> kept when a root fails to list
+  let lastSources = null;
   let loaded = false;
   let dirty = false;
 
@@ -57,8 +58,16 @@ export function createAntigravitySource({
 
     const seenDbs = new Set();
     const seenTranscripts = new Set();
-    const emittedSources = new Set(); // source id -> emitted once in out.sources
-    const activeSessions = new Set(); // session ids already emitted via DB or transcript
+    const refreshed = new Map();
+    const selected = new Map();
+    // A session may span several roots. Prefer a live DB, then a live transcript,
+    // then the last good snapshot if neither source could be read.
+    const consider = (src, cached = false) => {
+      const session = sessionIdFromPath(p, src.id);
+      const key = UUID_RE.test(session) ? session.toLowerCase() : src.id;
+      const rank = !src.table.length ? 0 : (cached ? 0 : 2) + (DB_FILE.test(src.id) ? 2 : 1);
+      if (!selected.has(key) || selected.get(key).rank < rank) selected.set(key, { src, rank });
+    };
     const failedRoots = new Set();
     const disabledRoots = new Set();
     const nextRootSources = new Map();
@@ -78,12 +87,7 @@ export function createAntigravitySource({
         failedRoots.add(rootKey);
         const kept = rootSources.get(rootKey) ?? [];
         nextRootSources.set(rootKey, kept);
-        for (const src of kept) {
-          if (src.table.length > 0 && !emittedSources.has(src.id)) {
-            emittedSources.add(src.id);
-            out.sources.push(src);
-          }
-        }
+        for (const src of kept) consider(src, true);
         out.folders.push(folder({ path: root.displayPath, source: root.source, state: 'warning', message: root.error }));
         continue;
       }
@@ -104,26 +108,6 @@ export function createAntigravitySource({
       }
 
       const listed = await listRootSessions({ fs, p, root });
-      if (listed.listError && listed.sessions.length === 0) {
-        out.errors++;
-        failedRoots.add(rootKey);
-        const kept = rootSources.get(rootKey) ?? [];
-        nextRootSources.set(rootKey, kept);
-        for (const src of kept) {
-          if (src.table.length > 0 && !emittedSources.has(src.id)) {
-            emittedSources.add(src.id);
-            out.sources.push(src);
-          }
-        }
-        out.folders.push(folder({
-          path: root.displayPath,
-          source: root.source,
-          state: 'warning',
-          message: `Cannot list Antigravity data (${listed.listError?.code ?? 'error'})`,
-        }));
-        continue;
-      }
-
       let state = listed.sessions.length === 0 ? 'empty' : 'ok';
       let message = null;
       const warn = (text) => {
@@ -139,6 +123,17 @@ export function createAntigravitySource({
       let rootRecords = 0;
       let rootLatest = -Infinity;
       const rootEmitted = [];
+      if (listed.listError) {
+        failedRoots.add(rootKey);
+        for (const src of rootSources.get(rootKey) ?? []) {
+          if (listed.failedDirs.length && !listed.failedDirs.some((dir) => src.id.startsWith(dir + p.sep))) continue;
+          rootEmitted.push(src);
+          consider(src, true);
+          rootFiles++;
+          rootRecords += src.table.length;
+          rootLatest = Math.max(rootLatest, maxMs(src.table));
+        }
+      }
 
       for (const session of listed.sessions) {
         // Canonicalize paths so overlapping roots (e.g. ANTIGRAVITY_APP_DATA_DIR pointing inside agy-sessions)
@@ -148,28 +143,15 @@ export function createAntigravitySource({
         if (dbPath) seenDbs.add(dbPath);
         if (trPath) seenTranscripts.add(trPath);
 
-        const dedupSessionKey = session.sessionId
-          ? (UUID_RE.test(session.sessionId) ? `uuid:${session.sessionId.toLowerCase()}` : `${session.containerId ?? ''}\u0000${session.sessionId}`)
-          : null;
-        if (dedupSessionKey && activeSessions.has(dedupSessionKey)) {
-          // Already read via an earlier root (e.g. env root pointing into agy-sessions); still count for this folder.
-          const existing = (dbPath && dbs.get(dbPath)) || (trPath && transcripts.get(trPath));
-          if (existing) {
-            rootFiles++;
-            rootRecords += existing.table.length;
-            if (existing.latest > rootLatest) rootLatest = existing.latest;
-            if (existing.table.length > 0) rootEmitted.push({ id: dbPath && dbs.has(dbPath) ? dbPath : trPath, table: existing.table });
-          }
-          continue;
-        }
-
+        let cached = false;
         let chosenId = null;
         let chosenEntry = null;
         let dbProblem = null;
 
         // Primary: SQLite DB (contains workspace cwd, cacheWrite, requestId, full history).
         if (dbPath) {
-          const dbRes = await refreshDb(dbPath, force);
+          if (!refreshed.has(dbPath)) refreshed.set(dbPath, await refreshDb(dbPath, force));
+          const dbRes = refreshed.get(dbPath);
           if (dbRes.changed) out.changed = true;
           if (dbRes.status === 'ok' && dbRes.entry) {
             if (dbRes.entry.table.length > 0 || !trPath) {
@@ -185,9 +167,14 @@ export function createAntigravitySource({
 
         // Fallback (or primary when no DB exists): local transcript.jsonl.
         if (!chosenEntry && trPath) {
-          const trRes = await refreshTranscript(trPath, { sessionId: session.sessionId || sessionIdFromPath(p, trPath), project: '' });
+          if (!refreshed.has(trPath)) {
+            const sessionId = session.sessionId || sessionIdFromPath(p, trPath);
+            const fileKey = UUID_RE.test(sessionId) ? undefined : trPath;
+            refreshed.set(trPath, await refreshTranscript(trPath, { sessionId, fileKey }));
+          }
+          const trRes = refreshed.get(trPath);
           if (trRes.changed) out.changed = true;
-          if (trRes.status === 'ok' && trRes.entry) {
+          if (trRes.status === 'ok' && trRes.entry && (trRes.entry.table.length || !dbProblem)) {
             chosenId = trPath;
             chosenEntry = trRes.entry;
             dbProblem = null; // Fallback succeeded cleanly; no user-facing warning needed.
@@ -203,23 +190,19 @@ export function createAntigravitySource({
           warn(dbProblem.message);
         }
 
-        if (!chosenEntry || !chosenId) continue;
-        if (dedupSessionKey) activeSessions.add(dedupSessionKey);
+        if (!chosenEntry) {
+          chosenId = dbProblem && dbs.has(dbPath) ? dbPath : trPath;
+          chosenEntry = dbs.get(chosenId) ?? transcripts.get(chosenId);
+          cached = true;
+        }
+        if (!chosenEntry) continue;
 
         rootFiles++;
         rootRecords += chosenEntry.table.length;
         if (chosenEntry.latest > rootLatest) rootLatest = chosenEntry.latest;
-        if (chosenEntry.table.length > 0) {
-          rootEmitted.push({ id: chosenId, table: chosenEntry.table });
-          if (!emittedSources.has(chosenId)) {
-            emittedSources.add(chosenId);
-            out.sources.push({ id: chosenId, table: chosenEntry.table });
-            out.files++;
-          }
-        } else if (!emittedSources.has(chosenId)) {
-          emittedSources.add(chosenId);
-          out.files++;
-        }
+        const src = { id: chosenId, table: chosenEntry.table };
+        if (src.table.length) rootEmitted.push(src);
+        consider(src, cached);
       }
 
       nextRootSources.set(rootKey, rootEmitted);
@@ -233,6 +216,12 @@ export function createAntigravitySource({
         message,
       }));
     }
+
+    out.files = selected.size;
+    for (const { src } of selected.values()) if (src.table.length) out.sources.push(src);
+
+    if (lastSources && (lastSources.length !== out.sources.length || out.sources.some((src, i) => src.id !== lastSources[i].id))) out.changed = true;
+    lastSources = out.sources;
 
     // Preserve cached files belonging to failed or turned-off roots; drop genuinely deleted files.
     const preserved = new Set();
@@ -307,8 +296,18 @@ export function createAntigravitySource({
   }
 
   async function refreshTranscript(trPath, ctx) {
-    let entry = transcripts.get(trPath);
-    const prior = entry ? {
+    const entry = transcripts.get(trPath);
+    let stat;
+    try {
+      stat = await fs.stat(trPath);
+    } catch (error) {
+      if (error?.code !== 'ENOENT') return { status: 'error', changed: false };
+      const changed = transcripts.delete(trPath);
+      if (changed) dirty = true;
+      return { status: 'missing', changed };
+    }
+    const fileId = inodeOf(stat);
+    const prior = entry && entry.fileId === fileId && entry.ctx.fileKey === ctx.fileKey ? {
       key: entry.key,
       offset: entry.offset,
       consumer: entry.parser,
@@ -318,6 +317,7 @@ export function createAntigravitySource({
     try {
       result = await readTranscript({
         fs,
+        stat,
         file: { path: trPath, kind: 'antigravity', ctx, compressed: false },
         prior,
         markers: TRANSCRIPT_MARKERS,
@@ -334,12 +334,22 @@ export function createAntigravitySource({
       if (changed) dirty = true;
       return { status: 'missing', changed };
     }
+    if (result.error) {
+      if (entry && result.consumer === entry.parser) {
+        entry.key = null;
+        entry.latest = maxMs(entry.table);
+        dirty = true;
+        return { status: 'error', changed: true };
+      }
+      return { status: 'error', changed: false };
+    }
     if (result.status === 'read') {
       const parser = result.consumer;
       const table = parser.table();
       const next = {
         key: result.key,
         offset: result.offset,
+        fileId,
         ctx,
         parser,
         table,
@@ -347,7 +357,7 @@ export function createAntigravitySource({
       };
       transcripts.set(trPath, next);
       dirty = true;
-      return { status: result.error ? 'error' : 'ok', entry: next, changed: true };
+      return { status: 'ok', entry: next, changed: true };
     }
     return { status: 'error', changed: false };
   }
@@ -357,6 +367,7 @@ export function createAntigravitySource({
     dbs = new Map();
     transcripts = new Map();
     rootSources = new Map();
+    lastSources = null;
     loaded = true;
   }
 
@@ -366,7 +377,7 @@ export function createAntigravitySource({
     const outDbs = {};
     for (const [path, e] of dbs) outDbs[path] = { key: e.key, cursor: e.cursor, size: e.size, gens: e.gens, table: encodeTable(e.table) };
     const outTranscripts = {};
-    for (const [path, e] of transcripts) outTranscripts[path] = { key: e.key, offset: e.offset, ctx: e.ctx, table: encodeTable(e.table) };
+    for (const [path, e] of transcripts) outTranscripts[path] = { key: e.key, offset: e.offset, fileId: e.fileId, ctx: e.ctx, table: encodeTable(e.table) };
     const roots = Object.fromEntries([...rootSources].map(([key, sources]) => [key, sources.map((s) => s.id)]));
     const tmp = `${cacheFile}.${process.pid}.tmp`;
     try {
@@ -411,7 +422,7 @@ export function createAntigravitySource({
           continue;
         }
         const table = parser.table();
-        transcripts.set(path, { key: e.key, offset: e.offset, ctx: isObject(e.ctx) ? e.ctx : {}, parser, table, latest: maxMs(table) });
+        transcripts.set(path, { key: e.key, offset: e.offset, fileId: e.fileId, ctx: isObject(e.ctx) ? e.ctx : {}, parser, table, latest: maxMs(table) });
       }
     }
     // Preserve the DB or transcript actually selected for each root, without copying its table.
@@ -511,12 +522,14 @@ async function discoverRoots({ fs, p, platform, env, home, extra }) {
   }
 
   // 2. Standalone ~/.gemini/antigravity: check read-only ONLY if local transcript.jsonl files exist there.
-  if (markBase(agyBase)) {
-    if ((await existingPath(fs, agyBase)) !== null && await hasLocalBrainTranscripts({ fs, p, dir: agyBase })) {
+  if (markBase(agyBase) && (await existingPath(fs, agyBase)) !== null) {
+    const brain = await checkLocalBrainTranscripts({ fs, p, dir: agyBase });
+    if (brain.found || brain.error) {
       const convDir = p.join(agyBase, 'conversations');
       roots.push({
         base: agyBase,
         displayPath: agyBase,
+        error: brain.error ? `Cannot list Antigravity data (${brain.error.code ?? 'error'})` : null,
         disablePaths: [agyBase, convDir],
         source: 'default',
         layout: 'app-data',
@@ -601,20 +614,20 @@ async function discoverRoots({ fs, p, platform, env, home, extra }) {
 }
 
 // Checks whether `<dir>/brain/<id>/.system_generated/logs/transcript.jsonl` has at least one file (read-only).
-async function hasLocalBrainTranscripts({ fs, p, dir }) {
+async function checkLocalBrainTranscripts({ fs, p, dir }) {
   const brainDir = p.join(dir, 'brain');
   let entries;
   try {
     entries = await fs.readdir(brainDir, { withFileTypes: true });
-  } catch {
-    return false;
+  } catch (error) {
+    return error?.code === 'ENOENT' || error?.code === 'ENOTDIR' ? { found: false } : { error };
   }
   for (const entry of entries) {
     if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
     const candidate = p.join(brainDir, entry.name, '.system_generated', 'logs', 'transcript.jsonl');
-    if ((await existingPath(fs, candidate)) !== null) return true;
+    if ((await existingPath(fs, candidate)) !== null) return { found: true };
   }
-  return false;
+  return { found: false };
 }
 
 // Lists conversation pairs `{ sessionId, containerId, dbPath, transcriptPath }` for one root.
@@ -622,16 +635,17 @@ async function hasLocalBrainTranscripts({ fs, p, dir }) {
 // folders) direct `.db` / `.jsonl` files.
 async function listRootSessions({ fs, p, root }) {
   const sessions = [];
+  const failedDirs = [];
   let listError = null;
   const noteErr = (error) => {
     if (error && error.code !== 'ENOENT') listError ??= error;
   };
 
   if (root.layout === 'app-data') {
-    const res = await listAppDataDir({ fs, p, dir: root.base });
+    const res = await listAppDataDir({ fs, p, failedDirs, dir: root.base });
     noteErr(res.error);
     sessions.push(...res.sessions);
-    return { sessions, listError };
+    return { sessions, listError, failedDirs };
   }
 
   if (root.layout === 'sessions-container') {
@@ -640,16 +654,16 @@ async function listRootSessions({ fs, p, root }) {
       entries = await fs.readdir(root.base, { withFileTypes: true });
     } catch (error) {
       noteErr(error);
-      return { sessions, listError };
+      return { sessions, listError, failedDirs };
     }
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
       const child = p.join(root.base, entry.name);
-      const res = await listAppDataDir({ fs, p, dir: child });
+      const res = await listAppDataDir({ fs, p, failedDirs, dir: child });
       noteErr(res.error);
       sessions.push(...res.sessions);
     }
-    return { sessions, listError };
+    return { sessions, listError, failedDirs };
   }
 
   // `layout === 'auto'` for `extraAntigravityFolders`: supports app-data dirs, agy-sessions containers,
@@ -657,10 +671,10 @@ async function listRootSessions({ fs, p, root }) {
   const hasConv = (await statSafe(fs, p.join(root.base, 'conversations')))?.isDirectory() ?? false;
   const hasBrain = (await statSafe(fs, p.join(root.base, 'brain')))?.isDirectory() ?? false;
   if (hasConv || hasBrain) {
-    const res = await listAppDataDir({ fs, p, dir: root.base });
+    const res = await listAppDataDir({ fs, p, failedDirs, dir: root.base });
     noteErr(res.error);
     sessions.push(...res.sessions);
-    return { sessions, listError };
+    return { sessions, listError, failedDirs };
   }
 
   // Single `brain/<uuid>` folder containing `.system_generated/logs/transcript.jsonl`
@@ -672,7 +686,7 @@ async function listRootSessions({ fs, p, root }) {
       dbPath: null,
       transcriptPath: directBrainTranscript,
     });
-    return { sessions, listError };
+    return { sessions, listError, failedDirs };
   }
 
   let entries;
@@ -680,7 +694,7 @@ async function listRootSessions({ fs, p, root }) {
     entries = await fs.readdir(root.base, { withFileTypes: true });
   } catch (error) {
     noteErr(error);
-    return { sessions, listError };
+    return { sessions, listError, failedDirs };
   }
   entries.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -712,19 +726,19 @@ async function listRootSessions({ fs, p, root }) {
       const childHasConv = (await statSafe(fs, p.join(full, 'conversations')))?.isDirectory() ?? false;
       const childHasBrain = (await statSafe(fs, p.join(full, 'brain')))?.isDirectory() ?? false;
       if (childHasConv || childHasBrain) {
-        const res = await listAppDataDir({ fs, p, dir: full });
+        const res = await listAppDataDir({ fs, p, failedDirs, dir: full });
         noteErr(res.error);
         sessions.push(...res.sessions);
       }
     }
   }
   sessions.push(...bySession.values());
-  return { sessions, listError };
+  return { sessions, listError, failedDirs };
 }
 
 // Lists one Antigravity app-data folder (`<dir>/conversations/*.db` paired with
 // `<dir>/brain/<id>/.system_generated/logs/transcript.jsonl` by session id).
-async function listAppDataDir({ fs, p, dir }) {
+async function listAppDataDir({ fs, p, failedDirs, dir }) {
   const byId = new Map();
   let error = null;
   const containerId = await canonicalPath(fs, dir);
@@ -745,7 +759,10 @@ async function listAppDataDir({ fs, p, dir }) {
       }
     }
   } catch (err) {
-    if (err?.code !== 'ENOENT') error ??= err;
+    if (err?.code !== 'ENOENT') {
+      failedDirs.push(p.join(containerId, 'conversations'));
+      error ??= err;
+    }
   }
 
   // 2. brain/<id>/.system_generated/logs/transcript.jsonl
@@ -761,7 +778,10 @@ async function listAppDataDir({ fs, p, dir }) {
         }
       }
     } catch (err) {
-      if (err?.code !== 'ENOENT') error ??= err;
+      if (err?.code !== 'ENOENT') {
+        failedDirs.push(p.join(containerId, 'brain'));
+        error ??= err;
+      }
     }
   }
 
@@ -776,7 +796,7 @@ function sessionIdFromPath(p, filePath) {
     const brainSession = p.basename(p.dirname(sysGen));
     if (p.basename(logs) === 'logs' && p.basename(sysGen) === '.system_generated' && brainSession) return brainSession;
   }
-  return base.replace(JSONL_FILE, '');
+  return base.replace(/\.(jsonl|db)$/i, '');
 }
 
 async function canonicalPath(fs, file) {

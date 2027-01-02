@@ -333,9 +333,11 @@ export function createAntigravityTranscriptParser(ctx, state, { names } = {}) {
     const model = nonEmptyString(obj.model) ?? 'unknown';
     const cwd = rawCwd(obj.cwd) || rawCwd(defaultCwd);
     const recordProject = lastSegment(cwd) || project;
-    const recordSession = nonEmptyString(obj.session_id) ?? nonEmptyString(obj.sessionId) ?? nonEmptyString(obj.cascade_id) ?? sessionId;
+    const explicit = nonEmptyString(obj.session_id) ?? nonEmptyString(obj.sessionId) ?? nonEmptyString(obj.cascade_id);
+    const recordSession = explicit ?? sessionId;
+    const identity = explicit ?? ctx?.fileKey ?? sessionId;
     const step = Number.isInteger(obj.step_index) && obj.step_index >= 0 ? obj.step_index : null;
-    const key = step === null ? null : recordSession ? `antigravity-step:${recordSession}:${step}` : `antigravity-step::${step}:${ms}`;
+    const key = step === null ? null : identity ? `antigravity-step:${identity}:${step}` : `antigravity-step::${step}:${ms}`;
     if (key === null) {
       table.push(undefined, ms, 'antigravity', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, 0);
       return;

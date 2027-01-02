@@ -185,7 +185,8 @@ export function createScanner({
       }
       sources.push({ id: path, table: entry.parser.table() });
     }
-    sources.push(...opencodeRun.sources, ...antigravityRun.sources);
+    sources.push(...opencodeRun.sources);
+    for (const { id, table } of antigravityRun.sources) sources.push({ id: 'antigravity:' + id, table });
     const records = store.update(sources);
     // Each root counts every file it reaches, shared ones included, and the cached files under a dir of it
     // that failed to list.

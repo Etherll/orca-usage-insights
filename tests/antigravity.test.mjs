@@ -673,3 +673,144 @@ test('a failed Orca listing after restart retains the previous choice until a su
   await fsp.unlink(file);
   assert.equal((await restarted.scan()).sources.length, 0);
 });
+
+async function writeTranscript(dir, input = 100) {
+  await fsp.mkdir(dir, { recursive: true });
+  const file = path.join(dir, 'transcript.jsonl');
+  await fsp.writeFile(file, transcriptLine({ input_tokens: input }) + '\n');
+  return file;
+}
+
+sqliteTest('separate brain and conversations roots prefer the populated DB in either order', async (t) => {
+  const home = await temp(t);
+  const sid = '33333333-4444-4555-8666-777777777777';
+  const brain = path.join(home, 'brain');
+  const conv = path.join(home, 'conversations');
+  await writeTranscript(path.join(brain, sid, '.system_generated', 'logs'));
+  await fsp.mkdir(conv);
+  const db = path.join(conv, sid + '.db');
+  createConvDb(db, { gens: [{ idx: 0, data: makeGenBlob({ requestId: 'one', cacheWrite: 40, cascadeId: sid }) }] });
+  for (const extra of [[brain, conv], [conv, brain]]) {
+    const source = createAntigravitySource({ home, env: {} });
+    const { sources } = await source.scan({ extra });
+    assert.deepEqual(sources.map((s) => s.table.cacheWrite[0]), [40]);
+  }
+  await fsp.writeFile(db, 'unreadable');
+  const fallback = await createAntigravitySource({ home, env: {} }).scan({ extra: [conv, brain] });
+  assert.deepEqual(fallback.sources.map((s) => s.table.input[0]), [100]);
+});
+
+sqliteTest('a failed DB reread retains prior usage until the file is deleted', async (t) => {
+  const home = await temp(t);
+  const db = path.join(home, 'a.db');
+  createConvDb(db, { gens: [{ idx: 0, data: makeGenBlob({ requestId: 'one', input: 222 }) }] });
+  const source = createAntigravitySource({ home, env: {} });
+  const scan = () => source.scan({ extra: [home], force: true });
+  assert.equal((await scan()).sources.length, 1);
+  await fsp.writeFile(db, 'broken');
+  const failed = await scan();
+  assert.equal(failed.errors, 1);
+  assert.equal(failed.sources[0]?.table.input[0], 222);
+  await fsp.unlink(db);
+  assert.equal((await scan()).sources.length, 0);
+});
+
+test('a partial Orca listing keeps only the failed subtree across restart', async (t) => {
+  const home = await temp(t);
+  const brain = (child) => path.join(home, 'agy-sessions', child, 'brain');
+  const logs = (child) => path.join(brain(child), child, '.system_generated', 'logs');
+  const first = await writeTranscript(logs('a'));
+  await writeTranscript(logs('b'), 200);
+  const removed = await writeTranscript(logs('c'), 300);
+  let blocked = false;
+  const fs = { ...fsp, async readdir(dir, options) {
+    if (blocked && dir === brain('a')) throw Object.assign(new Error('busy'), { code: 'EIO' });
+    return fsp.readdir(dir, options);
+  } };
+  const opts = { home, env: { ORCA_USER_DATA_PATH: home }, fs, cacheFile: path.join(home, 'cache.json') };
+  const source = createAntigravitySource(opts);
+  assert.equal((await source.scan()).sources.length, 3);
+  blocked = true;
+  await fsp.unlink(removed);
+  await writeTranscript(logs('b'), 2222);
+  const failed = await source.scan();
+  assert.equal(failed.errors, 1);
+  assert.deepEqual(failed.sources.map((s) => s.table.input[0]).sort(), [100, 2222]);
+  await source.flush();
+  const restarted = createAntigravitySource(opts);
+  assert.equal((await restarted.scan()).sources.length, 2);
+  blocked = false;
+  await fsp.unlink(first);
+  assert.equal((await restarted.scan()).sources.length, 1);
+});
+
+test('a larger replacement after restart rereads the revised prefix', async (t) => {
+  const home = await temp(t);
+  const file = await writeTranscript(home);
+  const opts = { home, env: {}, cacheFile: path.join(home, 'cache.json') };
+  const source = createAntigravitySource(opts);
+  await source.scan({ extra: [home] });
+  await source.flush();
+  await fsp.writeFile(file + '.new', transcriptLine({ input_tokens: 999 }) + '\n' + transcriptLine({ step_index: 2, input_tokens: 200 }) + '\n');
+  await bumpMtime(file + '.new');
+  await fsp.rename(file + '.new', file);
+  const run = await createAntigravitySource(opts).scan({ extra: [home] });
+  assert.deepEqual(run.sources[0].table.toRecords().map((r) => r.input), [999, 200]);
+});
+
+test('a failed tail probe reports a warning and retries without losing previous usage', async (t) => {
+  const home = await temp(t);
+  const file = await writeTranscript(home);
+  let blocked = false;
+  const fs = { ...fsp, async open(...args) {
+    const handle = await fsp.open(...args);
+    if (blocked) handle.read = async () => { throw Object.assign(new Error('busy'), { code: 'EIO' }); };
+    return handle;
+  } };
+  const source = createAntigravitySource({ home, env: {}, fs });
+  const scan = () => source.scan({ extra: [home] });
+  await scan();
+  await fsp.appendFile(file, transcriptLine({ step_index: 2 }) + '\n');
+  blocked = true;
+  const failed = await scan();
+  assert.equal(failed.errors, 1);
+  assert.equal(failed.sources[0]?.table.length, 1);
+  blocked = false;
+  assert.equal((await scan()).sources[0].table.length, 2);
+});
+
+test('overlapping Codex and Antigravity folders do not reuse a source id', async (t) => {
+  const home = await temp(t);
+  const extra = path.join(home, 'backup', 'agy');
+  await writeTranscript(extra);
+  const scanner = createScanner({ home, env: {}, threads: 0 });
+  scanner.setExtraRoots({ codex: [path.dirname(extra)], antigravity: [extra] });
+  assert.equal((await scanner.scan()).records.length, 1);
+});
+
+test('unrelated standalone transcripts with the same filename retain both first steps', async (t) => {
+  const home = await temp(t);
+  const extra = ['a', 'b'].map((name) => path.join(home, name));
+  await writeTranscript(extra[0]);
+  await writeTranscript(extra[1], 200);
+  const scanner = createScanner({ home, env: {}, threads: 0 });
+  scanner.setExtraRoots({ antigravity: extra });
+  assert.deepEqual((await scanner.scan()).records.toRecords().map((r) => r.input).sort(), [100, 200]);
+});
+
+test('a standalone brain listing error keeps the last report without enabling DB-only discovery', async (t) => {
+  const home = await temp(t);
+  const brain = path.join(home, '.gemini', 'antigravity', 'brain');
+  await writeTranscript(path.join(brain, 'session', '.system_generated', 'logs'));
+  let blocked = false;
+  const fs = { ...fsp, async readdir(dir, options) {
+    if (blocked && dir === brain) throw Object.assign(new Error('busy'), { code: 'EIO' });
+    return fsp.readdir(dir, options);
+  } };
+  const source = createAntigravitySource({ home, env: {}, fs });
+  assert.equal((await source.scan()).sources.length, 1);
+  blocked = true;
+  const failed = await source.scan();
+  assert.equal(failed.errors, 1);
+  assert.equal(failed.sources.length, 1);
+});
