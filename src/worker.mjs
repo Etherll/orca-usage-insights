@@ -589,8 +589,8 @@ export function startWorker(orca, scanner, {
     }
     if (!store || (local.names && store.names !== local.names)) store = createRecordStore(local.names ? { names: local.names } : {});
     const fallbacks = local.files.filter((file) => file.fallbackSession);
-    const live = new Set(fallbacks.filter((file) => !file.stale).map((file) => file.fallbackSession));
-    const remote = new Set();
+    const liveFallbacks = new Set(fallbacks.filter((file) => !file.stale).map((file) => file.fallbackSession));
+    const preferDatabase = new Set();
     const files = [];
     for (const [host, entry] of hosts) {
       for (const file of entry.files) {
@@ -600,13 +600,15 @@ export function startWorker(orca, scanner, {
           continue;
         }
         for (const { session, table } of databaseParts(file.table)) {
-          if (session && (entry.stale || file.stale) && live.has(session)) continue;
-          if (session) remote.add(session);
-          files.push({ id: table === file.table ? id : id + '\u0000' + (session ?? ''), table });
+          if (session && (!liveFallbacks.has(session) || (!entry.stale && !file.stale))) preferDatabase.add(session);
+          files.push({ id: table === file.table ? id : id + '\u0000' + (session ?? ''), table, session });
         }
       }
     }
-    const list = local.files.filter((file) => !remote.has(file.fallbackSession)).concat(files);
+    if (!fallbacks.length) return store.update(local.files.concat(files));
+    // Once a live DB wins, all DB copies can contribute unique request keys.
+    const list = local.files.filter((file) => !preferDatabase.has(file.fallbackSession));
+    for (const file of files) if (!file.session || preferDatabase.has(file.session)) list.push(file);
     return store.update(list);
   }
 

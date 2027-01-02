@@ -1103,6 +1103,37 @@ test('an offline SSH database yields to live local steps and keeps other cached 
   }
 });
 
+test('a live SSH database keeps unique requests in offline copies when a local export is enabled', async (t) => {
+  const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-ssh-copies-'));
+  t.after(() => fsp.rm(home, { recursive: true, force: true }));
+  const sessionId = 'a3333333-4444-4555-8666-777777777777';
+  const line = JSON.stringify({ created_at: NOON().toISOString(), step_index: 1, input_tokens: 100 });
+  await fsp.writeFile(path.join(home, sessionId + '.jsonl'), line + '\n');
+  const mock = mockOrca({ settings: { sshHosts: 'offline\nonline' } });
+  const makeSshSource = ({ host }) => {
+    const status = () => ({ id: 'ssh:' + host, kind: 'ssh', state: host === 'offline' ? 'error' : 'ok' });
+    const record = (input) => usageRecord({ key: 'antigravity:req-' + input, provider: 'antigravity', sessionId, input, output: 0 });
+    const records = host === 'offline' ? [record(100), record(200)] : [record(100)];
+    return { status, scan: async () => ({ records, status: status() }), close() {}, flush() {} };
+  };
+  const worker = startWorker(mock.orca, createScanner({ home, env: {}, threads: 0 }), { now: NOON, pollMs: 60_000, home, makeSshSource });
+  try {
+    await worker.ready;
+    const total = async () => (await mock.handlers.get('usage.refresh')({})).totals.total;
+    assert.equal(await total(), 300);
+    mock.settings.extraAntigravityFolders = home;
+    assert.equal(await total(), 300);
+    mock.settings.sshHosts = 'offline';
+    assert.equal(await total(), 100);
+    mock.settings.sshHosts = '';
+    assert.equal(await total(), 100);
+    mock.settings.sshHosts = 'online\noffline';
+    assert.equal(await total(), 300);
+  } finally {
+    await worker.stop();
+  }
+});
+
 test('the default Antigravity toggle clears the disabled alias of a removed extra folder', async (t) => {
   const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-toggle-'));
   t.after(() => fsp.rm(home, { recursive: true, force: true }));
