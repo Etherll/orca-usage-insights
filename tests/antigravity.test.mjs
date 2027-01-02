@@ -620,3 +620,56 @@ test('Antigravity unpriced models aggregate cleanly in buildReport and Breakdown
   assert.ok(bd.totals.notAnalysed.some((r) => r.reason === 'unpriced' && r.turns === 2));
   assert.deepEqual(bd.totals.unpricedModels.map((m) => m.model), ['gemini-4-neon-high', 'unknown']);
 });
+
+test('a regular file in place of an Antigravity directory is reported as a warning', async (t) => {
+  const home = await temp(t);
+  const root = path.join(home, 'agy-sessions');
+  await fsp.writeFile(root, '');
+  const source = createAntigravitySource({ home, env: { ORCA_USER_DATA_PATH: home, ANTIGRAVITY_APP_DATA_DIR: root } });
+  const { folders } = await source.scan();
+  assert.equal(folders.find((f) => f.source === 'environment')?.state, 'warning');
+  const orca = createAntigravitySource({ home, env: { ORCA_USER_DATA_PATH: home } });
+  assert.equal((await orca.scan()).folders.find((f) => f.source === 'orca')?.state, 'warning');
+});
+
+test('cache creation alone is enough to retain an Antigravity transcript turn', async (t) => {
+  const home = await temp(t);
+  const line = transcriptLine({ input_tokens: undefined, output_tokens: undefined, cache_read_tokens: undefined, cache_creation_input_tokens: 42 });
+  await fsp.writeFile(path.join(home, 'session.jsonl'), line + '\n');
+  const source = createAntigravitySource({ home, env: {} });
+  const { sources } = await source.scan({ extra: [home] });
+  assert.equal(sources[0]?.table.cacheWrite[0], 42);
+  assert.equal(parseAntigravityTranscript(line, { sessionId: 'session' })[0]?.cacheWrite, 42);
+});
+
+test('a failed Orca listing after restart retains the previous choice until a successful scan', async (t) => {
+  const home = await temp(t);
+  const root = path.join(home, 'agy-sessions');
+  const logs = path.join(root, 'hash', 'brain', 'session', '.system_generated', 'logs');
+  await fsp.mkdir(logs, { recursive: true });
+  const file = path.join(logs, 'transcript.jsonl');
+  await fsp.writeFile(file, transcriptLine() + '\n');
+  const opts = { home, env: { ORCA_USER_DATA_PATH: home }, cacheFile: path.join(home, 'cache.json') };
+  const first = createAntigravitySource(opts);
+  assert.equal((await first.scan()).sources.length, 1);
+  await first.flush();
+
+  const saved = JSON.parse(await fsp.readFile(opts.cacheFile, 'utf8'));
+  let blocked = true;
+  const fs = { ...fsp, async readdir(dir, options) {
+    if (blocked && dir === root) throw Object.assign(new Error('busy'), { code: 'EIO' });
+    return fsp.readdir(dir, options);
+  } };
+  const restarted = createAntigravitySource({ ...opts, fs });
+  assert.equal((await restarted.scan({ disabled: [root] })).sources.length, 0);
+  const failed = await restarted.scan();
+  assert.equal(failed.errors, 1);
+  assert.equal(failed.sources[0]?.table.input[0], 1000);
+  delete saved.roots; // Earlier version 1 caches have no root index.
+  await fsp.writeFile(opts.cacheFile, JSON.stringify(saved));
+  const upgraded = createAntigravitySource({ ...opts, fs });
+  assert.equal((await upgraded.scan()).sources[0]?.table.input[0], 1000);
+  blocked = false;
+  await fsp.unlink(file);
+  assert.equal((await restarted.scan()).sources.length, 0);
+});

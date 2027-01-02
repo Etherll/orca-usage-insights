@@ -14,7 +14,7 @@ export const CODEX_MARKERS = ['token_count', 'turn_context', 'session_meta'];
 // assistant and tool result messages, compaction and branch summaries, and `usage` entries.
 export const PI_MARKERS = ['"type":"session"', '"usage":{'];
 // Antigravity transcript.jsonl writes token counts directly on PLANNER_RESPONSE and CHECKPOINT lines.
-export const ANTIGRAVITY_TRANSCRIPT_MARKERS = ['"input_tokens"', '"output_tokens"', '"cache_read_tokens"', '"cache_write_tokens"'];
+export const ANTIGRAVITY_TRANSCRIPT_MARKERS = ['"input_tokens"', '"output_tokens"', '"cache_read_tokens"', '"cache_write_tokens"', '"cache_creation_input_tokens"'];
 const TOTAL_KEYS = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 const MIN_YEAR = 2020;
 

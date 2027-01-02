@@ -52,7 +52,7 @@ export function createAntigravitySource({
     // Load cache once at least one root exists, so a machine without Antigravity never opens the cache file.
     if (hasAnyExisting && !loaded) {
       loaded = true;
-      await loadCache();
+      await loadCache(roots);
     }
 
     const seenDbs = new Set();
@@ -250,6 +250,17 @@ export function createAntigravitySource({
       out.changed = dirty = true;
     }
 
+    // A folder may start covering already cached files without changing their contents.
+    if (cacheFile && !dirty) {
+      for (const [key, sources] of nextRootSources) {
+        const prior = rootSources.get(key) ?? [];
+        if (prior.length !== sources.length || sources.some((s, i) => s.id !== prior[i].id)) {
+          dirty = true;
+          break;
+        }
+      }
+      for (const [key, sources] of rootSources) if (sources.length && !nextRootSources.has(key)) dirty = true;
+    }
     rootSources = nextRootSources;
     out.folder = out.folders[0] ?? null;
     return out;
@@ -356,10 +367,11 @@ export function createAntigravitySource({
     for (const [path, e] of dbs) outDbs[path] = { key: e.key, cursor: e.cursor, size: e.size, gens: e.gens, table: encodeTable(e.table) };
     const outTranscripts = {};
     for (const [path, e] of transcripts) outTranscripts[path] = { key: e.key, offset: e.offset, ctx: e.ctx, table: encodeTable(e.table) };
+    const roots = Object.fromEntries([...rootSources].map(([key, sources]) => [key, sources.map((s) => s.id)]));
     const tmp = `${cacheFile}.${process.pid}.tmp`;
     try {
       await fs.mkdir(p.dirname(cacheFile), { recursive: true });
-      await fs.writeFile(tmp, JSON.stringify({ version: CACHE_VERSION, dbs: outDbs, transcripts: outTranscripts }));
+      await fs.writeFile(tmp, JSON.stringify({ version: CACHE_VERSION, dbs: outDbs, transcripts: outTranscripts, roots }));
       await fs.rename(tmp, cacheFile);
     } catch (error) {
       dirty = true;
@@ -368,7 +380,7 @@ export function createAntigravitySource({
     }
   }
 
-  async function loadCache() {
+  async function loadCache(roots) {
     if (!cacheFile) return;
     let raw;
     try {
@@ -401,6 +413,36 @@ export function createAntigravitySource({
         const table = parser.table();
         transcripts.set(path, { key: e.key, offset: e.offset, ctx: isObject(e.ctx) ? e.ctx : {}, parser, table, latest: maxMs(table) });
       }
+    }
+    // Preserve the DB or transcript actually selected for each root, without copying its table.
+    if (isObject(raw.roots)) {
+      for (const [key, ids] of Object.entries(raw.roots)) {
+        if (!Array.isArray(ids)) continue;
+        const sources = [];
+        for (const id of ids) {
+          const entry = dbs.get(id) ?? transcripts.get(id);
+          if (entry?.table.length) sources.push({ id, table: entry.table });
+        }
+        rootSources.set(key, sources);
+      }
+    } else {
+      // Version 1 caches predate the root index. Recover only files under configured
+      // roots, preferring a populated DB to the matching transcript.
+      for (const root of roots) {
+        const base = await canonicalPath(fs, root.base);
+        const selected = new Map();
+        for (const entries of [dbs, transcripts]) {
+          for (const [id, entry] of entries) {
+            if (!entry.table.length) continue;
+            const rel = p.relative(base, id);
+            if (p.isAbsolute(rel) || rel === '..' || rel.startsWith('..' + p.sep)) continue;
+            const session = sessionIdFromPath(p, id);
+            if (!selected.has(session)) selected.set(session, { id, table: entry.table });
+          }
+        }
+        if (selected.size) rootSources.set(root.source + '\u0000' + pathIdentity(root.displayPath, platform), [...selected.values()]);
+      }
+      if (rootSources.size) dirty = true;
     }
   }
 }
@@ -582,7 +624,7 @@ async function listRootSessions({ fs, p, root }) {
   const sessions = [];
   let listError = null;
   const noteErr = (error) => {
-    if (error && error.code !== 'ENOENT' && error.code !== 'ENOTDIR') listError ??= error;
+    if (error && error.code !== 'ENOENT') listError ??= error;
   };
 
   if (root.layout === 'app-data') {
@@ -703,7 +745,7 @@ async function listAppDataDir({ fs, p, dir }) {
       }
     }
   } catch (err) {
-    if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') error ??= err;
+    if (err?.code !== 'ENOENT') error ??= err;
   }
 
   // 2. brain/<id>/.system_generated/logs/transcript.jsonl
@@ -719,7 +761,7 @@ async function listAppDataDir({ fs, p, dir }) {
         }
       }
     } catch (err) {
-      if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') error ??= err;
+      if (err?.code !== 'ENOENT') error ??= err;
     }
   }
 
