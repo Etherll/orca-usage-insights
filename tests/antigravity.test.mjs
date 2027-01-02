@@ -14,6 +14,7 @@ import {
 } from '../src/node/antigravity-db.mjs';
 import { createAntigravitySource } from '../src/node/antigravity-source.mjs';
 import { createScanner } from '../src/node/scan.mjs';
+import { startWorker } from '../src/worker.mjs';
 import { createAntigravityParser, createAntigravityTranscriptParser, parseAntigravityTranscript } from '../src/core/records.mjs';
 import { buildReport } from '../src/core/report.mjs';
 import { analyzeBreakdown } from '../src/core/breakdown/analyze.mjs';
@@ -728,6 +729,53 @@ sqliteTest('a failed DB reread retains prior usage until the file is deleted', a
   assert.equal(failed.sources[0]?.table.input[0], 222);
   await fsp.unlink(db);
   assert.equal((await scan()).sources.length, 0);
+});
+
+sqliteTest('a live SSH DB keeps unique cached local requests while the paired transcript is available', async (t) => {
+  const home = await temp(t);
+  const app = path.join(home, 'app');
+  const conv = path.join(app, 'conversations');
+  await fsp.mkdir(conv, { recursive: true });
+  const sessionId = 'a3333333-4444-4555-8666-777777777777';
+  const db = path.join(conv, sessionId + '.db');
+  const gens = [100, 200].map((input, idx) => ({ idx, data: makeGenBlob({
+    input, requestId: 'req-' + idx, cascadeId: sessionId, atSec: T0_SEC,
+  }) }));
+  createConvDb(db, { gens });
+  const settings = { sshHosts: 'box' };
+  const handlers = new Map();
+  const orca = {
+    host: { call: async () => ({ settings }) },
+    panels: { handle: (name, fn) => handlers.set(name, fn), post() {} },
+    log() {},
+  };
+  const status = () => ({ id: 'ssh:box', kind: 'ssh', state: 'ok' });
+  const records = [{ key: 'antigravity:req-0', provider: 'antigravity', sessionId, ts: new Date(T0_MS).toISOString(), input: 100, output: 0, cacheRead: 0, cacheWrite: 0 }];
+  const makeSshSource = () => ({ status, scan: async () => ({ records, status: status() }), close() {}, flush() {} });
+  const scanner = createScanner({ home, env: { ANTIGRAVITY_APP_DATA_DIR: app }, threads: 0 });
+  const worker = startWorker(orca, scanner, { now: () => new Date(T0_MS + 3600000), pollMs: 60000, home, makeSshSource });
+  try {
+    await worker.ready;
+    const total = async () => (await handlers.get('usage.refresh')({ range: 'all' })).totals.input;
+    assert.equal(await total(), 300);
+    const writer = new DatabaseSync(db);
+    try {
+      writer.exec('BEGIN EXCLUSIVE');
+      const file = await writeTranscript(path.join(app, 'brain', sessionId, '.system_generated', 'logs'), 125);
+      assert.equal(await total(), 300);
+      settings.sshHosts = '';
+      assert.equal(await total(), 125);
+      settings.sshHosts = 'box';
+      assert.equal(await total(), 300);
+      await fsp.unlink(file);
+      assert.equal(await total(), 300);
+    } finally {
+      writer.close();
+    }
+    assert.equal(await total(), 300);
+  } finally {
+    await worker.stop();
+  }
 });
 
 sqliteTest('a locked database with a cached snapshot skips the two-second busy wait', async (t) => {

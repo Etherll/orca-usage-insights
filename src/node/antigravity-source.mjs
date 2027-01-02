@@ -130,17 +130,19 @@ export function createAntigravitySource({
     const refreshed = new Map();
     const selected = new Map();
     const retained = new Set();
+    const standbyDbs = new Set();
     // A session may span several roots. Prefer a live DB, then a live transcript,
     // then the last good snapshot if neither source could be read.
-    const consider = ({ id, table }, cached = false) => {
+    const consider = ({ id, table }, cached = false, standby = false) => {
       const fileSession = sessionIdFromPath(p, id);
-      const rank = !table.length ? 0 : (cached ? 0 : 2) + (dbs.has(id) ? 2 : 1);
+      const rank = standby || !table.length ? 0 : (cached ? 0 : 2) + (dbs.has(id) ? 2 : 1);
       for (const part of byConversation(table)) {
         const declared = part.length ? part.nameAt('sessionId', 0) : null;
         const session = UUID_RE.test(declared) ? declared : fileSession;
         const partId = part === table ? id : id + '\u0000' + declared;
         const key = UUID_RE.test(session) ? session.toLowerCase() : partId.replace(/\.(jsonl|db)$/i, '');
         let group = selected.get(key);
+        if (standby && !group) continue;
         if (!group) selected.set(key, (group = new Map()));
         if (!group.has(partId) || group.get(partId).rank < rank) {
           group.set(partId, { id, rank, cached, db: dbs.has(id), src: { id: partId, table: part } });
@@ -169,6 +171,7 @@ export function createAntigravitySource({
         const kept = rootSources.get(rootKey) ?? [];
         nextRootSources.set(rootKey, kept);
         for (const id of kept) retained.add(id);
+        for (const id of previous) if (dbs.has(id)) standbyDbs.add(id);
         out.folders.push(folder({ path: root.displayPath, source: root.source, state: 'warning', message: root.error }));
         continue;
       }
@@ -213,6 +216,7 @@ export function createAntigravitySource({
           if (listed.failedDirs.length && !affected(id) && !linked.has(id)) continue;
           members.add(id);
           preserved.add(id);
+          if (dbs.has(id)) standbyDbs.add(id);
         }
         for (const id of rootSources.get(rootKey) ?? []) {
           if (!members.has(id)) continue;
@@ -267,6 +271,7 @@ export function createAntigravitySource({
           const trRes = trDenied ? { status: 'error' } : refreshed.get(trPath);
           if (trRes.changed) out.changed = true;
           if (trRes.status === 'ok' && trRes.entry && (trRes.entry.table.length || !dbProblem)) {
+            if (dbProblem && dbs.has(dbPath)) standbyDbs.add(dbPath);
             chosenId = trPath;
             chosenEntry = trRes.entry;
             dbProblem = null; // Fallback succeeded cleanly; no user-facing warning needed.
@@ -316,6 +321,11 @@ export function createAntigravitySource({
       const entry = dbs.get(id) ?? transcripts.get(id);
       if (entry?.table.length) consider({ id, table: entry.table }, true);
     }
+    // A live SSH database can still select the DB format after local fallback.
+    for (const id of standbyDbs) {
+      const table = dbs.get(id)?.table;
+      if (table?.length) consider({ id, table }, true, true);
+    }
     const files = new Set();
     const nextMerged = new Map();
     for (const [key, group] of selected) {
@@ -323,12 +333,15 @@ export function createAntigravitySource({
       const candidates = copies.filter((copy) => copy.db === copies[0].db);
       for (const { id } of candidates) files.add(id);
       const fallbackSession = !candidates[0].db && UUID_RE.test(key) ? key : null;
+      const databaseCopies = fallbackSession && copies.length > candidates.length
+        ? copies.filter((copy) => copy.db && copy.src.table.length).map((copy) => copy.src)
+        : undefined;
       if (candidates.length > 1 && !candidates[0].db) {
         const copy = mergeCopies(key, candidates);
         nextMerged.set(key, copy);
-        out.sources.push({ ...copy.src, fallbackSession, stale: candidates[0].cached });
+        out.sources.push({ ...copy.src, fallbackSession, databaseCopies, stale: candidates[0].cached });
       } else {
-        for (const { src, cached } of candidates) if (src.table.length) out.sources.push({ ...src, fallbackSession, stale: cached });
+        for (const { src, cached } of candidates) if (src.table.length) out.sources.push({ ...src, fallbackSession, databaseCopies, stale: cached });
       }
     }
     merged = nextMerged;

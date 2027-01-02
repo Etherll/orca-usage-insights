@@ -607,7 +607,11 @@ export function startWorker(orca, scanner, {
     }
     if (!fallbacks.length) return store.update(local.files.concat(files));
     // Once a live DB wins, all DB copies can contribute unique request keys.
-    const list = local.files.filter((file) => !preferDatabase.has(file.fallbackSession));
+    const list = [];
+    for (const file of local.files) {
+      if (!preferDatabase.has(file.fallbackSession)) list.push(file);
+      else for (const copy of file.databaseCopies ?? []) list.push({ id: file.id + '\u0000' + copy.id, table: copy.table });
+    }
     for (const file of files) if (!file.session || preferDatabase.has(file.session)) list.push(file);
     return store.update(list);
   }
