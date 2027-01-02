@@ -24,6 +24,7 @@ const SCOPES = new Set(['all', 'worktrees']);
 const CACHE_FILE = 'scan-cache-v6.json';
 const LEGACY_CACHE_FILES = ['scan-cache-v5.json', 'scan-cache-v4.json'];
 const POLL_MS = 60_000;
+const comparisonSlot = (at) => Math.floor(at.getTime() / 600_000);
 // The panel waits this long at most for SSH hosts. A host still running then is reported as loading.
 const SSH_WAIT_MS = 1_500;
 const WORKSPACE_TTL_MS = 30_000;
@@ -100,7 +101,7 @@ export function startWorker(orca, scanner, {
 } = {}) {
   const paths = pathFor(platform);
   let cache = { records: null, day: null, reports: new Map() };
-  let lastPollDay = localDayKey(now());
+  let lastPoll = now();
   let store = null; // local files and SSH files together, once an SSH host has records
   let workspaces = null; // { at, roots } from workspace.list
   let settingsFailing = false;
@@ -310,7 +311,7 @@ export function startWorker(orca, scanner, {
   function reportFor(records, { range, startDate, endDate, models, includeCache = true, providers, hosts, scope, catalog }) {
     const at = now();
     const day = localDayKey(at);
-    const slot = Math.floor(at.getTime() / 600_000);
+    const slot = comparisonSlot(at);
     if (cache.records !== records || cache.day !== day || cache.slot !== slot) cache = { records, day, slot, reports: new Map() };
     const key = JSON.stringify([range, startDate ?? null, endDate ?? null, models ?? null, includeCache, providers ?? null, hosts ?? null, scope ?? null, catalog.version]);
     let report = cache.reports.get(key);
@@ -585,9 +586,9 @@ export function startWorker(orca, scanner, {
       const gathered = await gather({ force: false, detach: true, forceLocal });
       // A new local day moves Today and every range, so the panel redraws even with no new usage.
       const at = now();
-      const day = localDayKey(at);
-      if (gathered.localChanged || day !== lastPollDay) notify('usage.changed', { generatedAt: at.toISOString() });
-      lastPollDay = day;
+      if (gathered.localChanged || localDayKey(at) !== localDayKey(lastPoll)) notify('usage.changed', { generatedAt: at.toISOString() });
+      else if (comparisonSlot(at) !== comparisonSlot(lastPoll)) notify('usage.comparison', { generatedAt: at.toISOString() });
+      lastPoll = at;
       if (!statusBar) return;
       const report = reportFor(gathered.records, { range: '7d', catalog: await priceBook.catalog() });
       await orca.host.call('statusBar.update', { id: STATUS_ID, ...statusText(report) });

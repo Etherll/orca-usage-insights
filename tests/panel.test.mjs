@@ -560,3 +560,26 @@ test('scrolling a focused comparison tile into view keeps its tooltip until dism
   events.scroll()
   assert.equal(tip.hidden, true)
 })
+
+test('a clock tick refreshes live comparisons without disrupting Breakdown or past ranges', async () => {
+  const { calls, pluginEvents, click, settle } = await mountPanel(() => ({
+    ...sampleReport(), comparison: { until: '2026-10-27T15:30:00.000Z', comparable: false },
+  }))
+  const reports = () => calls.filter((c) => c.name === 'usage.report').length
+  pluginEvents['usage.comparison']()
+  await settle()
+  assert.equal(reports(), 2)
+  click('view', { view: 'breakdown' })
+  await settle()
+  const before = calls.length
+  pluginEvents['usage.comparison']()
+  await settle()
+  assert.equal(calls.length, before)
+  click('view', { view: 'usage' })
+  await settle()
+  assert.equal(reports(), 3)
+  const past = await mountPanel(() => ({ ...sampleReport(), comparison: { until: null, comparable: false } }))
+  past.pluginEvents['usage.comparison']()
+  await past.settle()
+  assert.equal(past.calls.length, 1)
+})

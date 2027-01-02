@@ -1067,3 +1067,22 @@ test('sources.toggle keeps the turned-off folders in the disabledFolders setting
     await worker.stop();
   }
 });
+
+test('the comparison cutoff advances once per cache slot even on an idle panel', async () => {
+  const mock = mockOrca();
+  let at = new Date(2026, 10, 3, 9);
+  const current = result([usageRecord(), usageRecord({ ts: new Date(2026, 10, 2, 9, 30).toISOString() })]);
+  const worker = startWorker(mock.orca, fakeScanner(() => current), { now: () => at, pollMs: 2 });
+  try {
+    await worker.ready;
+    const today = () => mock.handlers.get('usage.report')({ range: '1d' });
+    assert.equal((await today()).comparison.previous.total, 0);
+    at = new Date(2026, 10, 3, 10);
+    for (let i = 0; i < 100 && !mock.posts.length; i++) await sleep(2);
+    await sleep(10);
+    assert.deepEqual(mock.posts, [['usage.comparison', { generatedAt: at.toISOString() }]]);
+    assert.equal((await today()).comparison.previous.total, 150);
+  } finally {
+    await worker.stop();
+  }
+});

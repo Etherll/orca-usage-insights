@@ -2450,6 +2450,11 @@ function bindControls() {
   $('refresh').addEventListener('click', () => load('usage.refresh'))
   $('sources').addEventListener('click', (e) => toggleSource(e.target.closest?.('button[data-source-path]')))
   host?.plugin?.on?.('usage.changed', onChanged)
+  host?.plugin?.on?.('usage.comparison', () => {
+    if (!state.report?.comparison?.until) return
+    if (state.view === 'breakdown') state.report = null
+    else load()
+  })
   host?.on?.('theme', () => state.report && render())
   // Charts are drawn at the container's pixel width, so redraw when the panel is resized.
   let lastW = 0
