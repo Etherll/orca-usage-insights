@@ -89,6 +89,8 @@ test('Codex: Orca prompts and worker commands count in every form Codex writes t
     { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: command }) },
     { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: `cd /w\n${command}` }) },
     { type: 'function_call', name: 'shell', arguments: JSON.stringify({ command: ['bash', '-lc', command] }) },
+    { type: 'custom_tool_call', name: 'exec', input: command },
+    { type: 'custom_tool_call', name: 'exec', input: 'orca orchestration dispatch --task x' },
     { type: 'custom_tool_call', name: 'exec', input: `await tools.exec_command({ cmd: "${command}" })` },
   ]) assert.deepEqual(turns(split(file(item(payload)))), [1, 0, 0], JSON.stringify(payload))
 })
@@ -219,6 +221,9 @@ test('tool names, argument shape and command context matter', () => {
     { name: 'shell', arguments: JSON.stringify({ command: ['echo', cmd] }) },
     { name: 'exec_command', arguments: JSON.stringify({ cmd: 'echo "example; ' + cmd + '"' }) },
   ].map((p) => ({ type: 'response_item', payload: { type: 'function_call', ...p } }))
+  for (const input of [`echo "${cmd}"`, cmd + ' --dry-run', `cat <<EOF\n${cmd}\nEOF`]) {
+    calls.push({ type: 'response_item', payload: { type: 'custom_tool_call', name: 'exec', input } })
+  }
   assert.deepEqual(turns(split([{ lines }, { kind: 'codex', lines: [meta(), ...calls, spent()] }])), [0, 0, 6])
 })
 

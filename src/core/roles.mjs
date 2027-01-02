@@ -1,7 +1,7 @@
 // Evidence is resolved across all local rows before filtering. Keep only labels and
 // thread identifiers in the cache, never prompt text or shell arguments.
 export const ROLE_MARKS = ['You are a dispatched worker', 'orchestration'];
-export const ROLE_VERSION = 4;
+export const ROLE_VERSION = 5;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const validId = (id) => typeof id === 'string' && UUID.test(id);
 const CLAUDE_OWN_REQUEST = /^a(?:compact|prompt_suggestion|side_question)\b/;
@@ -28,7 +28,7 @@ function launched(payload) {
   if (payload.type === 'custom_tool_call' && payload.name === 'exec') {
     if (typeof payload.input !== 'string') return false;
     const call = payload.input.match(/^\s*await tools\.exec_command\(\{\s*cmd:\s*(["'`])(.+?)\1\s*\}\)\s*;?\s*$/);
-    return startsWorker(call?.[2]);
+    return startsWorker(call?.[2] ?? payload.input);
   }
   if (payload.type !== 'function_call' || !['exec_command', 'shell', 'shell_command'].includes(payload.name)) return false;
   let args;
