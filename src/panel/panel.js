@@ -841,22 +841,31 @@ function bindTooltip() {
     tip.style.left = `${Math.max(edge, Math.min(left, W - width - edge))}px`
     tip.style.top = `${Math.max(edge, Math.min(top, H - height - edge))}px`
   }
+  let keyboardTip = false
   document.addEventListener('pointermove', (e) => {
+    keyboardTip = false
     const el = e.target.closest?.('[data-tip]')
     if (!el) { tip.hidden = true; return }
     showTip(el, e.clientX, e.clientY)
   })
-  document.addEventListener('focusin', (e) => {
-    const el = e.target.closest?.('[data-tip]')
-    if (!el) return
-    const rect = el.getBoundingClientRect?.()
-    if (!rect) return
+  const showFocusedTip = (el) => {
+    const rect = el?.getBoundingClientRect?.()
+    if (!rect || rect.bottom <= 0 || rect.top >= window.innerHeight) { tip.hidden = true; return }
     showTip(el, rect.left + rect.width / 2, rect.bottom)
+  }
+  document.addEventListener('focusin', (e) => {
+    keyboardTip = true
+    showFocusedTip(e.target.closest?.('[data-tip]'))
   })
   document.addEventListener('focusout', () => { tip.hidden = true })
   document.addEventListener('pointerleave', () => { tip.hidden = true })
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !tip.hidden) tip.hidden = true })
-  globalThis.addEventListener?.('scroll', () => { if (!tip.hidden) tip.hidden = true }, { passive: true })
+  globalThis.addEventListener?.('scroll', () => {
+    // Tab can scroll the tile into view just after focusin.
+    if (tip.hidden) return
+    if (keyboardTip) showFocusedTip(document.activeElement?.closest?.('[data-tip]'))
+    else tip.hidden = true
+  }, { passive: true })
 }
 
 // Radio groups: arrow keys move the choice (and focus), as the radiogroup pattern expects.

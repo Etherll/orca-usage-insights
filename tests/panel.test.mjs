@@ -138,12 +138,14 @@ async function mountPanel(makeReport = (input) => sampleReport(input.range, inpu
   const orca = { plugin: { request: async (name, input) => { if (name.startsWith('prices.')) return null; calls.push(JSON.parse(JSON.stringify({ name, input }))); return makeReport(input) }, on(name, handler) { pluginEvents[name] = handler } }, on() {}, settings }
   const viewport = { innerWidth: 320, innerHeight: 600 }
   const events = {}
+  const documentEvents = {}
+  document.addEventListener = (name, handler) => { documentEvents[name] = handler }
   vm.runInContext(script, vm.createContext({ document, orca, window: viewport, addEventListener: (name, handler) => { events[name] = handler }, console, Date, Intl, JSON, Math, setTimeout, clearTimeout }))
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
   await settle()
   const get = (id) => els.get(id)
   const click = (id, dataset) => get(id).listeners.click({ target: { closest: () => ({ dataset }) } })
-  return { calls, get, click, settle, viewport, events, pluginEvents }
+  return { calls, get, click, settle, viewport, events, pluginEvents, documentEvents, document }
 }
 
 test('custom dates validate before requesting, allow one local day, and presets discard dates', async () => {
@@ -537,4 +539,24 @@ test('the token and cost tiles show the change from the period before', async ()
   assert.match(await tiles({ omitted }), /without Claude Code on devbox/)
   assert.match(await tiles({ omitted, comparable: false }), /no full earlier period to compare/)
   assert.doesNotMatch(await tiles(null), /vs the|earlier period/)
+})
+
+test('scrolling a focused comparison tile into view keeps its tooltip until dismissal', async () => {
+  const { get, events, documentEvents, document } = await mountPanel()
+  const tip = get('tip')
+  const tile = {
+    closest: () => tile,
+    getAttribute: () => JSON.stringify({ title: 'Compared with yesterday', rows: [['Before', '100']] }),
+    getBoundingClientRect: () => ({ left: 10, width: 120, top: 300, bottom: 400 }),
+  }
+  document.activeElement = tile
+  documentEvents.focusin({ target: tile })
+  events.scroll()
+  assert.equal(tip.hidden, false)
+  documentEvents.keydown({ key: 'Escape' })
+  events.scroll()
+  assert.equal(tip.hidden, true)
+  documentEvents.pointermove({ target: tile, clientX: 24, clientY: 310 })
+  events.scroll()
+  assert.equal(tip.hidden, true)
 })
