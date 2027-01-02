@@ -1195,6 +1195,31 @@ test('a non-usage append updates which finished transcript copy is newest', asyn
   assert.equal(await input(createAntigravitySource(opts)), 999);
 });
 
+test('a renamed transcript link shares the resolved session UUID with its backup', async (t) => {
+  const home = await temp(t);
+  const sid = 'a3333333-4444-4555-8666-777777777777';
+  const file = await writeTranscript(path.join(home, 'brain', sid, '.system_generated', 'logs'));
+  const alias = path.join(home, 'exports');
+  const backup = path.join(home, 'backup');
+  await fsp.mkdir(alias);
+  await fsp.mkdir(backup);
+  try {
+    await fsp.symlink(file, path.join(alias, 'export.jsonl'), 'file');
+  } catch (error) {
+    if (error.code === 'EPERM') return t.skip('file symlinks unavailable');
+    throw error;
+  }
+  await fsp.copyFile(file, path.join(backup, sid + '.jsonl'));
+  const opts = { home, env: {}, threads: 0, cacheFile: path.join(home, 'cache.json') };
+  for (const antigravity of [[alias, backup], [backup, alias]]) {
+    const scanner = createScanner(opts);
+    scanner.setExtraRoots({ antigravity });
+    const result = await scanner.scan();
+    assert.deepEqual(result.records.toRecords().map((row) => [row.sessionId, row.input]), [[sid, 100]]);
+    await scanner.flush();
+  }
+});
+
 test('completed steps win across transcript copies in either order and after restart', async (t) => {
   const home = await temp(t);
   const dirs = ['a', 'b'].map((name) => path.join(home, name));

@@ -259,7 +259,8 @@ export function createAntigravitySource({
         // Fallback (or primary when no DB exists): local transcript.jsonl.
         if (!chosenEntry && trPath) {
           if (!trDenied && !refreshed.has(trPath)) {
-            const sessionId = session.sessionId || sessionIdFromPath(p, trPath);
+            const resolved = sessionIdFromPath(p, trPath);
+            const sessionId = UUID_RE.test(resolved) ? resolved : session.sessionId || resolved;
             const fileKey = UUID_RE.test(sessionId) ? undefined : trPath;
             refreshed.set(trPath, await refreshTranscript(trPath, { sessionId, fileKey }));
           }
@@ -430,7 +431,8 @@ export function createAntigravitySource({
       return { status: 'missing', changed };
     }
     const fileId = inodeOf(stat);
-    const prior = entry && entry.fileId === fileId && entry.ctx.fileKey === ctx.fileKey ? {
+    const sameIdentity = entry && entry.ctx.fileKey === ctx.fileKey && (ctx.fileKey || entry.ctx.sessionId === ctx.sessionId);
+    const prior = sameIdentity && entry.fileId === fileId ? {
       key: entry.key,
       offset: entry.offset,
       consumer: entry.parser,
