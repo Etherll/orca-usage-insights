@@ -14,6 +14,7 @@ export const CODEX_MARKERS = ['token_count', 'turn_context', 'session_meta'];
 // assistant and tool result messages, compaction and branch summaries, and `usage` entries.
 export const PI_MARKERS = ['"type":"session"', '"usage":{'];
 // Antigravity transcript.jsonl writes token counts directly on PLANNER_RESPONSE and CHECKPOINT lines.
+export const ANTIGRAVITY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const ANTIGRAVITY_TRANSCRIPT_MARKERS = ['"input_tokens"', '"output_tokens"', '"cache_read_tokens"', '"cache_write_tokens"', '"cache_creation_input_tokens"'];
 const TOTAL_KEYS = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 const MIN_YEAR = 2020;
@@ -319,6 +320,7 @@ export function createAntigravityTranscriptParser(ctx, state, { names } = {}) {
   const table = restoreTable(state, names);
   const parse = timestampParser();
   const inRange = yearCheck();
+  const running = new Set(Array.isArray(state?.running) ? state.running : []);
   let rowOf = null;
   const add = (obj) => {
     if (!isObject(obj)) return;
@@ -334,8 +336,9 @@ export function createAntigravityTranscriptParser(ctx, state, { names } = {}) {
     const cwd = rawCwd(obj.cwd) || rawCwd(defaultCwd);
     const recordProject = lastSegment(cwd) || project;
     const explicit = nonEmptyString(obj.session_id) ?? nonEmptyString(obj.sessionId) ?? nonEmptyString(obj.cascade_id);
-    const recordSession = explicit ?? sessionId;
-    const identity = explicit ?? ctx?.fileKey ?? sessionId;
+    const rawSession = explicit ?? sessionId;
+    const recordSession = ANTIGRAVITY_UUID.test(rawSession) ? rawSession.toLowerCase() : rawSession;
+    const identity = explicit ? recordSession : ctx?.fileKey ?? recordSession;
     const step = Number.isInteger(obj.step_index) && obj.step_index >= 0 ? obj.step_index : null;
     const key = step === null ? null : identity ? `antigravity-step:${identity}:${step}` : `antigravity-step::${step}:${ms}`;
     if (key === null) {
@@ -344,6 +347,10 @@ export function createAntigravityTranscriptParser(ctx, state, { names } = {}) {
     }
     if (rowOf === null) rowOf = keyRows(table);
     const at = rowOf.get(key);
+    if (obj.status === 'RUNNING') {
+      if (at !== undefined && !running.has(key)) return;
+      running.add(key);
+    } else running.delete(key);
     if (at === undefined) rowOf.set(key, table.push(key, ms, 'antigravity', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, 0));
     else table.replace(at, ms, 'antigravity', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, 0);
   };
@@ -358,7 +365,8 @@ export function createAntigravityTranscriptParser(ctx, state, { names } = {}) {
     pushObject: add,
     table: () => table,
     records: () => table.toRecords(),
-    state: ({ binary = false } = {}) => ({ table: encodeTable(table, { binary }) }),
+    running,
+    state: ({ binary = false } = {}) => ({ running: [...running], table: encodeTable(table, { binary }) }),
   };
 }
 

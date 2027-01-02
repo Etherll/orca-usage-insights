@@ -999,3 +999,72 @@ test('extra roots discover linked session and app-data children without counting
   assert.equal((await source.scan({ extra: [brain] })).sources.length, 2);
   assert.equal((await source.scan({ extra: [direct, brain] })).sources.length, 2);
 });
+
+test('completed steps win across transcript copies in either order and after restart', async (t) => {
+  const home = await temp(t);
+  const dirs = ['a', 'b'].map((name) => path.join(home, name));
+  const sid = 'a3333333-4444-4555-8666-777777777777';
+  const line = (step_index, status, input_tokens) => transcriptLine({ session_id: sid, step_index, status, input_tokens }) + '\n';
+  for (const dir of dirs) await fsp.mkdir(dir);
+  const file = (dir) => path.join(dir, 'export.jsonl');
+  await fsp.writeFile(file(dirs[0]), line(1, 'RUNNING', 100) + line(2, 'DONE', 222));
+  await fsp.writeFile(file(dirs[1]), line(1, 'RUNNING', 100) + line(2, 'RUNNING', 200));
+  const opts = { home, env: {}, threads: 0, cacheFile: path.join(home, 'cache.json') };
+  const inputs = async (scanner, antigravity) => {
+    scanner.setExtraRoots({ antigravity });
+    return (await scanner.scan({ force: true })).records.toRecords().map((r) => r.input).sort();
+  };
+  const scanner = createScanner(opts);
+  assert.deepEqual(await inputs(scanner, dirs), [100, 222]);
+  await fsp.appendFile(file(dirs[1]), line(1, 'DONE', 999));
+  assert.deepEqual(await inputs(scanner, dirs), [222, 999]);
+  assert.deepEqual(await inputs(scanner, [...dirs].reverse()), [222, 999]);
+  await scanner.flush();
+  assert.deepEqual(await inputs(createScanner(opts), dirs), [222, 999]);
+});
+
+test('transcript step identity ignores UUID case', () => {
+  const sid = 'a3333333-4444-4555-8666-777777777777';
+  const rows = parseAntigravityTranscript([sid, sid.toUpperCase()].map((session_id) => transcriptLine({ session_id })).join('\n'));
+  assert.equal(rows.length, 1);
+});
+
+test('an overlapping refresh also replaces the snapshot of a root that cannot list', async (t) => {
+  const home = await temp(t);
+  const root = path.join(home, 'agy-sessions');
+  const session = path.join(root, 'hash', 'brain', 'one');
+  const file = await writeTranscript(path.join(session, '.system_generated', 'logs'));
+  let blocked = false;
+  const fs = { ...fsp, async readdir(dir, options) {
+    if (blocked && dir === root) throw Object.assign(new Error('busy'), { code: 'EIO' });
+    return fsp.readdir(dir, options);
+  } };
+  const source = createAntigravitySource({ home, env: { ORCA_USER_DATA_PATH: home }, fs });
+  const inputs = async (extra) => (await source.scan({ extra })).sources.map((s) => s.table.input[0]);
+  assert.deepEqual(await inputs([]), [100]);
+  blocked = true;
+  await fsp.writeFile(file, transcriptLine({ input_tokens: 999 }) + '\n');
+  await bumpMtime(file);
+  assert.deepEqual(await inputs([session]), [999]);
+  assert.deepEqual(await inputs([]), [999]);
+});
+
+test('an unreadable copy retains its unique steps alongside a live export', async (t) => {
+  const home = await temp(t);
+  const dirs = ['a', 'b'].map((name) => path.join(home, name));
+  const sid = 'a3333333-4444-4555-8666-777777777777';
+  let blocked = false;
+  const fs = { ...fsp, async readdir(dir, options) {
+    if (blocked && dir === dirs[1]) throw Object.assign(new Error('busy'), { code: 'EIO' });
+    return fsp.readdir(dir, options);
+  } };
+  for (const [i, dir] of dirs.entries()) {
+    await fsp.mkdir(dir);
+    await fsp.writeFile(path.join(dir, 'export.jsonl'), transcriptLine({ session_id: sid, step_index: i }) + '\n');
+  }
+  const source = createAntigravitySource({ home, env: {}, fs });
+  const count = async () => (await source.scan({ extra: dirs })).sources.reduce((n, src) => n + src.table.length, 0);
+  assert.equal(await count(), 2);
+  blocked = true;
+  assert.equal(await count(), 2);
+});
