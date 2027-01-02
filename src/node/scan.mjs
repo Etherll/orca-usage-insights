@@ -10,6 +10,7 @@ import { NameDict } from '../core/table.mjs';
 import { PROVIDERS } from '../core/providers.mjs';
 import { MARKER_BYTES, createRecordsConsumer, markedLines } from './lines.mjs';
 import { createAntigravitySource } from './antigravity-source.mjs';
+import { createFolderCounter } from './folder-counts.mjs';
 import { createOpencodeSource } from './opencode-source.mjs';
 import { createParsePool } from './parse-pool.mjs';
 import { pathFor, rootSpecs } from './paths.mjs';
@@ -68,7 +69,7 @@ export function createScanner({
   let dirty = false;
   const touched = new Set(); // paths read or dropped since the last save
   const oversized = new Map(); // path -> key of a compressed file that decompressed past the cap
-  const folderMemo = new Map(); // root id -> its last counts, see folderCounts
+  let beginFolderScan = createFolderCounter();
   const journalFile = cacheFile ? `${cacheFile}.journal` : null;
   let baseGen = null; // gen of the cache file the journal extends; null: the next save rewrites it
   let journalBytes = 0;
@@ -127,6 +128,7 @@ export function createScanner({
   // not reloaded, and the next save replaces it.
   function reset() {
     generation++;
+    beginFolderScan = createFolderCounter();
     files = new Map();
     opencode.reset();
     antigravity.reset();
@@ -189,11 +191,12 @@ export function createScanner({
     // Each root counts every file it reaches, shared ones included, and the cached files under a dir of it
     // that failed to list.
     const tables = new Map(sources.map(({ id, table }) => [id, table]));
+    const folderCounts = beginFolderScan();
     const statuses = folders.map((folder) => {
       const paths = new Set(folder.paths);
       const failed = run.failed.filter((dir) => folder.dirs.includes(dir) || underAny(folder.dirs, dir, p.sep));
       if (failed.length > 0) for (const path of tables.keys()) if (underAny(failed, path, p.sep)) paths.add(path);
-      const { rows, latest } = folderCounts(folder, [...paths].map((path) => tables.get(path)).filter(Boolean));
+      const { rows, latest } = folderCounts([...paths].map((path) => tables.get(path)).filter(Boolean));
       return publicFolder({ ...folder, files: folder.paths.size, records: rows, latestRecordAt: latest > -Infinity ? new Date(latest).toISOString() : null });
     });
     statuses.push(publicFolder(opencodeRun.folder));
@@ -208,33 +211,6 @@ export function createScanner({
       folders: statuses,
       skipped: run.skipped,
     };
-  }
-
-  // Turns (rows with the same key count once) and the newest timestamp across a root's files. Kept per root
-  // while its tables are unchanged, so a quiet poll costs one comparison per file.
-  function folderCounts(folder, list) {
-    const id = `${folder.kind}\u0000${folder.source}\u0000${folder.path}`;
-    const memo = folderMemo.get(id);
-    if (memo && memo.list.length === list.length && memo.list.every((table, i) => table === list[i] && memo.versions[i] === table.version && memo.lengths[i] === table.length)) {
-      return memo.counts;
-    }
-    const keys = new Set();
-    let rows = 0;
-    let latest = -Infinity;
-    for (const table of list) {
-      for (let i = 0; i < table.length; i++) {
-        const key = table.keys[i];
-        if (key !== undefined) {
-          if (keys.has(key)) continue;
-          keys.add(key);
-        }
-        rows++;
-        if (table.ms[i] > latest) latest = table.ms[i];
-      }
-    }
-    const counts = { rows, latest };
-    folderMemo.set(id, { list, versions: list.map((t) => t.version), lengths: list.map((t) => t.length), counts });
-    return counts;
   }
 
   async function refreshFile(run, file, stat) {
