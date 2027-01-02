@@ -828,6 +828,8 @@ sqliteTest('a renamed export yields to its declared conversation DB without losi
   assert.deepEqual(await inputs(), [111]);
   await fsp.appendFile(file, transcriptLine({ session_id: other, input_tokens: 222 }) + '\n');
   assert.deepEqual(await inputs(), [111, 222]);
+  await fsp.rename(file, path.join(home, sid + '.jsonl'));
+  assert.deepEqual(await inputs(), [111, 222]);
   await fsp.unlink(db);
   assert.deepEqual(await inputs(), [1000, 222]);
 });
@@ -850,6 +852,59 @@ test('a failed extra brain transcript stat retains its rows across restart until
   assert.equal(failed.errors, 1);
   assert.equal(failed.sources.length, 1);
   assert.equal(failed.folders.find((f) => f.path === brain).state, 'warning');
+  await source.flush();
+  const restarted = createAntigravitySource(opts);
+  assert.equal((await restarted.scan({ extra })).sources.length, 1);
+  blocked = false;
+  await fsp.unlink(file);
+  assert.equal((await restarted.scan({ extra })).sources.length, 0);
+});
+
+test('a failed tail data read survives restart and retries the complete transcript', async (t) => {
+  const home = await temp(t);
+  const file = await writeTranscript(home);
+  let blocked = false;
+  const fs = { ...fsp, async open(...args) {
+    const handle = await fsp.open(...args);
+    const read = handle.read.bind(handle);
+    handle.read = async (...params) => {
+      if (blocked && params[2] !== 1) throw Object.assign(new Error('busy'), { code: 'EIO' });
+      return read(...params);
+    };
+    return handle;
+  } };
+  const opts = { home, env: {}, fs, cacheFile: path.join(home, 'cache.json') };
+  const extra = [home];
+  const source = createAntigravitySource(opts);
+  await source.scan({ extra });
+  await fsp.appendFile(file, transcriptLine({ step_index: 2 }) + '\n');
+  blocked = true;
+  assert.equal((await source.scan({ extra })).sources[0]?.table.length, 1);
+  await source.flush();
+  const restarted = createAntigravitySource(opts);
+  assert.equal((await restarted.scan({ extra })).sources[0]?.table.length, 1);
+  blocked = false;
+  assert.equal((await restarted.scan({ extra })).sources[0]?.table.length, 2);
+});
+
+test('an unreadable extra root keeps direct files even if layout probes also fail', async (t) => {
+  const home = await temp(t);
+  const dir = path.join(home, 'exports');
+  const file = await writeTranscript(dir);
+  let blocked = false;
+  const deny = () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); };
+  const fs = { ...fsp,
+    stat: async (name) => blocked && name.startsWith(dir + path.sep) ? deny() : fsp.stat(name),
+    readdir: async (name, opts) => blocked && name === dir ? deny() : fsp.readdir(name, opts),
+  };
+  const opts = { home, env: {}, fs, cacheFile: path.join(home, 'cache.json') };
+  const extra = [dir];
+  const source = createAntigravitySource(opts);
+  await source.scan({ extra });
+  blocked = true;
+  const failed = await source.scan({ extra });
+  assert.equal(failed.errors, 1);
+  assert.equal(failed.sources.length, 1);
   await source.flush();
   const restarted = createAntigravitySource(opts);
   assert.equal((await restarted.scan({ extra })).sources.length, 1);

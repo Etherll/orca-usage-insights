@@ -91,7 +91,7 @@ export function createAntigravitySource({
         const declared = part.length ? part.nameAt('sessionId', 0) : null;
         const session = UUID_RE.test(declared) ? declared : fileSession;
         const partId = part === table ? id : id + '\u0000' + declared;
-        const key = UUID_RE.test(session) ? session.toLowerCase() : partId;
+        const key = UUID_RE.test(session) ? session.toLowerCase() : partId.replace(/\.(jsonl|db)$/i, '');
         if (!selected.has(key) || selected.get(key).rank < rank) {
           selected.set(key, { id, rank, src: { id: partId, table: part } });
         }
@@ -447,7 +447,7 @@ export function createAntigravitySource({
     }
     if (isObject(raw.transcripts)) {
       for (const [path, e] of Object.entries(raw.transcripts)) {
-        if (!isObject(e) || typeof e.key !== 'string' || !Number.isSafeInteger(e.offset) || e.offset < 0 || !isObject(e.table)) continue;
+        if (!isObject(e) || (e.key !== null && typeof e.key !== 'string') || !Number.isSafeInteger(e.offset) || e.offset < 0 || !isObject(e.table)) continue;
         let parser;
         try {
           parser = createAntigravityTranscriptParser(isObject(e.ctx) ? e.ctx : {}, { table: e.table }, { names });
@@ -735,7 +735,8 @@ async function listRootSessions({ fs, p, root }) {
     entries = await fs.readdir(root.base, { withFileTypes: true });
   } catch (error) {
     noteErr(error);
-    return { sessions, listError, failedDirs };
+    // Failure to list the root supersedes any narrower probe failures.
+    return { sessions, listError, failedDirs: [] };
   }
   entries.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -754,7 +755,8 @@ async function listRootSessions({ fs, p, root }) {
       if (DB_FILE.test(entry.name) && !SUMMARY_DB.test(entry.name)) {
         upsert(root.base, entry.name.replace(DB_FILE, ''), { dbPath: full });
       } else if (JSONL_FILE.test(entry.name)) {
-        upsert(root.base, sessionIdFromPath(p, full), { transcriptPath: full });
+        // A standalone export may contain other conversations alongside its namesake DB.
+        sessions.push({ sessionId: sessionIdFromPath(p, full), transcriptPath: full });
       }
     } else if (entry.isDirectory()) {
       // Could be a `brain/` folder (`<uuid>/.system_generated/logs/transcript.jsonl`)
