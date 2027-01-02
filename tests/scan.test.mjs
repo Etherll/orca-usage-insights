@@ -1041,11 +1041,48 @@ test('multiple managed Claude profiles symlinked to the default projects are vis
   await fsp.writeFile(fx.file('a.jsonl'), lines(claudeLine({ id: 'm1' })));
   const rec = recordingFs();
   const scanner = createScanner({ env: { ...fx.env, ORCA_USER_DATA_PATH: data }, home: fx.base, fs: rec.fs, threads: 0 });
-  const result = await scanner.scan();
-  assert.equal(result.files, 1);
-  assert.equal(result.records.length, 1);
+  function check(result, count, timestamp) {
+    assert.equal(result.files, 1);
+    assert.equal(result.records.length, count);
+    for (const root of [fx.claude, ...roots]) {
+      const folder = result.folders.find((f) => f.path === root);
+      assert.deepEqual([folder.state, folder.files, folder.records, folder.latestRecordAt], ['ok', 1, count, timestamp]);
+    }
+  }
+  check(await scanner.scan(), 1, T);
   assert.equal(rec.log.opened.length, 1);
-  for (const root of roots) assert.equal(result.folders.find((f) => f.path === root).records, 1);
+  rec.log.clear();
+  check(await scanner.scan({ force: true }), 1, T);
+  assert.equal(rec.log.opened.length, 0);
+
+  const later = '2026-10-01T11:00:00.000Z';
+  await fsp.appendFile(fx.file('a.jsonl'), lines(claudeLine({ id: 'm2', ts: later })));
+  check(await scanner.scan({ force: true }), 2, later);
+  assert.equal(rec.log.opened.length, 1);
+});
+
+test('Codex homes sharing sessions count a private archive only in its own home', async (t) => {
+  const fx = await fixture(t);
+  const data = path.join(fx.base, 'orca');
+  const account = path.join(data, 'codex-accounts', 'one', 'home');
+  const archive = path.join(account, 'archived_sessions');
+  await fsp.mkdir(archive, { recursive: true });
+  await fsp.symlink(path.join(fx.codex, 'sessions'), path.join(account, 'sessions'), 'dir');
+  await fsp.writeFile(path.join(fx.codex, 'sessions', 'shared.jsonl'), lines(codexUsage(2)));
+  const later = '2026-10-01T11:00:00.000Z';
+  const usage = { ...JSON.parse(codexUsage(3)), timestamp: later };
+  await fsp.writeFile(path.join(archive, 'private.jsonl'), lines(JSON.stringify(usage)));
+
+  const scanner = createScanner({ env: { ...fx.env, ORCA_USER_DATA_PATH: data }, home: fx.base, threads: 0 });
+  for (const force of [false, true]) {
+    const result = await scanner.scan({ force });
+    assert.equal(result.files, 2);
+    assert.equal(result.records.length, 2);
+    for (const [root, count, timestamp] of [[fx.codex, 1, T], [account, 2, later]]) {
+      const folder = result.folders.find((f) => f.path === root);
+      assert.deepEqual([folder.state, folder.files, folder.records, folder.latestRecordAt], ['ok', count, count, timestamp]);
+    }
+  }
 });
 
 test('inode zero uses path identity and does not collapse unrelated files', async (t) => {
