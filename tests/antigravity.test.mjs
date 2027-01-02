@@ -13,6 +13,7 @@ import {
   readAntigravityDb,
 } from '../src/node/antigravity-db.mjs';
 import { createAntigravitySource } from '../src/node/antigravity-source.mjs';
+import { tableCosts } from '../src/core/pricing.mjs';
 import { createScanner } from '../src/node/scan.mjs';
 import { createAntigravityParser } from '../src/core/records.mjs';
 import { createSshSource } from '../src/node/ssh-source.mjs';
@@ -340,6 +341,7 @@ sqliteTest('createAntigravitySource and createScanner cache across restarts and 
   assert.equal(recs1.length, 1);
   assert.equal(recs1[0].provider, 'antigravity');
   assert.equal(recs1[0].input, 400);
+  assert.equal(tableCosts(run1.records).costs[0], (400 * 3 + 80 * 15 + 10_000 * 0.15) / 1e6);
   const agFolder = run1.folders.find((f) => f.kind === 'antigravity');
   assert.equal(agFolder?.state, 'ok');
   assert.equal(agFolder?.records, 1);

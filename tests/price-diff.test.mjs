@@ -254,3 +254,17 @@ test('a catalog tier no source lists any more gets a removal row, never pre-tick
   const tiered = [{ ...plain[0], tiers: [{ above: 200000, input: 8, output: 30, cacheRead: 0.4, cacheWrite: { '5m': 10 } }] }];
   assert.equal(rowOf(diffCatalog(withTier, { litellm: source(tiered), modelsdev: source(plain) }, ['claude-opus-5-5']).rows, 'claude-opus-5-5.tier.200000'), undefined);
 });
+
+test('Sync prices finds Google cache write changes for Antigravity Hydrogen High', () => {
+  const id = 'gemini-4-hydrogen';
+  const feed = (extra) => parseModelsDev({
+    google: { models: { [id]: { cost: { input: 1.5, output: 7.5, cache_read: 0.075, ...extra } } } },
+  });
+  const current = buildCatalog(feed({}).entries);
+  assert.equal(current.entries.get(id).provider, 'google');
+  const { rows } = diffCatalog(current, { modelsdev: feed({ cache_write: 1.875 }) }, [id + '-tiered-high']);
+  const write = rows.find((row) => row.field === 'cacheWrite.default');
+  assert.equal(write.model, id);
+  assert.equal(write.current, 0);
+  assert.equal(write.modelsdev, 1.875);
+});

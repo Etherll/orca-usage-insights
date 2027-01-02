@@ -540,3 +540,26 @@ test('without a fetch function each source fails with a reason', async () => {
   const result = await priceBook.sync([OPUS]);
   assert.deepEqual(result.sources.map((source) => source.error), ['fetch is not available', 'fetch is not available']);
 });
+
+test('a partial sync after a bundle upgrade does not revive expired overlay fields', async () => {
+  const id = 'gpt-5.6';
+  const old = { v: 1, appliedAt: '2026-12-01T00:00:00Z', entries: { [id]: { asOf: '2026-12-01', input: 4 } } };
+  const { priceBook } = book({
+    bundled: [{ id, provider: 'openai', asOf: '2027-01-02', input: 5, output: 30, cacheRead: 0.5, cacheWrite: { default: 6.25 }, source: 'litellm' }],
+    now: () => new Date('2027-01-03T12:00:00Z'),
+    files: { [OVERLAY]: JSON.stringify(old) },
+    replies: sources({ modelsdev: ok({ openai: { models: { [id]: { cost: { input: 5, output: 31, cache_read: 0.5, cache_write: 6.25 } } } } }) }),
+  });
+  const entry = async () => (await priceBook.catalog()).entries.get(id);
+  assert.equal((await entry()).input, 5);
+  const { diffId } = await priceBook.sync([id]);
+  const keys = [id + '.output'];
+  const preview = await priceBook.preview(diffId, keys);
+  assert.equal(preview.entries.get(id).input, 5);
+  await priceBook.apply(diffId, keys);
+  assert.equal((await entry()).input, 5);
+  assert.equal((await entry()).output, 31);
+  await priceBook.undo();
+  assert.equal((await entry()).input, 5);
+  assert.equal((await entry()).output, 30);
+});

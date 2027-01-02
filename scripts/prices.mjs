@@ -1,13 +1,12 @@
 // Regenerates src/core/catalog-data.mjs, the bundled price table, from a LiteLLM price snapshot and,
-// optionally, a models.dev snapshot for the OpenCode channels.
+// optionally, a models.dev snapshot for OpenCode, Mistral and Google.
 // Usage: node scripts/prices.mjs <litellm.json> [modelsdev.json] [--write]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bundledSubset, inBundleScope, parseLiteLLM, parseModelsDev, today } from '../src/core/price-sources.mjs'
 
-// Models.dev providers whose entries are bundled: the OpenCode channels and Mistral, which is where Pi's
-// model ids (zai-glm-5-3, mistral-large-4, ...) are priced.
-const BUNDLED_PROVIDERS = ['opencode', 'opencode-go', 'mistral']
+// models.dev supplies channel rates, Pi’s Mistral models and Antigravity’s Gemini models.
+const BUNDLED_PROVIDERS = ['opencode', 'opencode-go', 'mistral', 'google']
 const OUT = fileURLToPath(new URL('../src/core/catalog-data.mjs', import.meta.url))
 const args = process.argv.slice(2)
 const files = args.filter((arg) => !arg.startsWith('--'))
@@ -28,9 +27,18 @@ for (const e of skipped) console.error(`skipped ${e.id}: ${e.reason}`)
 const dev = files[1]
   ? parseModelsDev(JSON.parse(readFileSync(files[1], 'utf8')), { asOf, providers: BUNDLED_PROVIDERS })
   : { entries: [], errors: [] }
-if (!files[1]) console.error('no models.dev file: OpenCode prices will not be bundled')
+if (!files[1]) console.error('no models.dev file: OpenCode, Mistral and Google prices will not be bundled')
 
-const bundled = [...bundledSubset(lite.entries), ...dev.entries].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+// Keep the last known prices for retired models.dev models so historical turns remain priced.
+const retired = []
+if (files[1] && existsSync(OUT)) {
+  const { BUNDLED } = await import('../src/core/catalog-data.mjs')
+  const listed = new Set([...dev.entries, ...dev.errors].map((e) => e.id))
+  for (const entry of BUNDLED) {
+    if (BUNDLED_PROVIDERS.includes(entry.provider) && !listed.has(entry.id)) retired.push(entry)
+  }
+}
+const bundled = [...bundledSubset(lite.entries), ...dev.entries, ...retired].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 const next = render(bundled)
 if (write) {
   writeFileSync(OUT, next)

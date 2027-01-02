@@ -3,14 +3,14 @@
 
 import { PROMPT_BANDS } from './bands.mjs';
 
-const PROVIDERS = ['anthropic', 'openai', 'opencode', 'opencode-go', 'mistral'];
+const PROVIDERS = ['anthropic', 'openai', 'opencode', 'opencode-go', 'mistral', 'google'];
 // OpenCode prices depend on the channel (Console or Go) and share model ids, so their catalog ids are
 // qualified. A channel rate that is not listed means no charge.
 const CHANNELS = new Set(['opencode', 'opencode-go']);
 // Vendors that bill no cache write, so models.dev lists no cache_write rate for them: a missing write is 0,
 // not an incomplete entry. A missing cache read rate is still unknown.
-const FREE_WRITES = new Set(['mistral']);
-const PREFIX = /^(anthropic\/|openai\/|us\.anthropic\.|eu\.anthropic\.|anthropic\.)/;
+const FREE_WRITES = new Set(['mistral', 'google']);
+const PREFIX = /^(google\/|anthropic\/|openai\/|us\.anthropic\.|eu\.anthropic\.|anthropic\.)/;
 const SUFFIX = /(\[1m\]|-v\d+:\d+|@\d{8}|-\d{8})$/;
 const DATED = /^(.*)-\d{8}$/;
 const TIER = /^(.*)_above_(\d+)k_tokens$/;
@@ -34,7 +34,8 @@ export function normalizeModelId(id) {
   let s = String(id).toLowerCase().replace(PREFIX, '');
   let stripped;
   while ((stripped = s.replace(SUFFIX, '')) !== s) s = stripped;
-  return s;
+  // Antigravity records the thinking level as part of the model id.
+  return s.replace(/^(gemini-4-hydrogen)-tiered-high$/, '$1');
 }
 
 export function today(now = new Date()) {
@@ -75,7 +76,7 @@ export function parseLiteLLM(json, { ids, asOf = today(), source = 'litellm' } =
 
 // The 1-hour write rate is not in models.dev, so anthropic entries get a `5m` write only.
 // A missing rate that means "no charge" instead of "unknown" is 0: both cache rates for OpenCode (whose ids
-// are also qualified by channel), the cache write for Mistral.
+// are also qualified by channel), the cache write for Mistral and Google.
 export function parseModelsDev(json, { ids, asOf = today(), source = 'manual', providers = PROVIDERS } = {}) {
   const wanted = wantedSet(ids);
   const entries = [];

@@ -8,6 +8,12 @@ const KINDS = ['input', 'output', 'cacheRead', 'cacheWrite'];
 
 // [model, [input, output, cacheRead, cacheWrite] USD per 1M] at base rates; cacheWrite is the 5-minute rate.
 const CASES = [
+  ['gemini-4-neon', [3, 15, 0.15, 0]],
+  ['gemini-4-hydrogen-tiered-high', [1.5, 7.5, 0.075, 0]],
+  ['google/gemini-4-carbon', [4, 20, 0.2, 0]],
+  ['gemini-helium', [1.5, 7.5, 0.075, 0]],
+  ['claude-opus-5-6', [4, 20, 0.2, 5]],
+  ['claude-sonnet-5-6', [2, 10, 0.1, 2.5]],
   ['claude-fable-5-1', [10, 50, 0.25, 12.5]],
   ['claude-mythos-5-1-20261001', [10, 50, 0.25, 12.5]],
   ['claude-fable-5', [10, 50, 1, 12.5]],
@@ -25,6 +31,8 @@ const CASES = [
 ];
 
 const OLD_IDS = [
+  ['gemini-4-hydrogen-tiered-high', 'gemini-4-hydrogen'],
+  ['gemini-4-hydrogen-unknown', null],
   ['claude-fable-5-1', 'claude-fable-5-1'],
   ['claude-mythos-5-1-20261001', 'claude-mythos-5-1'],
   ['claude-fable-5', 'claude-fable-5'],
@@ -90,10 +98,17 @@ test('a record without cacheWrite1h prices every cache write at the 5-minute rat
   assert.ok(Math.abs(cost - 5) < 1e-9, String(cost));
 });
 
+test('GPT-6.3 Astra applies long rates to the entire prompt above 272k', () => {
+  const record = { model: 'gpt-6.3-astra', input: 270_000, cacheRead: 1000, cacheWrite: 1000, output: 500 };
+  assert.equal(estimateCostUsd(record), (270_000 * 8 + 1000 * 0.4 + 1000 * 10 + 500 * 40) / 1e6);
+  record.input++;
+  assert.equal(estimateCostUsd(record), (270_001 * 16 + 1000 * 0.8 + 1000 * 20 + 500 * 60) / 1e6);
+});
+
 test('OpenAI cache writes use the default rate, and a tier applies from 272k', () => {
-  assert.ok(Math.abs(estimateCostUsd({ model: 'gpt-5.6', input: 0, output: 0, cacheRead: 0, cacheWrite: 100_000 }) - 0.5) < 1e-9);
+  assert.ok(Math.abs(estimateCostUsd({ model: 'gpt-5.6', input: 0, output: 0, cacheRead: 0, cacheWrite: 100_000 }) - 0.625) < 1e-9);
   const tier = { model: 'gpt-5.6', input: 300_000, output: 0, cacheRead: 0, cacheWrite: 0 };
-  assert.ok(Math.abs(estimateCostUsd(tier) - 2.4) < 1e-9, String(estimateCostUsd(tier)));
+  assert.ok(Math.abs(estimateCostUsd(tier) - 3) < 1e-9, String(estimateCostUsd(tier)));
 });
 
 test('a model with no cache-write rates is unpriced when it has cache writes', () => {

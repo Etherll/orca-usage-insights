@@ -32,6 +32,8 @@ export function createPriceBook({
   timeoutMs = 20_000,
   maxBytes = 16 << 20,
 } = {}) {
+  // Use the bundle date, since a user override can change the effective catalog date.
+  const bundledEntries = buildCatalog(bundled).entries;
   let overlayState = null;
   let generation = 0; // bumps on every overlay change, so the catalog is rebuilt
   let overridesCache = null;
@@ -185,7 +187,7 @@ export function createPriceBook({
     const diff = diffFor(diffId);
     const state = await current();
     const rows = chosenRows(diff, keys, state.catalog);
-    return buildCatalog(bundled, overlayWith(state.overlay, rows, state.catalog, now()), state.overrides.data);
+    return buildCatalog(bundled, overlayWith(state.overlay, rows, state.catalog, now(), bundledEntries), state.overrides.data);
   }
 
   async function apply(diffId, keys) {
@@ -193,7 +195,7 @@ export function createPriceBook({
     const state = await current();
     const rows = chosenRows(diff, keys, state.catalog);
     const base = state.overlay;
-    const next = overlayWith(base, rows, state.catalog, now());
+    const next = overlayWith(base, rows, state.catalog, now(), bundledEntries);
     // Re-applying rows the overlay holds changes nothing, so `previous` keeps the state before the first apply.
     if (JSON.stringify(next.entries) !== JSON.stringify(base?.entries ?? {})) {
       next.previous = base
@@ -308,14 +310,16 @@ function parseFile(text, label) {
 }
 
 // Overlay entries keep the fields these rows do not set. models.dev values are recorded as 'manual'.
-function overlayWith(base, rows, catalog, at) {
+function overlayWith(base, rows, catalog, at, bundledEntries) {
   const entries = structuredClone(base?.entries ?? {});
   const sources = new Set(base?.sources ?? []);
   for (const row of rows) {
     const { model, field, value, source } = proposalOf(row);
     const current = resolveModel(model, catalog);
     const id = current?.id ?? model;
-    const patch = entries[id] ?? {};
+    // An older patch was skipped by applyOverlay. Re-dating it would restore unchecked rates.
+    const previous = entries[id];
+    const patch = previous?.asOf >= (bundledEntries.get(id)?.asOf ?? '') ? previous : {};
     setRate(patch, field, value, current);
     patch.source = source === 'litellm' || patch.source === 'litellm' ? 'litellm' : 'manual';
     patch.asOf = today(at);
