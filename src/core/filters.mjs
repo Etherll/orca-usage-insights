@@ -2,13 +2,18 @@
 
 import { RANGE_DAYS, dayKey, localDay, parseDateDay } from './query.mjs';
 import { asTable } from './table.mjs';
-import { localClock } from './time.mjs';
+import { localClock, timeZone } from './time.mjs';
 
 export { dayKey };
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
+// For small histories a fresh pass costs less than initializing the time zone lookup.
+const MIN_CACHED_ROWS = 4096;
+const unfiltered = new WeakMap();
+
+// Treat the returned columns and sets as read-only.
 // `slots` is the local hour of the week (0 is Sunday 00:00). `hostNames[id + 1]` is 'local' for no host.
 // `allProviders` and `allHosts` are before filtering; `allModels` is after every filter but `models`.
 // Rows run to today whatever the range, so streaks and the calendar see every day; the range is
@@ -17,8 +22,23 @@ const HOUR_MS = 3_600_000;
 export function selectRecords(records, { range, startDate, endDate, models, now = new Date(), providers, hosts, scope } = {}) {
   if (range !== 'all' && range !== 'custom' && !RANGE_DAYS.has(range)) throw new RangeError(`Unknown range: ${range}`);
   const table = asTable(records);
-  const { names, length } = table;
   const today = localDay(now);
+  // All ranges need the same history for streaks and the calendar. Keep one unfiltered
+  // selection per immutable snapshot, rebuilding when the local day or time zone changes.
+  const cacheable = table.frozen && table.length >= MIN_CACHED_ROWS && !providers && !hosts && !models && !scope;
+  const zone = cacheable ? timeZone() : '';
+  let selected = zone ? unfiltered.get(table) : undefined;
+  if (!selected || selected.data.today !== today || selected.zone !== zone) {
+    selected = selectRows(table, { today, providers, hosts, models, scope });
+    if (zone) unfiltered.set(table, { ...selected, zone });
+  }
+  const startDay = range === 'custom' ? parseDateDay(startDate) : range === 'all' ? selected.earliest : today - (RANGE_DAYS.get(range) - 1);
+  const endDay = range === 'custom' ? parseDateDay(endDate) : today;
+  return { ...selected.data, startDay, endDay };
+}
+
+function selectRows(table, { today, providers, hosts, models, scope }) {
+  const { names, length } = table;
   const toLocal = localClock();
 
   // Decisions per name id, made once: index id + 1, so -1 (no value) is slot 0.
@@ -91,9 +111,7 @@ export function selectRecords(records, { range, startDate, endDate, models, now 
     slots[count] = (((day + 4) % 7) + 7) % 7 * 24 + Math.floor((local - day * DAY_MS) / HOUR_MS);
     count++;
   }
-  const startDay = range === 'custom' ? parseDateDay(startDate) : range === 'all' ? earliest : today - (RANGE_DAYS.get(range) - 1);
-  const endDay = range === 'custom' ? parseDateDay(endDate) : today;
-  return { table, rows, days, slots, count, hostNames, today, startDay, endDay, allProviders, allHosts, allModels, rowProviders };
+  return { earliest, data: { table, rows, days, slots, count, hostNames, today, allProviders, allHosts, allModels, rowProviders } };
 }
 
 // At a segment boundary ('/a/b' is not under '/a/bc'). Empty cwds never match; with no scope every cwd is in.

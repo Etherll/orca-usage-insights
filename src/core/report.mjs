@@ -45,6 +45,11 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
   const sessionStride = names.length + 1;
   const { provider: providerCol, model: modelCol, project: projectCol, sessionId: sessionCol, host: hostCol } = table;
   const { input: inputCol, output: outputCol, cacheRead: readCol, cacheWrite: writeCol } = table;
+  // Adjacent turns often share all their groupings. Resolve the buckets and register the
+  // session once per run, but still price and sum each turn in its original order.
+  let group;
+  let dayBucket;
+  let bucketDay;
   for (let k = 0; k < count; k++) {
     const i = rows[k];
     const day = days[k];
@@ -54,7 +59,11 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
     const output = outputCol[i];
     const cacheRead = readCol[i];
     const cacheWrite = writeCol[i];
-    add(bucket(perDay, day), input, output, cacheRead, cacheWrite, cost);
+    if (day !== bucketDay) {
+      dayBucket = bucket(perDay, day);
+      bucketDay = day;
+    }
+    add(dayBucket, input, output, cacheRead, cacheWrite, cost);
     const side = earlier?.sideOf(i, day);
     if (side) add(side, input, output, cacheRead, cacheWrite, cost);
     if (day < startDay || day > endDay) continue;
@@ -62,9 +71,34 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
     const provider = providerCol[i];
     const model = modelCol[i];
     const sessionId = sessionCol[i];
-    const host = hostNames[hostCol[i] + 1];
+    const project = projectCol[i];
+    const hostId = hostCol[i];
+    const mark = table.role[i];
+    if (
+      !group || day !== group.day || sessionId !== group.sessionId || model !== group.model ||
+      provider !== group.provider || hostId !== group.hostId || project !== group.project || mark !== group.mark
+    ) {
+      const host = hostNames[hostId + 1];
+      getOrSet(sessionsByProvider, provider, newSet).add(sessionId);
+      getOrSet(getOrSet(sessionsByModel, model, newMap), provider, newSet).add(sessionId);
+      getOrSet(getOrSet(sessionsByHost, host, newMap), provider, newSet).add(sessionId);
+      const tokensByProvider = getOrSet(tokensByModel, model, newMap);
+      const dayRows = getOrSet(dayModels, day, newMap);
+      const detail = getOrSet(dayRows, model * sessionStride + provider + 1, () => ({ ...blank(), day, model, provider, sessions: new Set() }));
+      detail.sessions.add(provider * sessionStride + sessionId + 1);
+      group = {
+        day, sessionId, model, provider, hostId, project, mark, detail,
+        providerTokens: getOrSet(tokensByProvider, nameOf(provider), () => ({ total: 0 })),
+        byRole: roles[roleOf(i)],
+        byModel: bucket(models, model),
+        byProject: bucket(projects, project),
+        byProvider: bucket(providerBuckets, provider),
+        byHost: bucket(hostBuckets, host),
+        byProviderDay: bucket(getOrSet(perProviderDay, provider, newMap), day),
+      };
+    }
     add(totals, input, output, cacheRead, cacheWrite, cost);
-    add(roles[roleOf(i)], input, output, cacheRead, cacheWrite, cost);
+    add(group.byRole, input, output, cacheRead, cacheWrite, cost);
     if (cost === null) {
       const unpriced = getOrSet(unpricedByModel, model, () => ({ model: nameOf(model), turns: 0, tokens: 0 }));
       unpriced.turns += 1;
@@ -74,21 +108,14 @@ export function buildReport(records, { now = new Date(), providers, hosts, scope
     const entry = entries[model + 1];
     const price = entry && cacheRead > 0 ? ratesFor(entry, input, cacheRead, cacheWrite) : null;
     totals.savingsUsd += price ? (cacheRead * (price.input - price.cacheRead)) / 1e6 : 0;
-    getOrSet(sessionsByProvider, provider, newSet).add(sessionId);
-    getOrSet(getOrSet(sessionsByModel, model, newMap), provider, newSet).add(sessionId);
-    getOrSet(getOrSet(sessionsByHost, host, newMap), provider, newSet).add(sessionId);
-    const tokensByProvider = getOrSet(tokensByModel, model, newMap);
-    const providerName = nameOf(provider);
-    tokensByProvider.set(providerName, (tokensByProvider.get(providerName) ?? 0) + tokens);
+    group.providerTokens.total += tokens;
     punchCard[slots[k]] += tokens;
-    add(bucket(models, model), input, output, cacheRead, cacheWrite, cost);
-    add(bucket(projects, projectCol[i]), input, output, cacheRead, cacheWrite, cost);
-    add(bucket(providerBuckets, provider), input, output, cacheRead, cacheWrite, cost);
-    add(bucket(hostBuckets, host), input, output, cacheRead, cacheWrite, cost);
-    add(bucket(getOrSet(perProviderDay, provider, newMap), day), input, output, cacheRead, cacheWrite, cost);
-    const detail = getOrSet(getOrSet(dayModels, day, newMap), model * sessionStride + provider + 1, () => ({ ...blank(), day, model, provider, sessions: new Set() }));
-    add(detail, input, output, cacheRead, cacheWrite, cost);
-    detail.sessions.add(provider * sessionStride + sessionId + 1);
+    add(group.byModel, input, output, cacheRead, cacheWrite, cost);
+    add(group.byProject, input, output, cacheRead, cacheWrite, cost);
+    add(group.byProvider, input, output, cacheRead, cacheWrite, cost);
+    add(group.byHost, input, output, cacheRead, cacheWrite, cost);
+    add(group.byProviderDay, input, output, cacheRead, cacheWrite, cost);
+    add(group.detail, input, output, cacheRead, cacheWrite, cost);
   }
   const providerIds = new Map([...providerBuckets.keys(), ...perProviderDay.keys()].map((id) => [nameOf(id), id]));
 
@@ -379,9 +406,12 @@ export function newestAsOf(catalog) {
 // The provider with the most tokens for a model; ties go to the name sorted first.
 function topProvider(tokensByProvider) {
   let best = null;
-  for (const [provider, tokens] of tokensByProvider) {
-    const top = best === null ? -Infinity : tokensByProvider.get(best);
-    if (tokens > top || (tokens === top && provider < best)) best = provider;
+  let top = -Infinity;
+  for (const [provider, { total }] of tokensByProvider) {
+    if (total > top || (total === top && provider < best)) {
+      best = provider;
+      top = total;
+    }
   }
   return best;
 }
