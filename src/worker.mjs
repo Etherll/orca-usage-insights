@@ -9,13 +9,13 @@ import { compact } from './core/format.mjs';
 import { buildReport } from './core/report.mjs';
 import { normalizeQuery, parseDateDay } from './core/query.mjs';
 import { createRecordStore } from './core/record-store.mjs';
-import { asTable, distinctNames } from './core/table.mjs';
+import { asTable, distinctNames, tableFromRecords } from './core/table.mjs';
 import { analyzeBreakdown } from './core/breakdown/analyze.mjs';
 import { buildExplainPrompt } from './core/breakdown/explain.mjs';
 import { providerLabel } from './core/provider-names.mjs';
 import { createDigestScanner } from './node/digest-scan.mjs';
 import { zstdAvailable } from './node/zstd.mjs';
-import { cacheDir, homeDir, pathFor } from './node/paths.mjs';
+import { cacheDir, homeDir, isTurnedOff, pathFor } from './node/paths.mjs';
 import { createPriceBook } from './node/price-book.mjs';
 import { createScanner } from './node/scan.mjs';
 import { createSshSource } from './node/ssh-source.mjs';
@@ -113,7 +113,7 @@ export function startWorker(orca, scanner, {
   let pending = null;
   const inFlight = new Set();
 
-  let lastExtra = { claude: [], codex: [], pi: [], disabled: [] };
+  let lastExtra = { claude: [], codex: [], pi: [], antigravity: [], disabled: [] };
   let digestScanner = null;
   let digestJob = null;
   let lastDigests = null;
@@ -361,6 +361,7 @@ export function startWorker(orca, scanner, {
       claude: folderList(settings?.extraClaudeFolders, 'Extra Claude Code folder'),
       codex: folderList(settings?.extraCodexFolders, 'Extra Codex folder'),
       pi: folderList(settings?.extraPiFolders, 'Extra Pi folder'),
+      antigravity: folderList(settings?.extraAntigravityFolders, 'Extra Antigravity folder'),
       hosts: sshEntries(settingLines(settings?.sshHosts)),
       disabled: [...new Set(settingLines(settings?.disabledFolders).map((line) => expandHome(line, { platform, home })))],
     };
@@ -371,8 +372,8 @@ export function startWorker(orca, scanner, {
   async function toggleSource({ path, enabled }) {
     const settings = (await orca.host.call('settings.get'))?.settings ?? {};
     const lines = settingLines(settings.disabledFolders);
-    const key = (value) => (platform === 'win32' ? value.toLowerCase() : value);
-    const kept = lines.filter((line) => key(expandHome(line, { platform, home })) !== key(path));
+    const aliases = enabled ? scanner.togglePaths?.(path) ?? [path] : [path];
+    const kept = lines.filter((line) => !isTurnedOff(expandHome(line, { platform, home }), aliases, platform));
     const next = enabled ? kept : [...kept, path];
     if (next.length !== lines.length || next.some((line, i) => line !== lines[i])) {
       await orca.host.call('settings.set', { key: 'disabledFolders', value: next.join('\n') });
@@ -467,9 +468,11 @@ export function startWorker(orca, scanner, {
           const fresh = result.records !== entry.records;
           entry.records = result.records;
           entry.files = filesOf(result);
+          entry.stale = result.status?.state === 'error';
           return fresh && result.changed === true;
         },
         (error) => {
+          entry.stale = true;
           orca.log(`Usage Insights: ${host}: ${shortMessage(error)}`);
           return false;
         },
@@ -490,7 +493,7 @@ export function startWorker(orca, scanner, {
   // status bar poll (detach) never waits for SSH.
   async function gather({ force, detach, forceLocal = force }) {
     const config = await readConfig();
-    lastExtra = { claude: config.claude, codex: config.codex, pi: config.pi, disabled: config.disabled };
+    lastExtra = { claude: config.claude, codex: config.codex, pi: config.pi, antigravity: config.antigravity, disabled: config.disabled };
     scanner.setExtraRoots(lastExtra);
     reconcile(config.hosts);
     const hosts = [...sources];
@@ -553,6 +556,30 @@ export function startWorker(orca, scanner, {
     return { records: result.records, files: filesOf(result), names: result.names, changed: result.changed === true, statuses: [local, ...folders] };
   }
 
+  // SSH reads Antigravity databases. Their request keys cannot match JSONL step keys.
+  const remoteSessions = new WeakMap();
+  function databaseParts(table) {
+    const saved = remoteSessions.get(table);
+    if (saved?.version === table.version) return saved.parts;
+    const sessionAt = (i) => table.nameAt('provider', i) === 'antigravity' ? table.nameAt('sessionId', i)?.toLowerCase() : undefined;
+    const first = sessionAt(0);
+    let parts = [{ session: first, table }];
+    for (let i = 1; i < table.length; i++) {
+      if (sessionAt(i) === first) continue;
+      // A database can hold several conversations. Prefer sources independently for each.
+      const groups = new Map();
+      for (let row = 0; row < table.length; row++) {
+        const session = sessionAt(row);
+        if (!groups.has(session)) groups.set(session, []);
+        groups.get(session).push(table.recordAt(row));
+      }
+      parts = [...groups].map(([session, rows]) => ({ session, table: tableFromRecords(rows, table.dict) }));
+      break;
+    }
+    remoteSessions.set(table, { version: table.version, parts });
+    return parts;
+  }
+
   // Every local and SSH file goes to one store, which merges only what changed and returns the same table
   // when nothing did, so repeat requests keep their Report.
   function mergedRecords(local, hosts) {
@@ -561,8 +588,31 @@ export function startWorker(orca, scanner, {
       return asTable(local.records);
     }
     if (!store || (local.names && store.names !== local.names)) store = createRecordStore(local.names ? { names: local.names } : {});
-    const list = [...local.files];
-    for (const [host, entry] of hosts) for (const { id, table } of entry.files) list.push({ id: `${host}\u0000${id}`, table });
+    const fallbacks = local.files.filter((file) => file.fallbackSession);
+    const liveFallbacks = new Set(fallbacks.filter((file) => !file.stale).map((file) => file.fallbackSession));
+    const preferDatabase = new Set();
+    const files = [];
+    for (const [host, entry] of hosts) {
+      for (const file of entry.files) {
+        const id = `${host}\u0000${file.id}`;
+        if (!fallbacks.length) {
+          files.push({ id, table: file.table });
+          continue;
+        }
+        for (const { session, table } of databaseParts(file.table)) {
+          if (session && (!liveFallbacks.has(session) || (!entry.stale && !file.stale))) preferDatabase.add(session);
+          files.push({ id: table === file.table ? id : id + '\u0000' + (session ?? ''), table, session });
+        }
+      }
+    }
+    if (!fallbacks.length) return store.update(local.files.concat(files));
+    // Once a live DB wins, all DB copies can contribute unique request keys.
+    const list = [];
+    for (const file of local.files) {
+      if (!preferDatabase.has(file.fallbackSession)) list.push(file);
+      else for (const copy of file.databaseCopies ?? []) list.push({ id: file.id + '\u0000' + copy.id, table: copy.table });
+    }
+    for (const file of files) if (!file.session || preferDatabase.has(file.session)) list.push(file);
     return store.update(list);
   }
 

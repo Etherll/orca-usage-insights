@@ -133,7 +133,7 @@ test('a remote PI_CODING_AGENT_DIR with a leading ~ is read', { skip: isWin }, a
   const dir = path.join(fx.home, 'moved', 'sessions', '-p');
   await fsp.mkdir(dir, { recursive: true });
   await fsp.writeFile(path.join(dir, '2026-11-03T10-00-00-000Z_tilde-id.jsonl'), `${piLine('a1')}\n`);
-  const { source } = localSource(fx.home, { env: { ...process.env, HOME: fx.home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', XDG_CONFIG_HOME: path.join(fx.home, '.config'), PI_CODING_AGENT_DIR: '~/moved' } });
+  const { source } = localSource(fx.home, { env: { ...process.env, HOME: fx.home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', ANTIGRAVITY_APP_DATA_DIR: '', ANTIGRAVITY_CLI_DIR: '', XDG_CONFIG_HOME: path.join(fx.home, '.config'), PI_CODING_AGENT_DIR: '~/moved' } });
   t.after(() => source.close());
   const { records, status } = await source.scan();
   assert.equal(status.state, 'ok', status.message);

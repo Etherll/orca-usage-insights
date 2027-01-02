@@ -3,10 +3,18 @@ import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { cacheDir, homeDir, resolveRoots, rootSpecs } from '../src/node/paths.mjs';
+import { cacheDir, homeDir, orcaUserDataDir, resolveRoots, rootSpecs } from '../src/node/paths.mjs';
 
 const identity = async (value) => value;
 const noAccounts = async () => [];
+
+test('orcaUserDataDir follows each OS convention and respects ORCA_USER_DATA_PATH', () => {
+  assert.equal(orcaUserDataDir({ platform: 'darwin', env: { HOME: '/Users/me' } }), '/Users/me/Library/Application Support/orca');
+  assert.equal(orcaUserDataDir({ platform: 'linux', env: { HOME: '/home/me' } }), '/home/me/.config/orca');
+  assert.equal(orcaUserDataDir({ platform: 'linux', env: { HOME: '/home/me', XDG_CONFIG_HOME: '/srv/cfg' } }), '/srv/cfg/orca');
+  assert.equal(orcaUserDataDir({ platform: 'win32', env: { USERPROFILE: 'C:\\Users\\me', APPDATA: 'C:\\Users\\me\\AppData\\Roaming' } }), 'C:\\Users\\me\\AppData\\Roaming\\orca');
+  assert.equal(orcaUserDataDir({ platform: 'darwin', env: { HOME: '/Users/me', ORCA_USER_DATA_PATH: '/custom/orca' } }), '/custom/orca');
+});
 
 test('home is USERPROFILE then HOME on win32, HOME elsewhere, then the fallback', () => {
   assert.equal(homeDir({ platform: 'win32', env: { USERPROFILE: 'C:\\Users\\me', HOME: 'C:\\h' }, home: 'X' }), 'C:\\Users\\me');

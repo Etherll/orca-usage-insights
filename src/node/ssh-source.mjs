@@ -95,7 +95,10 @@ export function createSshSource({
       for (const file of listing) {
         seen.add(file.path);
         const entry = files.get(file.path);
-        if (entry && entry.key === file.key) continue;
+        if (entry && entry.key === file.key) {
+          entry.stale = false;
+          continue;
+        }
         // Same rule as the local scanner: a grown file is read from its stored offset; anything
         // else (new, shrunk, rewritten) is read from the start with a fresh parser.
         // A tail needs the entry's parser now: lines arrive before collect() would build it.
@@ -155,7 +158,10 @@ export function createSshSource({
         if (entry.next) {
           const { next } = entry;
           delete entry.next;
-          if (bytes < 0) return;
+          if (bytes < 0) {
+            entry.stale = true;
+            return;
+          }
           files.set(p, next);
           entry = next;
         }
@@ -281,7 +287,7 @@ export function createSshSource({
     for (const [p, entry] of files) {
       if (!ensureParser(entry)) continue;
       const table = entry.parser.table();
-      sources.push({ id: p, table });
+      sources.push({ id: p, table, stale: entry.stale === true });
       rows += table.length;
     }
     return { sources, records: store.update(sources), rows };

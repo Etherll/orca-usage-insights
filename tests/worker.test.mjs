@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import activate, { compact, deactivate, startWorker } from '../src/worker.mjs';
 import { buildReport } from '../src/core/report.mjs';
 import { cacheDir } from '../src/node/paths.mjs';
+import { createScanner } from '../src/node/scan.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const NOON = () => new Date(2026, 10, 3, 12, 0, 0); // local noon, 2026-11-03
@@ -191,8 +192,8 @@ test('manifest is the trusted worker with exactly the declared keys', () => {
 
 test('manifest declares the source settings as multiline strings', () => {
   const manifest = JSON.parse(readFileSync(path.join(root, 'orca-plugin.json'), 'utf8'))
-  assert.deepEqual(manifest.contributes.settings.map((s) => s.key), ['extraClaudeFolders', 'extraCodexFolders', 'extraPiFolders', 'sshHosts', 'disabledFolders', 'defaultRange'])
-  for (const setting of manifest.contributes.settings.slice(0, 5)) {
+  assert.deepEqual(manifest.contributes.settings.map((s) => s.key), ['extraClaudeFolders', 'extraCodexFolders', 'extraPiFolders', 'extraAntigravityFolders', 'sshHosts', 'disabledFolders', 'defaultRange'])
+  for (const setting of manifest.contributes.settings.slice(0, 6)) {
     assert.deepEqual(Object.keys(setting), ['key', 'title', 'description', 'type', 'multiline', 'default', 'placeholder'])
     assert.equal(setting.type, 'string')
     assert.equal(setting.multiline, true)
@@ -202,9 +203,10 @@ test('manifest declares the source settings as multiline strings', () => {
   assert.equal(manifest.contributes.settings[0].title, 'Extra Claude Code folders')
   assert.equal(manifest.contributes.settings[1].title, 'Extra Codex folders')
   assert.equal(manifest.contributes.settings[2].title, 'Extra Pi folders')
-  assert.equal(manifest.contributes.settings[3].title, 'SSH hosts')
-  assert.match(manifest.contributes.settings[3].description, /Linux or macOS/)
-  assert.equal(manifest.contributes.settings[4].title, 'Turned-off transcript folders')
+  assert.equal(manifest.contributes.settings[3].title, 'Extra Antigravity folders')
+  assert.equal(manifest.contributes.settings[4].title, 'SSH hosts')
+  assert.match(manifest.contributes.settings[4].description, /Linux or macOS/)
+  assert.equal(manifest.contributes.settings[5].title, 'Turned-off transcript folders')
 })
 
 test('manifest declares the Default range setting as a picker of the panel ranges', () => {
@@ -461,6 +463,7 @@ test('settings folders are trimmed, ~ expands, comments and blanks drop, relativ
       extraClaudeFolders: `  ~/backup/.claude \n# archived\n\n${abs}\r\nrelative/dir\n~/backup/.claude`,
       extraCodexFolders: '~\n',
       extraPiFolders: '~/backup/pi-agent\n',
+      extraAntigravityFolders: '~/backup/antigravity\n',
       sshHosts: '',
     },
   });
@@ -470,7 +473,7 @@ test('settings folders are trimmed, ~ expands, comments and blanks drop, relativ
   await mock.handlers.get('usage.report')({});
   await mock.handlers.get('usage.report')({});
   const last = scanner.calls.roots.at(-1);
-  assert.deepEqual(last, { claude: [path.join(home, 'backup', '.claude'), abs], codex: [home], pi: [path.join(home, 'backup', 'pi-agent')], disabled: [] });
+  assert.deepEqual(last, { claude: [path.join(home, 'backup', '.claude'), abs], codex: [home], pi: [path.join(home, 'backup', 'pi-agent')], antigravity: [path.join(home, 'backup', 'antigravity')], disabled: [] });
   assert.equal(mock.logs.filter((line) => /relative\/dir/.test(line)).length, 1, 'logged once across scans');
   await worker.stop();
 });
@@ -523,7 +526,7 @@ test('a failed settings read logs once, scans with no folders or hosts, and neve
   const first = await mock.handlers.get('usage.report')({});
   await mock.handlers.get('usage.report')({});
   assert.equal(mock.logs.filter((line) => /could not read settings/.test(line)).length, 1);
-  assert.deepEqual(scanner.calls.roots.at(-1), { claude: [], codex: [], pi: [], disabled: [] });
+  assert.deepEqual(scanner.calls.roots.at(-1), { claude: [], codex: [], pi: [], antigravity: [], disabled: [] });
   assert.equal(ssh.info.size, 0);
   assert.deepEqual(first.sources.map((s) => s.id), ['local']);
   mock.failSettings = false;
@@ -1037,6 +1040,124 @@ test('model, date and cache options are validated, passed through and cache isol
       for (const bad of [{ models: null }, { models: [''] }, { includeCache: 1 }, { range: 'custom' }, { ...base, startDate: '2026-02-30' }, { ...base, endDate: '2026-11-04' }, { ...base, startDate: '2026-11-03' }]) await assert.rejects(handler(bad), { code: 'invalid_params' });
     }
   } finally { await worker.stop(); }
+});
+
+test('a matching SSH database supersedes only its local Antigravity fallback', async (t) => {
+  const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-ssh-fallback-'));
+  t.after(() => fsp.rm(home, { recursive: true, force: true }));
+  const dir = path.join(home, 'exports');
+  await fsp.mkdir(dir);
+  const sid = 'a3333333-4444-4555-8666-777777777777';
+  const other = '44444444-5555-4666-8777-888888888888';
+  const line = (session_id) => JSON.stringify({ session_id, created_at: NOON().toISOString(), step_index: 1, input_tokens: 100 });
+  await fsp.writeFile(path.join(dir, 'export.jsonl'), [line(sid), line(other), ''].join('\n'));
+  const mock = mockOrca({ settings: { extraAntigravityFolders: dir } });
+  const ssh = fakeSsh();
+  ssh.setRecords('box', [usageRecord({ key: 'antigravity:req', provider: 'antigravity', host: 'ssh:box', sessionId: sid.toUpperCase(), input: 100, output: 0, cacheWrite: 40 })]);
+  const worker = startWorker(mock.orca, createScanner({ home, env: {}, threads: 0 }), { now: NOON, pollMs: 60_000, home, makeSshSource: ssh.make });
+  try {
+    await worker.ready;
+    const report = () => mock.handlers.get('usage.report')({});
+    assert.equal((await report()).totals.total, 200);
+    mock.settings.sshHosts = 'box';
+    const merged = await report();
+    assert.equal(merged.totals.turns, 2);
+    assert.equal(merged.totals.total, 240);
+    mock.settings.sshHosts = '';
+    assert.equal((await report()).totals.total, 200);
+  } finally {
+    await worker.stop();
+  }
+});
+
+test('an offline SSH database yields to live local steps and keeps other cached usage', async (t) => {
+  const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-offline-'));
+  t.after(() => fsp.rm(home, { recursive: true, force: true }));
+  const sessionId = 'a3333333-4444-4555-8666-777777777777';
+  const file = path.join(home, sessionId + '.jsonl');
+  const step = (step_index) => JSON.stringify({ created_at: NOON().toISOString(), step_index, input_tokens: 100 }) + '\n';
+  await fsp.writeFile(file, step(1) + step(2));
+  const mock = mockOrca({ settings: { extraAntigravityFolders: home, sshHosts: 'box' } });
+  const records = [
+    usageRecord({ provider: 'antigravity', sessionId, input: 80, output: 0 }),
+    usageRecord({ provider: 'antigravity', sessionId: 'other', input: 10, output: 0 }),
+  ];
+  let state = 'error';
+  const status = () => ({ id: 'ssh:box', kind: 'ssh', state });
+  const makeSshSource = () => ({ status, scan: async () => ({ records, status: status() }), close() {}, flush() {} });
+  const worker = startWorker(mock.orca, createScanner({ home, env: {}, threads: 0 }), { now: NOON, pollMs: 60_000, home, makeSshSource });
+  try {
+    await worker.ready;
+    const refresh = () => mock.handlers.get('usage.refresh')({});
+    assert.equal((await refresh()).totals.total, 210);
+    await fsp.appendFile(file, step(3));
+    assert.equal((await refresh()).totals.total, 310);
+    state = 'ok';
+    assert.equal((await refresh()).totals.total, 90);
+    state = 'error';
+    assert.equal((await refresh()).totals.total, 310);
+    await fsp.unlink(file);
+    assert.equal((await refresh()).totals.total, 90);
+  } finally {
+    await worker.stop();
+  }
+});
+
+test('a live SSH database keeps unique requests in offline copies when a local export is enabled', async (t) => {
+  const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-ssh-copies-'));
+  t.after(() => fsp.rm(home, { recursive: true, force: true }));
+  const sessionId = 'a3333333-4444-4555-8666-777777777777';
+  const line = JSON.stringify({ created_at: NOON().toISOString(), step_index: 1, input_tokens: 100 });
+  await fsp.writeFile(path.join(home, sessionId + '.jsonl'), line + '\n');
+  const mock = mockOrca({ settings: { sshHosts: 'offline\nonline' } });
+  const makeSshSource = ({ host }) => {
+    const status = () => ({ id: 'ssh:' + host, kind: 'ssh', state: host === 'offline' ? 'error' : 'ok' });
+    const record = (input) => usageRecord({ key: 'antigravity:req-' + input, provider: 'antigravity', sessionId, input, output: 0 });
+    const records = host === 'offline' ? [record(100), record(200)] : [record(100)];
+    return { status, scan: async () => ({ records, status: status() }), close() {}, flush() {} };
+  };
+  const worker = startWorker(mock.orca, createScanner({ home, env: {}, threads: 0 }), { now: NOON, pollMs: 60_000, home, makeSshSource });
+  try {
+    await worker.ready;
+    const total = async () => (await mock.handlers.get('usage.refresh')({})).totals.total;
+    assert.equal(await total(), 300);
+    mock.settings.extraAntigravityFolders = home;
+    assert.equal(await total(), 300);
+    mock.settings.sshHosts = 'offline';
+    assert.equal(await total(), 100);
+    mock.settings.sshHosts = '';
+    assert.equal(await total(), 100);
+    mock.settings.sshHosts = 'online\noffline';
+    assert.equal(await total(), 300);
+  } finally {
+    await worker.stop();
+  }
+});
+
+test('the default Antigravity toggle clears the disabled alias of a removed extra folder', async (t) => {
+  const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-toggle-'));
+  t.after(() => fsp.rm(home, { recursive: true, force: true }));
+  const dir = path.join(home, '.gemini', 'antigravity-cli');
+  const logs = path.join(dir, 'brain', 'session', '.system_generated', 'logs');
+  await fsp.mkdir(logs, { recursive: true });
+  await fsp.writeFile(path.join(logs, 'transcript.jsonl'), JSON.stringify({ created_at: NOON().toISOString(), step_index: 1, input_tokens: 100 }) + '\n');
+  const mock = mockOrca({ settings: { extraAntigravityFolders: dir, disabledFolders: '~/unrelated' } });
+  const worker = startWorker(mock.orca, createScanner({ home, env: {}, threads: 0 }), { now: NOON, pollMs: 60_000, home });
+  try {
+    await worker.ready;
+    const toggle = mock.handlers.get('sources.toggle');
+    const report = () => mock.handlers.get('usage.report')({});
+    assert.equal((await report()).totals.total, 100);
+    await toggle({ path: dir, enabled: false });
+    mock.settings.extraAntigravityFolders = '';
+    const off = (await report()).sources.find((s) => s.provider === 'antigravity' && s.source === 'default');
+    assert.equal(off.state, 'off');
+    await toggle({ path: off.path, enabled: true });
+    assert.equal((await report()).totals.total, 100);
+    assert.equal(mock.settings.disabledFolders, '~/unrelated');
+  } finally {
+    await worker.stop();
+  }
 });
 
 test('sources.toggle keeps the turned-off folders in the disabledFolders setting and the scanner gets them', async () => {

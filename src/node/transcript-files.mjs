@@ -175,7 +175,7 @@ function physicalId(path, st, platform) {
 }
 
 // 'dev:ino', or null when the stat has no trustworthy one. A file replaced by rename changes it.
-function inodeOf(st) {
+export function inodeOf(st) {
   return st && exactInteger(st.ino, 1) && exactInteger(st.dev, 0) ? `${st.dev}:${st.ino}` : null;
 }
 

@@ -76,6 +76,15 @@
         "placeholder": "~/backup/.pi/agent"
       },
       {
+        "key": "extraAntigravityFolders",
+        "title": "Extra Antigravity folders",
+        "description": "One folder per line, read along with ~/.gemini/antigravity-cli, ~/.gemini/antigravity and Orca's agy-sessions. Use an Antigravity data folder, an agy-sessions folder, or a folder of Antigravity .db or transcript.jsonl files.",
+        "type": "string",
+        "multiline": true,
+        "default": "",
+        "placeholder": "~/backup/.gemini/antigravity"
+      },
+      {
         "key": "sshHosts",
         "title": "SSH hosts",
         "description": "One host per line: a name from ~/.ssh/config, or user@host. Key or ssh-agent login only; passwords are not supported. The remote must be Linux or macOS.",
