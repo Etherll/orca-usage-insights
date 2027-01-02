@@ -107,6 +107,15 @@
       <ul class="legend" id="type-legend"></ul>
     </article>
 
+    <article class="card" id="roles" hidden>
+      <header><h2>Manager vs worker</h2></header>
+      <p class="muted">A worker is an agent that another agent started: a subagent, or a session Orca dispatched. The manager is the agent that started it. Shares are of the usage known to be one or the other.</p>
+      <div id="role-bars" class="role-bars"></div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Manager and worker usage, scroll sideways for more columns"><table class="bd roles" id="role-table"></table></div>
+      <p id="role-unknown" class="muted"></p>
+      <details><summary>How were turns classified?</summary><ul id="role-evidence"></ul></details>
+    </article>
+
     <article class="card">
       <header><h2>Daily usage</h2><p class="muted" id="daily-sub"></p></header>
       <div id="daily"></div>

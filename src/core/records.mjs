@@ -3,6 +3,7 @@
 // caller sends it again with the next chunk, so the scanner cuts chunks at the last LF byte.
 
 import { decodeTable, encodeTable } from './table-codec.mjs';
+import { ROLE_VERSION, ROLE_MARKS, claudeRole, createRoleNotes } from './roles.mjs';
 import { NameDict, tableFromRecords } from './table.mjs';
 import { timestampParser } from './time.mjs';
 
@@ -46,6 +47,8 @@ export function parseAntigravityTranscript(text, ctx) {
 // `state` is a value returned by an earlier parser's state(). A restored parser keeps every
 // record it has seen, so table() always holds the full deduped set for the file. States from older
 // versions are converted when the parser is restored, so an old cache carries over unread.
+// Claude and Codex states carry `roles`, what the transcript shows about manager and worker (roles.mjs).
+// noteLine() takes a parsed line that holds a role mark; the caller sends those before the usage lines around them.
 // state() gives JSON-safe columns; state({ binary: true }) gives typed arrays for a thread message.
 export function createClaudeParser(ctx, state, { names } = {}) {
   const { sessionId = '', project = '' } = ctx ?? {};
@@ -53,6 +56,16 @@ export function createClaudeParser(ctx, state, { names } = {}) {
   const table = restoreTable(state, names);
   const parse = timestampParser();
   const inRange = yearCheck();
+  const notes = createRoleNotes(state?.roles, (session, role) => {
+    for (let i = 0; i < table.length; i++) {
+      if (table.names[table.sessionId[i]] !== session) continue;
+      if (table.role[i] >= 0 && table.names[table.role[i]] !== 'manager') continue;
+      table.role[i] = table.dict.id(role);
+      table.markReplaced(i);
+    }
+  });
+  const sessionOf = (obj) => nonEmptyString(obj?.sessionId) ?? sessionId;
+  const noteLine = (obj) => notes.claudeLine(obj, sessionOf(obj));
   let rowOf = null; // key -> row, built on the first keyed record
   const add = (obj) => {
     if (obj?.type !== 'assistant') return;
@@ -64,7 +77,8 @@ export function createClaudeParser(ctx, state, { names } = {}) {
     const key = claudeKey(obj);
     const model = nonEmptyString(message.model) ?? 'unknown';
     const recordProject = lastSegment(obj.cwd) || project;
-    const recordSession = nonEmptyString(obj.sessionId) ?? sessionId;
+    const recordSession = sessionOf(obj);
+    const role = claudeRole(obj, recordSession, notes);
     const cwd = rawCwd(obj.cwd);
     const cacheWrite = count(usage.cache_creation_input_tokens);
     const input = count(usage.input_tokens);
@@ -72,25 +86,28 @@ export function createClaudeParser(ctx, state, { names } = {}) {
     const cacheRead = count(usage.cache_read_input_tokens);
     const cacheWrite1h = Math.min(cacheWrite, count(usage.cache_creation?.ephemeral_1h_input_tokens));
     if (key === null) {
-      table.push(undefined, ms, 'claude', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h);
+      table.push(undefined, ms, 'claude', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h, role);
       return;
     }
     // A message written again (Claude Code writes one line per content block) replaces its row.
     if (rowOf === null) rowOf = keyRows(table);
     const at = rowOf.get(key);
-    if (at === undefined) rowOf.set(key, table.push(key, ms, 'claude', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h));
-    else table.replace(at, ms, 'claude', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h);
+    if (at === undefined) rowOf.set(key, table.push(key, ms, 'claude', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h, role));
+    else table.replace(at, ms, 'claude', model, recordProject, recordSession, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h, role);
   };
   return {
     push(text) {
-      for (const line of completeLines(text)) {
+      const lines = completeLines(text);
+      noteMarked(lines, noteLine);
+      for (const line of lines) {
         if (line.includes(CLAUDE_MARKER)) add(parseClaudeLine(line));
       }
     },
     pushObject: add,
+    noteLine,
     table: () => table,
     records: () => table.toRecords(),
-    state: ({ binary = false } = {}) => ({ table: encodeTable(table, { binary }) }),
+    state: ({ binary = false } = {}) => ({ roleVersion: ROLE_VERSION, roles: notes.state(), table: encodeTable(table, { binary }) }),
   };
 }
 
@@ -101,7 +118,13 @@ export function createCodexParser(ctx, state, { names } = {}) {
   let currentProject = state?.project ?? project;
   let currentCwd = state?.cwd ?? '';
   const identity = createCodexIdentity(ctx, state);
+  let metaSeen = state?.metaSeen === true;
   const table = restoreTable(state, names);
+  const notes = createRoleNotes(state?.roles, () => {
+    if (!table.length) return;
+    table.role.fill(table.dict.id(notes.codexMark()), 0, table.length);
+    for (let i = 0; i < table.length; i++) table.markReplaced(i);
+  });
   const parse = timestampParser();
   const inRange = yearCheck();
   let ms = NaN;
@@ -116,27 +139,32 @@ export function createCodexParser(ctx, state, { names } = {}) {
       identity.turnContext(payload);
     } else if (obj.type === 'session_meta') {
       identity.sessionMeta(payload);
+      if (!metaSeen) notes.codexMeta(payload);
+      metaSeen = true;
       currentProject = lastSegment(payload.cwd) || project;
       currentCwd = rawCwd(payload.cwd);
     } else if (obj.type === 'event_msg' && payload.type === 'token_count') {
       const event = identity.tokenCount(obj, payload, model, timed);
       if (!event) return;
       const { input, output, cacheRead, cacheWrite } = codexUsage(event.usage);
-      table.push(event.key, ms, 'codex', model, currentProject, sessionId, currentCwd, host, input, output, cacheRead, cacheWrite, 0);
+      table.push(event.key, ms, 'codex', model, currentProject, sessionId, currentCwd, host, input, output, cacheRead, cacheWrite, 0, notes.codexMark());
     }
   };
   return {
     push(text) {
-      for (const line of completeLines(text)) {
+      const lines = completeLines(text);
+      noteMarked(lines, notes.codexLine);
+      for (const line of lines) {
         if (!CODEX_MARKERS.some((marker) => line.includes(marker))) continue;
         const obj = parseJson(line);
         if (obj) add(obj);
       }
     },
     pushObject: add,
+    noteLine: notes.codexLine,
     table: () => table,
     records: () => table.toRecords(),
-    state: ({ binary = false } = {}) => ({ model, project: currentProject, cwd: currentCwd, ...identity.state(), table: encodeTable(table, { binary }) }),
+    state: ({ binary = false } = {}) => ({ model, project: currentProject, cwd: currentCwd, ...identity.state(), roleVersion: ROLE_VERSION, roles: notes.state(), metaSeen, table: encodeTable(table, { binary }) }),
   };
 }
 
@@ -490,6 +518,10 @@ function totalKey(total) {
 
 function sameTotal(a, b) {
   return TOTAL_KEYS.every((key) => a[key] === b[key]);
+}
+
+function noteMarked(lines, noteLine) {
+  for (const line of lines) if (ROLE_MARKS.some((mark) => line.includes(mark))) noteLine(parseJson(line));
 }
 
 function completeLines(text) {

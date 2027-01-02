@@ -1,12 +1,13 @@
 // Usage records as columns: typed arrays plus a dictionary of distinct strings instead of an object per
 // record. Pure: no Node built-in or Orca imports. ms is epoch ms, NaN when it did not parse. Counts are
 // Uint32Array until a count is not a whole u32, then Float64Array. Name ids are -1 for no string.
+// `role` is what the transcript shows about who started the row's agent (roles.mjs); -1 when it shows nothing.
 // replace keeps the row's key. `version` counts pushes and replaces; `replaced` lists rows replaced since `epoch`.
 
 import { timestampParser } from './time.mjs';
 
 export const TOKEN_FIELDS = Object.freeze(['input', 'output', 'cacheRead', 'cacheWrite', 'cacheWrite1h']);
-export const NAME_FIELDS = Object.freeze(['provider', 'model', 'project', 'sessionId', 'cwd', 'host']);
+export const NAME_FIELDS = Object.freeze(['provider', 'model', 'project', 'sessionId', 'cwd', 'host', 'role']);
 export const COLUMNS = Object.freeze(['ms', ...TOKEN_FIELDS, ...NAME_FIELDS]);
 const U32_MAX = 0xffffffff;
 // Past this many replaced rows the log restarts under a new epoch; a reader on the old one rereads the table.
@@ -52,6 +53,7 @@ export class RecordTable {
     this.sessionId = new Int32Array(capacity);
     this.cwd = new Int32Array(capacity);
     this.host = new Int32Array(capacity);
+    this.role = new Int32Array(capacity);
     this.keys = [];
     this.frozen = false; // true once no row will change (merge output, a conversion)
     this.version = 0;
@@ -63,18 +65,22 @@ export class RecordTable {
     return this.dict.list;
   }
 
-  push(key, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h) {
+  push(key, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h, role) {
     const i = this.length;
     if (i === this.ms.length) this.grow(Math.max(16, i * 2));
     this.length = i + 1;
     this.keys.push(typeof key === 'string' ? key : undefined);
-    this.write(i, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h);
+    this.write(i, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h, role);
     this.version++;
     return i;
   }
 
-  replace(i, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h) {
-    this.write(i, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h);
+  replace(i, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h, role) {
+    this.write(i, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h, role);
+    this.markReplaced(i);
+  }
+
+  markReplaced(i) {
     this.version++;
     if (this.replaced.length >= REPLACED_LOG_MAX) {
       this.replaced = [];
@@ -83,7 +89,7 @@ export class RecordTable {
     this.replaced.push(i);
   }
 
-  write(i, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h) {
+  write(i, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h, role) {
     const dict = this.dict;
     this.ms[i] = ms;
     this.provider[i] = dict.id(provider);
@@ -92,6 +98,7 @@ export class RecordTable {
     this.sessionId[i] = dict.id(sessionId);
     this.cwd[i] = dict.id(cwd);
     this.host[i] = dict.id(host);
+    this.role[i] = dict.id(role);
     this.setCount('input', i, input);
     this.setCount('output', i, output);
     this.setCount('cacheRead', i, cacheRead);
@@ -152,6 +159,7 @@ export class RecordTable {
     for (const field of TOKEN_FIELDS) record[field] = this[field][i];
     add('cwd');
     add('host');
+    add('role');
     return record;
   }
 
@@ -167,7 +175,7 @@ export function tableFromRecords(records, dict) {
   const table = new RecordTable(records.length, dict instanceof NameDict ? dict : new NameDict());
   const parse = timestampParser();
   for (const r of records) {
-    table.push(r.key, parse(r.ts), r.provider, r.model, r.project, r.sessionId, r.cwd, r.host, r.input, r.output, r.cacheRead, r.cacheWrite, r.cacheWrite1h);
+    table.push(r.key, parse(r.ts), r.provider, r.model, r.project, r.sessionId, r.cwd, r.host, r.input, r.output, r.cacheRead, r.cacheWrite, r.cacheWrite1h, r.role);
   }
   table.frozen = true;
   return table;

@@ -1,7 +1,7 @@
 // RecordTable to and from JSON-safe strings (cache files) and typed arrays (thread messages, buffers
 // transferred). Pure: no Node built-in or Orca imports. Encoded `names` holds only the strings the rows use.
 // On disk each column is '<type>:<base64>' in the narrowest type: counts u8, u16, u32 or f64; name ids n8 or
-// n16 (id + 1, so -1 is 0) or i32. Little-endian, as on every platform Orca runs on.
+// n16 (id + 1, so -1 is 0) or i32. `role` is left out when no row has one, and in caches from before it existed. Little-endian, as on every platform Orca runs on.
 
 import { fromBase64, toBase64 } from './base64.mjs';
 import { COLUMNS, NAME_FIELDS, NameDict, RecordTable } from './table.mjs';
@@ -32,6 +32,7 @@ export function encodeTable(table, { binary = false } = {}) {
   }
   const encoded = { f: FORMAT, n, names, keys: table.keys.slice(0, n).map((k) => k ?? null) };
   for (const field of COLUMNS) {
+    if (field === 'role' && ids.role.every((id) => id < 0)) continue;
     const column = NAME_FIELDS.includes(field) ? ids[field] : table[field].slice(0, n);
     encoded[field] = binary ? column : encodeColumn(column, NAME_FIELDS.includes(field));
   }
@@ -51,7 +52,7 @@ export function decodeTable(encoded, dict = new NameDict()) {
   const table = new RecordTable(0, dict);
   table.keys = encoded.keys.map((k) => (typeof k === 'string' ? k : undefined));
   for (const field of COLUMNS) {
-    const column = decodeColumn(encoded[field], field);
+    const column = field === 'role' && encoded.role === undefined ? new Int32Array(n).fill(-1) : decodeColumn(encoded[field], field);
     if (column.length !== n) throw new Error(`bad record table column ${field}`);
     table[field] = column;
   }

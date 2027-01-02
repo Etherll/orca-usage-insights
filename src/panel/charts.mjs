@@ -328,8 +328,7 @@ export function areaTrend(series, { metric = 'total', width = 420, height = 200,
 }
 
 // One thin rounded bar split into segments with 2px gaps. segments: [{ label, value, color }]
-export function segmentBar(segments, { width = 360, height = 10, id = 'sbar' } = {}) {
-  const label = 'Tokens by type'
+export function segmentBar(segments, { width = 360, height = 10, id = 'sbar', label = 'Tokens by type' } = {}) {
   const live = (segments || []).filter((s) => s.value > 0)
   const total = live.reduce((a, s) => a + s.value, 0)
   let body = `<rect x="0" y="0" width="${width}" height="${height}" rx="${height / 2}" class="track-fill"/>`

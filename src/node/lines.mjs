@@ -1,6 +1,7 @@
 // Byte-level line filter shared by the scanner and its parse threads.
 import { LINE_MARKERS, MARKER_HEADS, PROVIDERS } from '../core/providers.mjs'
 import { CLAUDE_MARKERS, CODEX_MARKERS, SLIM_MIN, parseJson } from '../core/records.mjs'
+import { ROLE_MARKS } from '../core/roles.mjs'
 
 const LF = 0x0a;
 export const MARKER_BYTES = Object.fromEntries(Object.entries(LINE_MARKERS).map(([kind, list]) => [kind, list.map((m) => Buffer.from(m))]));
@@ -70,6 +71,7 @@ const USAGE = Buffer.from(CLAUDE_MARKERS[0])
 const CONTENT = Buffer.from('"content":[')
 const USAGE_OBJ = Buffer.from('"usage":{')
 const STOP = Buffer.from('"stop_reason":')
+const ROLE_BYTES = ROLE_MARKS.map((mark) => Buffer.from(mark))
 const CODEX_HEAD = MARKER_HEADS[CODEX_MARKERS[0]]
 
 export function createRecordsConsumer(kind, ctx, state, options) {
@@ -79,7 +81,22 @@ export function createRecordsConsumer(kind, ctx, state, options) {
   return parser
 }
 
+// Lines that may show who is a manager or a worker. The marks are rare, so this is one memmem pass per mark.
+function noteRoles(buf, parser) {
+  for (const mark of ROLE_BYTES) {
+    let hit = buf.indexOf(mark)
+    while (hit !== -1) {
+      const start = hit === 0 ? 0 : buf.lastIndexOf(LF, hit - 1) + 1
+      let lf = buf.indexOf(LF, hit)
+      if (lf === -1) lf = buf.length
+      parser.noteLine(parseJson(buf.toString('utf8', start, lf)))
+      hit = buf.indexOf(mark, lf)
+    }
+  }
+}
+
 function pushClaudeBytes(buf, parser) {
+  noteRoles(buf, parser)
   const end = buf.length
   let pos = 0
   for (;;) {
@@ -114,6 +131,7 @@ function parseClaudeBytes(buf, s, e) {
 
 // One memchr per line and a short latin1 head: searching the chunk once per marker is slower on long lines.
 function pushCodexBytes(buf, parser) {
+  noteRoles(buf, parser)
   const end = buf.length
   for (let p = 0; p < end; ) {
     let lf = buf.indexOf(LF, p)

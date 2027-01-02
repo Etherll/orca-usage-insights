@@ -1260,14 +1260,14 @@ async function writeLegacyCache(fromFile, legacyFile) {
   const current = JSON.parse(await fsp.readFile(fromFile, 'utf8'));
   const files = {};
   for (const [file, entry] of Object.entries(current.files)) {
-    const { table, ...rest } = entry.state;
+    const { table, roles, ...rest } = entry.state;
     files[file] = { ...entry, state: { ...rest, packed: packRecords(decodeTable(table).toRecords()), keys: [], anonymous: 0 } };
   }
   await fsp.writeFile(legacyFile, JSON.stringify({ version: 4, files }));
 }
 
 for (const version of [4, 5]) {
-  test(`a version ${version} cache carries Claude files over unread, rereads Codex files, and is left in place`, async (t) => {
+  test(`a version ${version} cache has its files read again for manager and worker, and is left in place`, async (t) => {
     const fx = await fixture(t);
     const codexFile = path.join(fx.codex, 'sessions', 'rollout-5.jsonl');
     await fsp.writeFile(fx.file('a.jsonl'), lines(claudeLine({ id: 'm1', cwd: '/w/alpha' }), claudeLine({ id: 'm2', output: 20 })));
@@ -1277,7 +1277,11 @@ for (const version of [4, 5]) {
     await first.scan();
     await first.flush();
     if (version === 4) await writeLegacyCache(fx.cacheFile, legacyFile);
-    else await fsp.writeFile(legacyFile, JSON.stringify({ ...JSON.parse(await fsp.readFile(fx.cacheFile, 'utf8')), version: 5 }));
+    else {
+      const current = JSON.parse(await fsp.readFile(fx.cacheFile, 'utf8'));
+      for (const { state } of Object.values(current.files)) delete state.roles;
+      await fsp.writeFile(legacyFile, JSON.stringify({ ...current, version: 5 }));
+    }
     const legacyBody = await fsp.readFile(legacyFile, 'utf8');
     await fsp.rm(fx.cacheFile);
 
@@ -1287,7 +1291,7 @@ for (const version of [4, 5]) {
     const missing = path.join(path.dirname(fx.cacheFile), 'scan-cache-missing.json');
     const migrated = createScanner({ env: fx.env, home: fx.base, cacheFile: fx.cacheFile, legacyCacheFile: [missing, legacyFile], fs: rec.fs });
     const warm = await migrated.scan();
-    assert.deepEqual(rec.log.opened, [codexFile], 'only the Codex file is read');
+    assert.deepEqual([...rec.log.opened].sort(), [fx.file('a.jsonl'), codexFile].sort());
     assert.deepEqual(warm.records.toRecords(), fresh);
     await migrated.flush();
     assert.equal(JSON.parse(await fsp.readFile(fx.cacheFile, 'utf8')).version, 6);
@@ -1349,4 +1353,31 @@ test('a turned-off root is left out and keeps its cache, so turning it on reads 
   const on = await scanner.scan({ force: true });
   assert.equal(on.records.length, 2);
   assert.deepEqual(rec.log.opened, [], 'the cached Codex file is not read again');
+});
+
+test('a failed role upgrade keeps cached turns until a complete reread succeeds', async (t) => {
+  const fx = await fixture(t);
+  const file = fx.file('a.jsonl');
+  await fsp.writeFile(file, lines(claudeLine({ id: 'm1' }), claudeLine({ id: 'm2' })));
+  const opts = { env: fx.env, home: fx.base, cacheFile: fx.cacheFile, threads: 0 };
+  const first = createScanner(opts);
+  const original = await first.scan();
+  await first.flush();
+  const cache = JSON.parse(await fsp.readFile(fx.cacheFile, 'utf8'));
+  delete cache.files[file].state.roleVersion;
+  await fsp.writeFile(fx.cacheFile, JSON.stringify(cache));
+
+  let fail = true;
+  const fs = { ...fsp, async open(name, flags) {
+    const handle = await fsp.open(name, flags);
+    if (name !== file || !fail) return handle;
+    return { async read() { throw new Error('interrupted read'); }, close: () => handle.close() };
+  } };
+  const restarted = createScanner({ ...opts, fs });
+  const failed = await restarted.scan();
+  assert.equal(failed.errors, 1);
+  assert.deepEqual(failed.records.toRecords(), original.records.toRecords());
+  fail = false;
+  await fsp.appendFile(file, lines(claudeLine({ id: 'm3' })));
+  assert.equal((await restarted.scan({ force: true })).records.length, 3);
 });

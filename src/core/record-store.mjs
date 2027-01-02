@@ -192,11 +192,32 @@ export function createRecordStore({ names = new NameDict() } = {}) {
     const prev = output;
     let total = 0;
     const wide = new Set();
+    const copiedThreads = new Set();
+    const copiedClaude = new Map();
     for (const src of sources) {
       total += src.table.length - src.dropped.size;
+      if (src.dropped.size || src.subst.size) {
+        // A continued copy may add role evidence without adding a billable turn.
+        const t = src.table;
+        const remember = (r) => {
+          const mark = t.names[t.role[r]];
+          if (!mark || (t.names[t.host[r]] ?? 'local') !== 'local') return;
+          const provider = t.names[t.provider[r]];
+          if (provider === 'codex' && (mark.startsWith('thread:') || mark.startsWith('spawn:'))) copiedThreads.add(mark);
+          if (provider === 'claude' && t.sessionId[r] >= 0) {
+            const session = names.id(t.names[t.sessionId[r]]);
+            if (!copiedClaude.has(session)) copiedClaude.set(session, new Set());
+            copiedClaude.get(session).add(mark);
+          }
+        };
+        for (const r of src.dropped) remember(r);
+        for (const r of src.subst.keys()) remember(r);
+      }
       for (const field of TOKEN_FIELDS) if (src.table[field] instanceof Float64Array) wide.add(field);
     }
     const out = new RecordTable(0, names);
+    if (copiedThreads.size) out.copiedThreads = copiedThreads;
+    if (copiedClaude.size) out.copiedClaude = copiedClaude;
     out.length = total;
     out.ms = new Float64Array(total);
     for (const field of TOKEN_FIELDS) out[field] = wide.has(field) ? new Float64Array(total) : new Uint32Array(total);
@@ -281,6 +302,7 @@ export function createRecordStore({ names = new NameDict() } = {}) {
     out.sessionId[i] = id(t.sessionId[r]);
     out.cwd[i] = id(t.cwd[r]);
     out.host[i] = id(t.host[r]);
+    out.role[i] = id(t.role[r]);
   }
 
   function remapFor(dict) {

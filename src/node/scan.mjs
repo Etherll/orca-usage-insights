@@ -4,6 +4,7 @@
 // Entries keep the parser per file, so records survive tails. The persisted cache stores
 // { key, offset, kind, ctx, state } per file; `offset` is the end of the last complete line.
 import fsp from 'node:fs/promises';
+import { ROLE_VERSION } from '../core/roles.mjs';
 import os from 'node:os';
 import { createRecordStore } from '../core/record-store.mjs';
 import { NameDict } from '../core/table.mjs';
@@ -21,8 +22,8 @@ export { markedLines };
 const CACHE_VERSION = 6;
 const OPENCODE_CACHE_FILE = 'opencode-cache-v1.json';
 const ANTIGRAVITY_CACHE_FILE = 'antigravity-cache-v1.json';
-// Earlier caches, read when there is no current one. Their Claude entries carry over unread (parsers convert
-// pre-columns states); Codex files are read again, as their keys predate turn-based identity.
+// Earlier caches, read when there is no current one. Their Claude entries carry over (parsers convert pre-columns
+// states) and are read again when they lack roles (fromCache); Codex files are read again, as their keys predate turn-based identity.
 const LEGACY_CACHE_VERSIONS = new Set([4, 5]);
 const REUSE_MS = 5_000;
 const SAVE_EVERY_MS = 30_000;
@@ -259,6 +260,11 @@ export function createScanner({
         drop(run, file.path);
         return;
       case 'read':
+        // An upgrade invalidates the key, not the cached usage. Retry the whole file next scan.
+        if (result.error && result.whole && prior?.key === null) {
+          run.errors++;
+          return;
+        }
         run.changed = true;
         touched.add(file.path);
         // Lines already pushed stay counted; a full re-read on the next scan keeps them exact.
@@ -456,7 +462,10 @@ function nextGen(previous) {
   return gen;
 }
 
+// Reparse local Claude and Codex files once when the evidence rules change.
+// A null key preserves cached usage while a file is unreadable.
 function fromCache(entry) {
+  if ((entry.kind === 'claude' || entry.kind === 'codex') && (entry.state.roleVersion !== ROLE_VERSION || !Array.isArray(entry.state.roles))) entry = { ...entry, key: null, offset: 0 };
   return { key: entry.key, offset: entry.offset, kind: entry.kind, ctx: entry.ctx, fileId: typeof entry.fileId === 'string' ? entry.fileId : null, state: entry.state, parser: null };
 }
 
