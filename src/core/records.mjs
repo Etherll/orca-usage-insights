@@ -47,7 +47,14 @@ export function createClaudeParser(ctx, state, { names } = {}) {
   const table = restoreTable(state, names);
   const parse = timestampParser();
   const inRange = yearCheck();
-  const notes = createRoleNotes(state?.roles);
+  const notes = createRoleNotes(state?.roles, (session, role) => {
+    for (let i = 0; i < table.length; i++) {
+      if (table.names[table.sessionId[i]] !== session) continue;
+      if (table.role[i] >= 0 && table.names[table.role[i]] !== 'manager') continue;
+      table.role[i] = table.dict.id(role);
+      table.markReplaced(i);
+    }
+  });
   const sessionOf = (obj) => nonEmptyString(obj?.sessionId) ?? sessionId;
   const noteLine = (obj) => notes.claudeLine(obj, sessionOf(obj));
   let rowOf = null; // key -> row, built on the first keyed record
@@ -102,9 +109,13 @@ export function createCodexParser(ctx, state, { names } = {}) {
   let currentProject = state?.project ?? project;
   let currentCwd = state?.cwd ?? '';
   const identity = createCodexIdentity(ctx, state);
-  const notes = createRoleNotes(state?.roles);
   let metaSeen = state?.metaSeen === true;
   const table = restoreTable(state, names);
+  const notes = createRoleNotes(state?.roles, (_, role) => {
+    if (!table.length) return;
+    table.role.fill(table.dict.id(role), 0, table.length);
+    for (let i = 0; i < table.length; i++) table.markReplaced(i);
+  });
   const parse = timestampParser();
   const inRange = yearCheck();
   let ms = NaN;

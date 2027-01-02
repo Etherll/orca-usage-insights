@@ -77,6 +77,10 @@ export class RecordTable {
 
   replace(i, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h, role) {
     this.write(i, ms, provider, model, project, sessionId, cwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h, role);
+    this.markReplaced(i);
+  }
+
+  markReplaced(i) {
     this.version++;
     if (this.replaced.length >= REPLACED_LOG_MAX) {
       this.replaced = [];

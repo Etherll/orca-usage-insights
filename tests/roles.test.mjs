@@ -256,3 +256,46 @@ test('range changes reuse frozen role evidence even as the shared dictionary gro
   table.dict.id('another session')
   assert.deepEqual(turns(report('all')), [1, 0, 0])
 })
+
+const launch = (command) => ({ type: 'response_item', timestamp: T, payload: {
+  type: 'function_call', name: 'shell', arguments: JSON.stringify({ command }),
+} })
+
+test('a launch after the last usage row updates the merged table and survives restart', async () => {
+  const { createRecordStore } = await import('../src/core/record-store.mjs')
+  const store = createRecordStore()
+  const ctx = { sessionId: 'renamed' }
+  const parser = createRecordsConsumer('codex', ctx)
+  const report = (p) => turns(buildReport(store.update([{ id: 'file', table: p.table() }]), { range: '7d', now: NOW }).byRole)
+  parser.pushBytes(Buffer.from(text([meta({ id: PARENT }), spent()])))
+  assert.deepEqual(report(parser), [0, 0, 1])
+  parser.pushBytes(Buffer.from(text([launch('orca orchestration worker-start --spec x')])))
+  assert.deepEqual(report(parser), [1, 0, 0])
+  assert.deepEqual(report(createRecordsConsumer('codex', ctx, parser.state())), [1, 0, 0])
+})
+
+test('direct argv launches pass both line filters without counting quoted commands', () => {
+  for (const argv of [['worker-start', '--spec', 'x'], ['dispatch', '--task', 'x']]) {
+    const lines = [meta(), launch(['orca', 'orchestration', ...argv]), spent()]
+    assert.deepEqual(turns(split([{ kind: 'codex', lines }])), [1, 0, 0])
+    const parser = createCodexParser({ sessionId: 's' })
+    parser.push(text(lines))
+    assert.equal(parser.records()[0].role, 'manager')
+    assert.deepEqual(turns(split([{ kind: 'codex', lines: [meta(), launch(['echo', 'orca', 'orchestration', ...argv]), spent()] }])), [0, 0, 1])
+  }
+})
+
+test('distinct Codex threads with identical filenames keep their own roles', () => {
+  const file = (payload) => ({ kind: 'codex', session: 'session', lines: [meta(payload), spent()] })
+  const worker = file({ id: PARENT.replace(/1$/, '2'), source: { subagent: { thread_spawn: { parent_thread_id: PARENT } } } })
+  const other = file({ id: PARENT.replace(/1$/, '3') })
+  assert.deepEqual(turns(split([worker, other])), [0, 1, 1])
+  assert.deepEqual(turns(split([file({ id: PARENT }), other, worker])), [1, 1, 1])
+})
+
+test('a late Claude dispatch only reclassifies main turns for that session', () => {
+  const parser = createClaudeParser({ sessionId: 's' })
+  parser.push(text([turn(), turn([], { isSidechain: true, agentId: 'agent' }), turn([], { sessionId: 'other' })]))
+  parser.push(text([say(PROMPT)]))
+  assert.deepEqual(turns(buildReport(parser.records(), { now: NOW, range: '7d' }).byRole), [0, 2, 1])
+})
