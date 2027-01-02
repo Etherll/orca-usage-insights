@@ -730,6 +730,41 @@ sqliteTest('a failed DB reread retains prior usage until the file is deleted', a
   assert.equal((await scan()).sources.length, 0);
 });
 
+sqliteTest('a failed forced database read retries an unchanged key until recovery, even after restart', async (t) => {
+  const home = await temp(t);
+  const app = path.join(home, 'app');
+  const conv = path.join(app, 'conversations');
+  await fsp.mkdir(conv, { recursive: true });
+  const sid = '33333333-4444-4555-8666-777777777777';
+  const db = path.join(conv, sid + '.db');
+  createConvDb(db, { gens: [{ idx: 0, data: makeGenBlob({ requestId: 'one', input: 100, cascadeId: sid }) }] });
+  const file = await writeTranscript(path.join(app, 'brain', sid, '.system_generated', 'logs'), 300);
+  const stamp = new Date(T0_MS);
+  await fsp.utimes(db, stamp, stamp);
+  const good = await fsp.readFile(db);
+  const opts = { home, env: { ANTIGRAVITY_APP_DATA_DIR: app }, cacheFile: path.join(home, 'cache.json') };
+  const source = createAntigravitySource(opts);
+  const input = async (scanner, force = false) => (await scanner.scan({ force })).sources[0]?.table.input[0];
+  assert.equal(await input(source), 100);
+  await source.flush();
+  await fsp.writeFile(db, Buffer.alloc(good.length, 1));
+  await fsp.utimes(db, stamp, stamp);
+  assert.equal(await input(source, true), 300);
+  assert.equal(await input(source), 300);
+  await source.flush();
+  const restarted = createAntigravitySource(opts);
+  assert.equal(await input(restarted), 300);
+  await fsp.unlink(file);
+  const failed = await restarted.scan();
+  assert.equal(failed.errors, 1);
+  assert.equal(failed.sources[0]?.table.input[0], 100);
+  await fsp.writeFile(db, good);
+  await fsp.utimes(db, stamp, stamp);
+  const recovered = await restarted.scan();
+  assert.equal(recovered.errors, 0);
+  assert.equal(recovered.sources[0]?.table.input[0], 100);
+});
+
 sqliteTest('a listing failure preserves the unselected DB without displacing the last transcript', async (t) => {
   const home = await temp(t);
   const root = path.join(home, 'agy-sessions');

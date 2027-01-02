@@ -373,23 +373,31 @@ export function createAntigravitySource({
   }
 
   async function refreshDb(dbPath, force) {
+    let entry = dbs.get(dbPath);
+    const failed = (status = 'error', error) => {
+      // A lock can fail a forced read without changing either the DB or WAL stat key.
+      if (entry && entry.key !== null) {
+        entry.key = null;
+        dirty = true;
+      }
+      return { status, error, changed: false };
+    };
     let key;
     try {
       key = await antigravityKey({ fs, path: dbPath });
     } catch {
-      return { status: 'error', changed: false };
+      return failed();
     }
     if (key === null) {
       const changed = dbs.delete(dbPath);
       if (changed) dirty = true;
       return { status: 'missing', changed };
     }
-    let entry = dbs.get(dbPath);
     let changed = false;
     if (!entry || entry.key !== key || force) {
       const before = entry?.table;
       const version = before?.version;
-      const result = await readAntigravityDb({ fs, path: dbPath, key, names, prior: entry ?? null, checkDeleted: force });
+      const result = await readAntigravityDb({ fs, path: dbPath, key, names, prior: entry?.key ? entry : null, checkDeleted: force });
       if (result.status === 'ok') {
         if (result.table !== before || result.table.version !== version) {
           changed = true;
@@ -403,10 +411,8 @@ export function createAntigravitySource({
         changed = dbs.delete(dbPath);
         if (changed) dirty = true;
         return { status: 'missing', changed };
-      } else if (result.status === 'unsupported') {
-        return { status: 'unsupported', error: result.error, changed: false };
       } else {
-        return { status: 'error', changed: false };
+        return failed(result.status, result.error);
       }
     }
     return { status: 'ok', entry, changed };
@@ -524,7 +530,7 @@ export function createAntigravitySource({
     }
     if (raw?.version !== CACHE_VERSION || !isObject(raw.dbs)) return;
     for (const [path, e] of Object.entries(raw.dbs)) {
-      if (!isObject(e) || typeof e.key !== 'string' || !Number.isFinite(e.cursor) || !Number.isFinite(e.size) || !Number.isFinite(e.gens)) continue;
+      if (!isObject(e) || (e.key !== null && typeof e.key !== 'string') || !Number.isFinite(e.cursor) || !Number.isFinite(e.size) || !Number.isFinite(e.gens)) continue;
       let table;
       try {
         table = decodeTable(e.table, names);
