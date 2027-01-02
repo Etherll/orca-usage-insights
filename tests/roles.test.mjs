@@ -330,3 +330,23 @@ test('a continued copy supplies launch evidence even when its earlier turns are 
   await fsp.unlink(copy)
   assert.deepEqual(await scan(), [0, 0, 1])
 })
+
+test('a deduplicated Claude message keeps launch and dispatch evidence only while its copy exists', async (t) => {
+  const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-claude-copies-'))
+  t.after(() => fsp.rm(home, { recursive: true, force: true }))
+  const dir = path.join(home, '.claude', 'projects', 'project')
+  await fsp.mkdir(dir, { recursive: true })
+  const initial = turn([], { requestId: 'same-request' })
+  const launched = { ...initial, message: { ...initial.message, content: bash('orca orchestration worker-start --spec x') } }
+  const copy = path.join(dir, 'b.jsonl')
+  await fsp.writeFile(path.join(dir, 'a.jsonl'), text([initial]))
+  await fsp.writeFile(copy, text([initial, launched]))
+  const scanner = createScanner({ home, env: {}, threads: 0 })
+  t.after(() => scanner.close())
+  const scan = async () => turns(buildReport((await scanner.scan({ force: true })).records, { range: 'all', now: NOW }).byRole)
+  assert.deepEqual(await scan(), [1, 0, 0])
+  await fsp.appendFile(copy, text([say(PROMPT)]))
+  assert.deepEqual(await scan(), [0, 1, 0])
+  await fsp.unlink(copy)
+  assert.deepEqual(await scan(), [0, 0, 1])
+})

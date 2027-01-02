@@ -127,16 +127,22 @@ export function resolveRoles(table, hostNames) {
     else if (role === 'manager' && !launches.has(id)) launches.set(id, 'orcaLaunch');
     return id;
   };
-  for (const mark of table.copiedThreads ?? []) noteThread(mark);
+  const noteClaude = (session, mark) => {
+    if (mark === 'worker') claude.set(session, 'orcaDispatch');
+    else if (mark === 'manager' && claude.get(session) !== 'orcaDispatch') claude.set(session, 'orcaLaunch');
+    else if (mark === 'side' && !claude.has(session)) claude.set(session, 'claudeParent');
+  };
+  for (const [session, marks] of table.copiedClaude ?? []) for (const mark of marks) noteClaude(session, mark);
+  for (const mark of table.copiedThreads ?? []) {
+    if (mark.startsWith('spawn:')) parents.add(mark.slice(6));
+    else noteThread(mark);
+  }
   for (let i = 0; i < length; i++) {
     const key = role[i];
     if (key < 0 || hostNames[host[i] + 1] !== 'local' || !names[sessionId[i]]) continue;
     const mark = names[key];
     if (names[provider[i]] === 'claude') {
-      const session = sessionId[i];
-      if (mark === 'worker') claude.set(session, 'orcaDispatch');
-      else if (mark === 'manager' && claude.get(session) !== 'orcaDispatch') claude.set(session, 'orcaLaunch');
-      else if (mark === 'side' && !claude.has(session)) claude.set(session, 'claudeParent');
+      noteClaude(sessionId[i], mark);
     } else if (names[provider[i]] === 'codex' && !codex.has(key)) {
       let reason = 'unmarked';
       if (mark.startsWith('thread:')) threads.set(key, noteThread(mark));
