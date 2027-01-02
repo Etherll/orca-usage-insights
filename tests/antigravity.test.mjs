@@ -814,3 +814,46 @@ test('a standalone brain listing error keeps the last report without enabling DB
   assert.equal(failed.errors, 1);
   assert.equal(failed.sources.length, 1);
 });
+
+sqliteTest('a renamed export yields to its declared conversation DB without losing other sessions', async (t) => {
+  const home = await temp(t);
+  const sid = '33333333-4444-4555-8666-777777777777';
+  const other = '44444444-5555-4666-8777-888888888888';
+  const db = path.join(home, sid + '.db');
+  createConvDb(db, { gens: [{ idx: 0, data: makeGenBlob({ requestId: 'one', input: 111, cascadeId: sid }) }] });
+  const file = path.join(home, 'export.jsonl');
+  await fsp.writeFile(file, transcriptLine({ session_id: sid }) + '\n');
+  const source = createAntigravitySource({ home, env: {} });
+  const inputs = async () => (await source.scan({ extra: [home] })).sources.flatMap((s) => s.table.toRecords().map((r) => r.input)).sort();
+  assert.deepEqual(await inputs(), [111]);
+  await fsp.appendFile(file, transcriptLine({ session_id: other, input_tokens: 222 }) + '\n');
+  assert.deepEqual(await inputs(), [111, 222]);
+  await fsp.unlink(db);
+  assert.deepEqual(await inputs(), [1000, 222]);
+});
+
+test('a failed extra brain transcript stat retains its rows across restart until confirmed deletion', async (t) => {
+  const home = await temp(t);
+  const brain = path.join(home, 'brain');
+  const file = await writeTranscript(path.join(brain, 'one', '.system_generated', 'logs'));
+  let blocked = false;
+  const fs = { ...fsp, async stat(name) {
+    if (blocked && name === file) throw Object.assign(new Error('busy'), { code: 'EIO' });
+    return fsp.stat(name);
+  } };
+  const opts = { home, env: {}, fs, cacheFile: path.join(home, 'cache.json') };
+  const source = createAntigravitySource(opts);
+  const extra = [brain];
+  assert.equal((await source.scan({ extra })).sources.length, 1);
+  blocked = true;
+  const failed = await source.scan({ extra });
+  assert.equal(failed.errors, 1);
+  assert.equal(failed.sources.length, 1);
+  assert.equal(failed.folders.find((f) => f.path === brain).state, 'warning');
+  await source.flush();
+  const restarted = createAntigravitySource(opts);
+  assert.equal((await restarted.scan({ extra })).sources.length, 1);
+  blocked = false;
+  await fsp.unlink(file);
+  assert.equal((await restarted.scan({ extra })).sources.length, 0);
+});

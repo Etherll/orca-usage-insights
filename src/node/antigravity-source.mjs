@@ -14,7 +14,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import { ANTIGRAVITY_TRANSCRIPT_MARKERS, createAntigravityTranscriptParser } from '../core/records.mjs';
 import { decodeTable, encodeTable } from '../core/table-codec.mjs';
-import { NameDict } from '../core/table.mjs';
+import { NameDict, tableFromRecords } from '../core/table.mjs';
 import { antigravityKey, readAntigravityDb } from './antigravity-db.mjs';
 import { homeDir, isTurnedOff, orcaUserDataDir, pathFor, pathIdentity } from './paths.mjs';
 import { inodeOf, readTranscript } from './transcript-files.mjs';
@@ -41,6 +41,28 @@ export function createAntigravitySource({
   let lastSources = null;
   let loaded = false;
   let dirty = false;
+  const partitions = new WeakMap();
+
+  // Only mixed exports need copies. Cache the split until an append or replacement.
+  function byConversation(table) {
+    const cached = partitions.get(table);
+    if (cached?.version === table.version) return cached.parts;
+    const first = table.sessionId[0];
+    let parts = [table];
+    let i = 1;
+    while (i < table.length && table.sessionId[i] === first) i++;
+    if (i < table.length) {
+      const groups = new Map();
+      for (let r = 0; r < table.length; r++) {
+        const id = table.sessionId[r];
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(table.recordAt(r));
+      }
+      parts = [...groups.values()].map((rows) => tableFromRecords(rows, table.dict));
+    }
+    partitions.set(table, { version: table.version, parts });
+    return parts;
+  }
 
   return { scan, flush, reset };
 
@@ -62,11 +84,18 @@ export function createAntigravitySource({
     const selected = new Map();
     // A session may span several roots. Prefer a live DB, then a live transcript,
     // then the last good snapshot if neither source could be read.
-    const consider = (src, cached = false) => {
-      const session = sessionIdFromPath(p, src.id);
-      const key = UUID_RE.test(session) ? session.toLowerCase() : src.id;
-      const rank = !src.table.length ? 0 : (cached ? 0 : 2) + (DB_FILE.test(src.id) ? 2 : 1);
-      if (!selected.has(key) || selected.get(key).rank < rank) selected.set(key, { src, rank });
+    const consider = ({ id, table }, cached = false) => {
+      const fileSession = sessionIdFromPath(p, id);
+      const rank = !table.length ? 0 : (cached ? 0 : 2) + (DB_FILE.test(id) ? 2 : 1);
+      for (const part of byConversation(table)) {
+        const declared = part.length ? part.nameAt('sessionId', 0) : null;
+        const session = UUID_RE.test(declared) ? declared : fileSession;
+        const partId = part === table ? id : id + '\u0000' + declared;
+        const key = UUID_RE.test(session) ? session.toLowerCase() : partId;
+        if (!selected.has(key) || selected.get(key).rank < rank) {
+          selected.set(key, { id, rank, src: { id: partId, table: part } });
+        }
+      }
     };
     const failedRoots = new Set();
     const disabledRoots = new Set();
@@ -126,7 +155,7 @@ export function createAntigravitySource({
       if (listed.listError) {
         failedRoots.add(rootKey);
         for (const src of rootSources.get(rootKey) ?? []) {
-          if (listed.failedDirs.length && !listed.failedDirs.some((dir) => src.id.startsWith(dir + p.sep))) continue;
+          if (listed.failedDirs.length && !listed.failedDirs.some((dir) => src.id === dir || src.id.startsWith(dir + p.sep))) continue;
           rootEmitted.push(src);
           consider(src, true);
           rootFiles++;
@@ -217,8 +246,12 @@ export function createAntigravitySource({
       }));
     }
 
-    out.files = selected.size;
-    for (const { src } of selected.values()) if (src.table.length) out.sources.push(src);
+    const files = new Set();
+    for (const { id, src } of selected.values()) {
+      files.add(id);
+      if (src.table.length) out.sources.push(src);
+    }
+    out.files = files.size;
 
     if (lastSources && (lastSources.length !== out.sources.length || out.sources.some((src, i) => src.id !== lastSources[i].id))) out.changed = true;
     lastSources = out.sources;
@@ -668,8 +701,16 @@ async function listRootSessions({ fs, p, root }) {
 
   // `layout === 'auto'` for `extraAntigravityFolders`: supports app-data dirs, agy-sessions containers,
   // direct `conversations/` or `brain/` folders, single `brain/<uuid>` folders, or folders of `.jsonl` / `.db` files.
-  const hasConv = (await statSafe(fs, p.join(root.base, 'conversations')))?.isDirectory() ?? false;
-  const hasBrain = (await statSafe(fs, p.join(root.base, 'brain')))?.isDirectory() ?? false;
+  const probe = async (file) => {
+    const { stat, error } = await statCheck(fs, file);
+    if (error) {
+      noteErr(error);
+      failedDirs.push(await canonicalPath(fs, file));
+    }
+    return stat;
+  };
+  const hasConv = (await probe(p.join(root.base, 'conversations')))?.isDirectory() ?? false;
+  const hasBrain = (await probe(p.join(root.base, 'brain')))?.isDirectory() ?? false;
   if (hasConv || hasBrain) {
     const res = await listAppDataDir({ fs, p, failedDirs, dir: root.base });
     noteErr(res.error);
@@ -679,7 +720,7 @@ async function listRootSessions({ fs, p, root }) {
 
   // Single `brain/<uuid>` folder containing `.system_generated/logs/transcript.jsonl`
   const directBrainTranscript = p.join(root.base, '.system_generated', 'logs', 'transcript.jsonl');
-  if ((await statSafe(fs, directBrainTranscript))?.isFile()) {
+  if ((await probe(directBrainTranscript))?.isFile()) {
     sessions.push({
       sessionId: p.basename(root.base),
       containerId: p.dirname(root.base),
@@ -718,13 +759,13 @@ async function listRootSessions({ fs, p, root }) {
     } else if (entry.isDirectory()) {
       // Could be a `brain/` folder (`<uuid>/.system_generated/logs/transcript.jsonl`)
       const tr = p.join(full, '.system_generated', 'logs', 'transcript.jsonl');
-      if ((await statSafe(fs, tr))?.isFile()) {
+      if ((await probe(tr))?.isFile()) {
         upsert(root.base, entry.name, { transcriptPath: tr });
         continue;
       }
       // Or an `agy-sessions/` container (`<hash>/conversations/*.db` + `<hash>/brain/*/.../transcript.jsonl`)
-      const childHasConv = (await statSafe(fs, p.join(full, 'conversations')))?.isDirectory() ?? false;
-      const childHasBrain = (await statSafe(fs, p.join(full, 'brain')))?.isDirectory() ?? false;
+      const childHasConv = (await probe(p.join(full, 'conversations')))?.isDirectory() ?? false;
+      const childHasBrain = (await probe(p.join(full, 'brain')))?.isDirectory() ?? false;
       if (childHasConv || childHasBrain) {
         const res = await listAppDataDir({ fs, p, failedDirs, dir: full });
         noteErr(res.error);
@@ -825,14 +866,6 @@ async function checkDirExists(fs, dir) {
   } catch (error) {
     if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return { exists: false, error: null };
     return { exists: false, error };
-  }
-}
-
-async function statSafe(fs, file) {
-  try {
-    return await fs.stat(file);
-  } catch {
-    return null;
   }
 }
 
