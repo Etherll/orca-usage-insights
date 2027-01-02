@@ -9,7 +9,7 @@ import { compact } from './core/format.mjs';
 import { buildReport } from './core/report.mjs';
 import { normalizeQuery, parseDateDay } from './core/query.mjs';
 import { createRecordStore } from './core/record-store.mjs';
-import { asTable, distinctNames } from './core/table.mjs';
+import { asTable, distinctNames, tableFromRecords } from './core/table.mjs';
 import { analyzeBreakdown } from './core/breakdown/analyze.mjs';
 import { buildExplainPrompt } from './core/breakdown/explain.mjs';
 import { providerLabel } from './core/provider-names.mjs';
@@ -468,9 +468,11 @@ export function startWorker(orca, scanner, {
           const fresh = result.records !== entry.records;
           entry.records = result.records;
           entry.files = filesOf(result);
+          entry.stale = result.status?.state === 'error';
           return fresh && result.changed === true;
         },
         (error) => {
+          entry.stale = true;
           orca.log(`Usage Insights: ${host}: ${shortMessage(error)}`);
           return false;
         },
@@ -556,17 +558,26 @@ export function startWorker(orca, scanner, {
 
   // SSH reads Antigravity databases. Their request keys cannot match JSONL step keys.
   const remoteSessions = new WeakMap();
-  function databaseSessions(table) {
+  function databaseParts(table) {
     const saved = remoteSessions.get(table);
-    if (saved?.version === table.version) return saved.ids;
-    const ids = new Set();
-    for (let i = 0; i < table.length; i++) {
-      if (table.nameAt('provider', i) !== 'antigravity') continue;
-      const id = table.nameAt('sessionId', i);
-      if (id) ids.add(id.toLowerCase());
+    if (saved?.version === table.version) return saved.parts;
+    const sessionAt = (i) => table.nameAt('provider', i) === 'antigravity' ? table.nameAt('sessionId', i)?.toLowerCase() : undefined;
+    const first = sessionAt(0);
+    let parts = [{ session: first, table }];
+    for (let i = 1; i < table.length; i++) {
+      if (sessionAt(i) === first) continue;
+      // A database can hold several conversations. Prefer sources independently for each.
+      const groups = new Map();
+      for (let row = 0; row < table.length; row++) {
+        const session = sessionAt(row);
+        if (!groups.has(session)) groups.set(session, []);
+        groups.get(session).push(table.recordAt(row));
+      }
+      parts = [...groups].map(([session, rows]) => ({ session, table: tableFromRecords(rows, table.dict) }));
+      break;
     }
-    remoteSessions.set(table, { version: table.version, ids });
-    return ids;
+    remoteSessions.set(table, { version: table.version, parts });
+    return parts;
   }
 
   // Every local and SSH file goes to one store, which merges only what changed and returns the same table
@@ -577,15 +588,25 @@ export function startWorker(orca, scanner, {
       return asTable(local.records);
     }
     if (!store || (local.names && store.names !== local.names)) store = createRecordStore(local.names ? { names: local.names } : {});
-    let list = [...local.files];
-    if (list.some((file) => file.fallbackSession)) {
-      const remote = new Set();
-      for (const [, entry] of hosts) {
-        for (const { table } of entry.files) for (const id of databaseSessions(table)) remote.add(id);
+    const fallbacks = local.files.filter((file) => file.fallbackSession);
+    const live = new Set(fallbacks.filter((file) => !file.stale).map((file) => file.fallbackSession));
+    const remote = new Set();
+    const files = [];
+    for (const [host, entry] of hosts) {
+      for (const file of entry.files) {
+        const id = `${host}\u0000${file.id}`;
+        if (!fallbacks.length) {
+          files.push({ id, table: file.table });
+          continue;
+        }
+        for (const { session, table } of databaseParts(file.table)) {
+          if (session && (entry.stale || file.stale) && live.has(session)) continue;
+          if (session) remote.add(session);
+          files.push({ id: table === file.table ? id : id + '\u0000' + (session ?? ''), table });
+        }
       }
-      list = list.filter((file) => !remote.has(file.fallbackSession));
     }
-    for (const [host, entry] of hosts) for (const { id, table } of entry.files) list.push({ id: `${host}\u0000${id}`, table });
+    const list = local.files.filter((file) => !remote.has(file.fallbackSession)).concat(files);
     return store.update(list);
   }
 

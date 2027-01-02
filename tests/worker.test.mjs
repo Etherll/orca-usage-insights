@@ -1070,6 +1070,39 @@ test('a matching SSH database supersedes only its local Antigravity fallback', a
   }
 });
 
+test('an offline SSH database yields to live local steps and keeps other cached usage', async (t) => {
+  const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-offline-'));
+  t.after(() => fsp.rm(home, { recursive: true, force: true }));
+  const sessionId = 'a3333333-4444-4555-8666-777777777777';
+  const file = path.join(home, sessionId + '.jsonl');
+  const step = (step_index) => JSON.stringify({ created_at: NOON().toISOString(), step_index, input_tokens: 100 }) + '\n';
+  await fsp.writeFile(file, step(1) + step(2));
+  const mock = mockOrca({ settings: { extraAntigravityFolders: home, sshHosts: 'box' } });
+  const records = [
+    usageRecord({ provider: 'antigravity', sessionId, input: 80, output: 0 }),
+    usageRecord({ provider: 'antigravity', sessionId: 'other', input: 10, output: 0 }),
+  ];
+  let state = 'error';
+  const status = () => ({ id: 'ssh:box', kind: 'ssh', state });
+  const makeSshSource = () => ({ status, scan: async () => ({ records, status: status() }), close() {}, flush() {} });
+  const worker = startWorker(mock.orca, createScanner({ home, env: {}, threads: 0 }), { now: NOON, pollMs: 60_000, home, makeSshSource });
+  try {
+    await worker.ready;
+    const refresh = () => mock.handlers.get('usage.refresh')({});
+    assert.equal((await refresh()).totals.total, 210);
+    await fsp.appendFile(file, step(3));
+    assert.equal((await refresh()).totals.total, 310);
+    state = 'ok';
+    assert.equal((await refresh()).totals.total, 90);
+    state = 'error';
+    assert.equal((await refresh()).totals.total, 310);
+    await fsp.unlink(file);
+    assert.equal((await refresh()).totals.total, 90);
+  } finally {
+    await worker.stop();
+  }
+});
+
 test('the default Antigravity toggle clears the disabled alias of a removed extra folder', async (t) => {
   const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-toggle-'));
   t.after(() => fsp.rm(home, { recursive: true, force: true }));

@@ -269,7 +269,11 @@ sshTest('SSH keeps the pulled turns while a changed conversation cannot be read'
   });
   t.after(() => source.close());
 
-  const read = async () => (await source.scan({ force: true })).records.toRecords();
+  const read = async (stale = false) => {
+    const result = await source.scan({ force: true });
+    assert.equal(!!result.sources.find((src) => src.id === file)?.stale, stale);
+    return result.records.toRecords();
+  };
   const before = await read();
   assert.equal(before.length, 1);
   assert.equal(before[0].cacheWrite, 7);
@@ -278,7 +282,7 @@ sshTest('SSH keeps the pulled turns while a changed conversation cannot be read'
   const good = await fsp.readFile(file);
   await fsp.writeFile(file, 'not a database');
   await bumpMtime(file);
-  assert.deepEqual(await read(), before);
+  assert.deepEqual(await read(true), before);
 
   await fsp.writeFile(file, good);
   await bumpMtime(file);

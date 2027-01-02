@@ -125,7 +125,7 @@ export function createAntigravitySource({
         let group = selected.get(key);
         if (!group) selected.set(key, (group = new Map()));
         if (!group.has(partId) || group.get(partId).rank < rank) {
-          group.set(partId, { id, rank, db: dbs.has(id), src: { id: partId, table: part } });
+          group.set(partId, { id, rank, cached, db: dbs.has(id), src: { id: partId, table: part } });
         }
       }
     };
@@ -294,15 +294,15 @@ export function createAntigravitySource({
       if (candidates.length > 1 && !candidates[0].db) {
         const copy = mergeCopies(key, candidates);
         nextMerged.set(key, copy);
-        out.sources.push({ ...copy.src, fallbackSession });
+        out.sources.push({ ...copy.src, fallbackSession, stale: candidates[0].cached });
       } else {
-        for (const { src } of candidates) if (src.table.length) out.sources.push({ ...src, fallbackSession });
+        for (const { src, cached } of candidates) if (src.table.length) out.sources.push({ ...src, fallbackSession, stale: cached });
       }
     }
     merged = nextMerged;
     out.files = files.size;
 
-    if (lastSources && (lastSources.length !== out.sources.length || out.sources.some((src, i) => src.id !== lastSources[i].id || src.table !== lastSources[i].table))) out.changed = true;
+    if (lastSources && (lastSources.length !== out.sources.length || out.sources.some((src, i) => src.id !== lastSources[i].id || src.table !== lastSources[i].table || src.stale !== lastSources[i].stale))) out.changed = true;
     lastSources = out.sources;
 
     // Preserve cached files belonging to failed or turned-off roots; drop genuinely deleted files.
