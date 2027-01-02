@@ -539,7 +539,10 @@ export function createAntigravitySource({
       }
       const rows = new Map();
       for (let i = 0; i < table.length; i++) if (table.keys[i] !== undefined) rows.set(table.keys[i], i);
-      dbs.set(path, { key: e.key, table, rows, cursor: e.cursor, size: e.size, gens: e.gens, latest: maxMs(table) });
+      // Before the root index, DB keys used the configured path even through a symlink.
+      const id = isObject(raw.roots) ? path : await canonicalPath(fs, path);
+      if (id !== path) linkedFiles.set(path, id);
+      dbs.set(id, { key: e.key, table, rows, cursor: e.cursor, size: e.size, gens: e.gens, latest: maxMs(table) });
     }
     if (isObject(raw.transcripts)) {
       for (const [path, e] of Object.entries(raw.transcripts)) {
@@ -578,15 +581,19 @@ export function createAntigravitySource({
     }
     // Older caches lack membership, selection, or both. Recover only configured roots.
     if (!isObject(raw.members) || !isObject(raw.roots)) {
+      const contains = (base, file) => {
+        const rel = p.relative(base, file);
+        return !p.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + p.sep);
+      };
       for (const root of roots) {
         const key = root.source + '\u0000' + pathIdentity(root.displayPath, platform);
         const base = await canonicalPath(fs, root.base);
         const members = new Set(rootSources.get(key));
+        for (const [file, target] of linkedFiles) if (contains(root.base, file)) members.add(target);
         const selected = new Map();
         for (const entries of [dbs, transcripts]) {
           for (const [id, entry] of entries) {
-            const rel = p.relative(base, id);
-            if (p.isAbsolute(rel) || rel === '..' || rel.startsWith('..' + p.sep)) continue;
+            if (!members.has(id) && !contains(base, id) && !contains(root.base, id)) continue;
             members.add(id);
             const session = sessionIdFromPath(p, id);
             if (entry.table.length && !selected.has(session)) selected.set(session, id);

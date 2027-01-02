@@ -1071,6 +1071,35 @@ sqliteTest('overlapping database snapshots contribute every unique request in ei
 
 const linkDir = (target, link) => fsp.symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir');
 
+sqliteTest('a legacy cache under a linked app directory survives an unreadable database on upgrade', async (t) => {
+  const home = await temp(t);
+  const app = path.join(home, 'app');
+  const target = path.join(home, 'target');
+  const conv = path.join(target, 'conversations');
+  await fsp.mkdir(conv, { recursive: true });
+  await linkDir(target, app);
+  const db = path.join(conv, 'one.db');
+  const alias = path.join(app, 'conversations', 'one.db');
+  createConvDb(db, { gens: [{ idx: 0, data: makeGenBlob({ requestId: 'one', input: 100 }) }] });
+  const opts = { home, env: { ANTIGRAVITY_APP_DATA_DIR: app }, cacheFile: path.join(home, 'cache.json') };
+  const initial = createAntigravitySource(opts);
+  await initial.scan();
+  await initial.flush();
+  const { version, dbs } = JSON.parse(await fsp.readFile(opts.cacheFile, 'utf8'));
+  await fsp.writeFile(opts.cacheFile, JSON.stringify({ version, dbs: { [alias]: dbs[db] } }));
+  await fsp.writeFile(db, 'broken');
+  const upgraded = createAntigravitySource(opts);
+  const failed = await upgraded.scan();
+  assert.equal(failed.errors, 1);
+  assert.equal(failed.sources[0]?.table.input[0], 100);
+  await upgraded.flush();
+  assert.deepEqual(Object.keys(JSON.parse(await fsp.readFile(opts.cacheFile, 'utf8')).dbs), [db]);
+  const restarted = createAntigravitySource(opts);
+  assert.equal((await restarted.scan()).sources[0]?.table.input[0], 100);
+  await fsp.unlink(db);
+  assert.equal((await restarted.scan()).sources.length, 0);
+});
+
 sqliteTest('failed linked brain and conversations listings retain their resolved sources across restart', async (t) => {
   const home = await temp(t);
   const root = path.join(home, 'app');
