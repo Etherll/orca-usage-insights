@@ -79,7 +79,7 @@ Each pattern has an **Explain** button. It gives you a prompt to paste into Clau
   <img src="images/screenshot-explain.png" alt="The Explain dialog with a prompt for one pattern, ready to copy" width="720">
 </p>
 
-`≈` marks a split that is estimated (several tool results in one turn are split by size). Spend that can't be split, such as usage on SSH hosts, in OpenCode or in Antigravity, is listed under **Not analysed** with the reason. Breakdown follows the range, custom dates included, but not the model or cache-token filters. The first Breakdown reads the transcripts changed within the range, which takes a few seconds on a big history; after that only new lines are read.
+`≈` marks a split that is estimated (several tool results in one turn are split by size). Spend that can't be split, such as usage on SSH hosts or in OpenCode, is listed under **Not analysed** with the reason. Local Antigravity (`agy`) sessions are analysed from their conversation databases, which needs `node:sqlite` (Node 22.5 or newer). Breakdown follows the range, custom dates included, but not the model or cache-token filters. The first Breakdown reads the transcripts changed within the range, which takes a few seconds on a big history; after that only new lines are read, and an Antigravity database is read again only when it changes.
 
 ## Prices
 
@@ -159,14 +159,14 @@ The first open after updating from 1.1.0 reads everything once, like a first ins
 
 Your transcripts stay on your machines. The plugin makes no network requests of its own, with two exceptions you start yourself: the SSH connections you add, and **Sync prices**, which downloads the public price lists from `raw.githubusercontent.com` (LiteLLM) and `models.dev` when you click it. Nothing about your usage is sent with those requests.
 
-**What it reads:** your Claude Code, Codex and Pi transcripts, including Codex's compressed `.jsonl.zst` files, plus your OpenCode and Antigravity SQLite databases. Breakdown does not read OpenCode or Antigravity yet, so their spend shows under **Not analysed**.
+**What it reads:** your Claude Code, Codex and Pi transcripts, including Codex's compressed `.jsonl.zst` files, plus your OpenCode and Antigravity SQLite databases. Breakdown analyses local Antigravity sessions but does not read OpenCode yet, so OpenCode spend shows under **Not analysed**.
 
 **What it keeps** in its cache folder, so later opens are fast:
 
 * token counts, times, model names and project folders (OpenCode and Antigravity each in a file of their own);
-* for Breakdown, a small file per transcript (plus one with where to read on from, for transcripts that can grow) with token counts per bucket, file paths (relative to the project or under `~`; any other absolute path keeps at most its first five folders, such as `/usr/lib/node_modules/typescript/lib`, with a user name under `home` or `Users` replaced by `*`), and command families. A command family is the program and, for a few tools like `git` or `npm`, the subcommand (`$ git status`). Arguments are dropped.
+* for Breakdown, a small file per transcript or Antigravity database (plus one with where to read on from, for transcripts that can grow) with token counts per bucket, file paths (relative to the project or under `~`; any other absolute path keeps at most its first five folders, such as `/usr/lib/node_modules/typescript/lib`, with a user name under `home` or `Users` replaced by `*`), and command families. A command family is the program and, for a few tools like `git` or `npm`, the subcommand (`$ git status`). Arguments are dropped.
 
-It never stores message text, tool output, command arguments or file contents. The Explain prompt only contains numbers, paths and read commands; it is shown for you to copy, and nothing is sent anywhere until you paste it into an agent.
+It never stores transcript text, prompts, tool output, command arguments or file contents, for Antigravity as for the other agents. The Explain prompt only contains numbers, paths and read commands; it is shown for you to copy, and nothing is sent anywhere until you paste it into an agent.
 
 It needs Orca's "full access" because a panel can't read files on its own. The worker does the reading and sends the panel only the finished numbers. It also asks to read your workspace list (for the worktrees filter), its own settings, and when agents finish (to refresh right after a turn).
 
