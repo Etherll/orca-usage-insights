@@ -730,6 +730,29 @@ sqliteTest('a failed DB reread retains prior usage until the file is deleted', a
   assert.equal((await scan()).sources.length, 0);
 });
 
+sqliteTest('a locked database with a cached snapshot skips the two-second busy wait', async (t) => {
+  const home = await temp(t);
+  const file = path.join(home, 'one.db');
+  createConvDb(file, { gens: [{ idx: 0, data: makeGenBlob({ requestId: 'one', input: 222 }) }] });
+  const source = createAntigravitySource({ home, env: {} });
+  const scan = (force) => source.scan({ extra: [home], force });
+  assert.equal((await scan(false)).sources[0].table.input[0], 222);
+  const writer = new DatabaseSync(file);
+  try {
+    writer.exec('BEGIN EXCLUSIVE');
+    const start = performance.now();
+    for (const force of [true, false]) {
+      const locked = await scan(force);
+      assert.equal(locked.errors, 1);
+      assert.equal(locked.sources[0].table.input[0], 222);
+    }
+    assert.ok(performance.now() - start < 2000, 'both scans should finish before one busy timeout');
+  } finally {
+    writer.close();
+  }
+  assert.equal((await scan(false)).errors, 0);
+});
+
 sqliteTest('a failed forced database read retries an unchanged key until recovery, even after restart', async (t) => {
   const home = await temp(t);
   const app = path.join(home, 'app');

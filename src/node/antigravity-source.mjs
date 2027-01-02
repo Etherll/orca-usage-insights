@@ -397,7 +397,7 @@ export function createAntigravitySource({
     if (!entry || entry.key !== key || force) {
       const before = entry?.table;
       const version = before?.version;
-      const result = await readAntigravityDb({ fs, path: dbPath, key, names, prior: entry?.key ? entry : null, checkDeleted: force });
+      const result = await readAntigravityDb({ fs, path: dbPath, key, names, prior: entry ?? null, reset: entry?.key === null, checkDeleted: force });
       if (result.status === 'ok') {
         if (result.table !== before || result.table.version !== version) {
           changed = true;

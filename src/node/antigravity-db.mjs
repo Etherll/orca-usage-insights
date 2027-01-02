@@ -71,7 +71,8 @@ export async function readAntigravityDb({ fs, path, key, names, prior = null, re
     // agy creates the file before writing it; opening it then takes a lock that can block that write.
     if (size === 0) return { status: 'ok', key, table: new RecordTable(0, names), rows: new Map(), cursor: -1, size, gens: 0 };
     db = new DatabaseSync(path, { readOnly: true });
-    db.exec('PRAGMA busy_timeout = 2000');
+    // A lock must not stall the worker for seconds when a prior snapshot can cover the retry.
+    if (!prior?.table?.length) db.exec('PRAGMA busy_timeout = 2000');
     const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name));
     if (!tables.has('gen_metadata')) {
       const table = new RecordTable(0, names);
