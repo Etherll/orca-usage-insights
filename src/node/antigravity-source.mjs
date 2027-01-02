@@ -93,7 +93,7 @@ export function createAntigravitySource({
     // then the last good snapshot if neither source could be read.
     const consider = ({ id, table }, cached = false) => {
       const fileSession = sessionIdFromPath(p, id);
-      const rank = !table.length ? 0 : (cached ? 0 : 2) + (DB_FILE.test(id) ? 2 : 1);
+      const rank = !table.length ? 0 : (cached ? 0 : 2) + (dbs.has(id) ? 2 : 1);
       for (const part of byConversation(table)) {
         const declared = part.length ? part.nameAt('sessionId', 0) : null;
         const session = UUID_RE.test(declared) ? declared : fileSession;
@@ -103,8 +103,8 @@ export function createAntigravitySource({
         const candidate = { id, src: { id: partId, table: part } };
         if (!prior || prior.rank < rank) {
           selected.set(key, { rank, candidates: new Map([[partId, candidate]]) });
-        } else if (rank === prior.rank && JSONL_FILE.test(id)) {
-          // Exports can overlap only in part. The record store deduplicates their step keys.
+        } else if (rank === prior.rank) {
+          // Copies may overlap only in part. The record store deduplicates request and step keys.
           prior.candidates.set(partId, candidate);
         }
       }
@@ -765,14 +765,15 @@ async function listRootSessions({ fs, p, root }) {
 
   for (const entry of entries) {
     const full = p.join(root.base, entry.name);
-    if (entry.isFile() || entry.isSymbolicLink()) {
+    const target = entry.isSymbolicLink() ? await probe(full) : entry;
+    if (target?.isFile()) {
       if (DB_FILE.test(entry.name) && !SUMMARY_DB.test(entry.name)) {
         upsert(root.base, entry.name.replace(DB_FILE, ''), { dbPath: full });
       } else if (JSONL_FILE.test(entry.name)) {
         // A standalone export may contain other conversations alongside its namesake DB.
         sessions.push({ sessionId: sessionIdFromPath(p, full), transcriptPath: full });
       }
-    } else if (entry.isDirectory()) {
+    } else if (target?.isDirectory()) {
       // Could be a `brain/` folder (`<uuid>/.system_generated/logs/transcript.jsonl`)
       const tr = p.join(full, '.system_generated', 'logs', 'transcript.jsonl');
       if ((await probe(tr))?.isFile()) {
@@ -817,7 +818,7 @@ async function listAppDataDir({ fs, p, failedDirs, dir }) {
     }
   } catch (err) {
     if (err?.code !== 'ENOENT') {
-      failedDirs.push(p.join(containerId, 'conversations'));
+      failedDirs.push(await canonicalPath(fs, convDir));
       error ??= err;
     }
   }
@@ -836,7 +837,7 @@ async function listAppDataDir({ fs, p, failedDirs, dir }) {
       }
     } catch (err) {
       if (err?.code !== 'ENOENT') {
-        failedDirs.push(p.join(containerId, 'brain'));
+        failedDirs.push(await canonicalPath(fs, brainDir));
         error ??= err;
       }
     }

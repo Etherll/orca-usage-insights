@@ -932,3 +932,70 @@ test('overlapping exports retain unique steps and later appends in either folder
   await fsp.appendFile(second, line(3));
   assert.deepEqual(await inputs(dirs), [100, 200, 300]);
 });
+
+sqliteTest('overlapping database snapshots contribute every unique request in either order', async (t) => {
+  const home = await temp(t);
+  const dirs = ['a', 'b'].map((name) => path.join(home, name));
+  const sid = '33333333-4444-4555-8666-777777777777';
+  const row = (idx) => ({ idx, data: makeGenBlob({ requestId: 'req-' + idx, cascadeId: sid, input: 100 * idx }) });
+  const file = (dir) => path.join(dir, sid + '.db');
+  for (const dir of dirs) await fsp.mkdir(dir);
+  createConvDb(file(dirs[0]), { gens: [row(1)] });
+  createConvDb(file(dirs[1]), { gens: [row(1), row(2)] });
+  const scanner = createScanner({ home, env: {}, threads: 0 });
+  const inputs = async (antigravity) => {
+    scanner.setExtraRoots({ antigravity });
+    return (await scanner.scan({ force: true })).records.toRecords().map((r) => r.input).sort();
+  };
+  assert.deepEqual(await inputs(dirs), [100, 200]);
+  assert.deepEqual(await inputs([...dirs].reverse()), [100, 200]);
+  const db = new DatabaseSync(file(dirs[1]));
+  const { idx, data } = row(3);
+  db.prepare('INSERT INTO gen_metadata (idx, data, size) VALUES (?, ?, ?)').run(idx, data, data.length);
+  db.close();
+  assert.deepEqual(await inputs(dirs), [100, 200, 300]);
+});
+
+const linkDir = (target, link) => fsp.symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+
+sqliteTest('failed linked brain and conversations listings retain their resolved sources across restart', async (t) => {
+  const home = await temp(t);
+  const root = path.join(home, 'app');
+  const brain = path.join(home, 'external-brain');
+  const conv = path.join(home, 'external-conversations');
+  await fsp.mkdir(root);
+  await fsp.mkdir(conv);
+  await writeTranscript(path.join(brain, 'one', '.system_generated', 'logs'));
+  createConvDb(path.join(conv, 'two.db'), { gens: [{ idx: 0, data: makeGenBlob({ requestId: 'two' }) }] });
+  await linkDir(brain, path.join(root, 'brain'));
+  await linkDir(conv, path.join(root, 'conversations'));
+  let blocked = false;
+  const fs = { ...fsp, async readdir(dir, opts) {
+    if (blocked && path.dirname(dir) === root) throw Object.assign(new Error('busy'), { code: 'EIO' });
+    return fsp.readdir(dir, opts);
+  } };
+  const opts = { home, env: { ANTIGRAVITY_APP_DATA_DIR: root }, fs, cacheFile: path.join(home, 'cache.json') };
+  const source = createAntigravitySource(opts);
+  assert.equal((await source.scan()).sources.length, 2);
+  blocked = true;
+  const failed = await source.scan();
+  assert.equal(failed.errors, 1);
+  assert.equal(failed.sources.length, 2);
+  await source.flush();
+  assert.equal((await createAntigravitySource(opts).scan()).sources.length, 2);
+});
+
+test('extra roots discover linked session and app-data children without counting a direct alias twice', async (t) => {
+  const home = await temp(t);
+  const brain = path.join(home, 'exports');
+  const direct = path.join(home, 'external');
+  const app = path.join(home, 'app');
+  await fsp.mkdir(brain);
+  await writeTranscript(path.join(direct, '.system_generated', 'logs'));
+  await writeTranscript(path.join(app, 'brain', 'two', '.system_generated', 'logs'), 200);
+  await linkDir(direct, path.join(brain, 'one'));
+  await linkDir(app, path.join(brain, 'hash'));
+  const source = createAntigravitySource({ home, env: {} });
+  assert.equal((await source.scan({ extra: [brain] })).sources.length, 2);
+  assert.equal((await source.scan({ extra: [direct, brain] })).sources.length, 2);
+});
