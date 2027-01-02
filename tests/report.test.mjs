@@ -609,3 +609,58 @@ test('comparison leaves out a source whose history starts after the earlier peri
   assert.equal(build(records, 'all').comparison, null);
   assert.equal(build(records, '7d', { scope: { roots: ['/x'] } }).comparison, null);
 });
+
+test('adjacent turns share a session but keep their own hour, role and report groups', () => {
+  const records = [
+    rec(ago(0, 8), { input: 1 }),
+    rec(ago(0, 9), { input: 2 }),
+    rec(ago(0, 9), { input: 4, role: 'side' }),
+    rec(ago(0, 9), { input: 8, role: 'side', project: 'beta' }),
+    rec(ago(0, 9), { input: 16, role: 'side', project: 'beta', host: 'ssh:box' }),
+  ];
+  const other = { provider: 'codex', model: 'shared', sessionId: 's2' };
+  records.push(
+    rec(ago(0), { ...other, input: 32 }),
+    rec(ago(1), { ...other, input: 64 }),
+    rec(ago(1), { ...other, input: 128, provider: 'claude' }),
+    rec(ago(1), { ...other, input: 256, provider: 'claude', sessionId: 's3' }),
+    rec(ago(1), { ...other, input: 512, provider: 'claude', sessionId: 's3', model: 'other' }),
+  );
+  const r = build(records);
+  assert.equal(r.punchCard[NOW.getDay() * 24 + 8], 1);
+  assert.equal(r.punchCard[NOW.getDay() * 24 + 9], 30);
+  assert.equal(r.byRole.manager.fresh, 3);
+  assert.equal(r.byRole.worker.fresh, 12);
+  assert.equal(r.byHost.find((h) => h.host === 'ssh:box').total, 16);
+  assert.equal(r.byProject.find((p) => p.project === 'beta').total, 24);
+  assert.equal(model(r, 'shared').provider, 'claude');
+  assert.equal(model(r, 'shared').sessions, 3);
+  assert.deepEqual(r.byDayModel.filter((d) => d.model === 'shared').map((d) => [d.provider, d.total, d.sessions]), [
+    ['codex', 32, 1], ['claude', 384, 2], ['codex', 64, 1],
+  ]);
+});
+
+test('large snapshots switch ranges, filters, local days and time zones without reusing stale rows', () => {
+  const saved = process.env.TZ;
+  try {
+    process.env.TZ = 'UTC';
+    const now = new Date('2026-11-03T12:00:00Z');
+    const records = Array(5000).fill(rec(new Date('2026-11-03T01:00:00Z'), { input: 1 }));
+    records.push(rec(new Date('2026-11-04T10:00:00Z'), { input: 7 }));
+    const report = (range, options = {}) => buildReport(records, { range, now, ...options });
+    assert.equal(report('7d').totals.total, 5000);
+    assert.equal(report('all').startDate, '2026-11-03');
+    assert.equal(report('1d', { providers: ['codex'] }).totals.total, 0);
+    assert.equal(report('1d', { models: [] }).totals.total, 0);
+    assert.equal(report('1d', { hosts: ['ssh:box'] }).totals.total, 0);
+    assert.equal(report('1d', { scope: { roots: ['/other'] } }).totals.total, 0);
+    assert.equal(report('1d').totals.total, 5000);
+    process.env.TZ = 'America/New_York';
+    assert.equal(report('1d').totals.total, 0);
+    assert.equal(report('all').startDate, '2026-11-02');
+    assert.equal(report('1d', { now: new Date('2026-11-04T12:00:00Z') }).totals.total, 7);
+  } finally {
+    if (saved === undefined) delete process.env.TZ;
+    else process.env.TZ = saved;
+  }
+});

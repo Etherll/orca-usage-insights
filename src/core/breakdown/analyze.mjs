@@ -2,7 +2,7 @@
 // No digest spend is "not analysed"; more scales the rows down (resumed sessions repeat history); less is "unmatched".
 import { costOfTokens, resolveModel } from '../catalog.mjs';
 import { dayKey, inScope, selectRecords } from '../filters.mjs';
-import { localClock } from '../time.mjs';
+import { localClock, timeZone } from '../time.mjs';
 import { tableCosts } from '../pricing.mjs';
 import { newestAsOf } from '../report.mjs';
 import { asTable } from '../table.mjs';
@@ -91,14 +91,6 @@ function analysisFor(input) {
     if (byKey.size > ANALYSES_KEPT) byKey.delete(byKey.keys().next().value);
   }
   return analysis;
-}
-
-function timeZone() {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
-  } catch {
-    return '';
-  }
 }
 
 function analyze({ table: records, digests, files, catalog, range, startDate, endDate, now, providers, hosts, scope }, zone) {

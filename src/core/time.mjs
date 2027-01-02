@@ -32,6 +32,14 @@ export function timestampParser() {
   };
 }
 
+export function timeZone() {
+  try {
+    return globalThis.Temporal?.Now?.timeZoneId?.() ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+  } catch {
+    return '';
+  }
+}
+
 // Local time read as UTC. The offset is looked up once per hour (per record in an hour with a DST change).
 export function localClock() {
   const offsets = new Map();
