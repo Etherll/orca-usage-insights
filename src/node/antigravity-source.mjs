@@ -37,6 +37,7 @@ export function createAntigravitySource({
   let dbs = new Map(); // db path -> { key, table, rows, cursor, size, gens, latest }
   let transcripts = new Map(); // jsonl path -> { key, offset, ctx, parser, table, latest }
   let rootSources = new Map(); // rootKey -> canonical paths, resolved against the latest tables
+  let linkedFiles = new Map();
   let merged = new Map();
   let lastSources = null;
   let aliases = new Map();
@@ -74,7 +75,8 @@ export function createAntigravitySource({
     });
     const prev = merged.get(key);
     if (prev && parts.length === prev.parts.length && parts.every((part, i) =>
-      part.table === prev.parts[i].table && part.version === prev.parts[i].version && part.rank === prev.parts[i].rank)) return prev;
+      part.table === prev.parts[i].table && part.version === prev.parts[i].version &&
+      part.rank === prev.parts[i].rank && part.mtime === prev.parts[i].mtime)) return prev;
     const rows = new Map();
     for (const part of [...parts].sort((a, b) => b.rank - a.rank || b.mtime - a.mtime || a.id.localeCompare(b.id))) {
       const { table, running } = part;
@@ -107,6 +109,21 @@ export function createAntigravitySource({
       await loadCache(roots);
     }
 
+    const nextLinks = new Map();
+    async function resolveFile(file) {
+      if (!file || typeof fs.realpath !== 'function') return { path: file };
+      try {
+        const path = await fs.realpath(file);
+        if (path !== file) nextLinks.set(file, path);
+        return { path };
+      } catch (error) {
+        const prior = linkedFiles.get(file);
+        if (!prior || error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return { path: file };
+        // The old target identifies a snapshot only. Never open it through a denied link.
+        nextLinks.set(file, prior);
+        return { path: prior, denied: true };
+      }
+    }
     const seenDbs = new Set();
     const seenTranscripts = new Set();
     const refreshed = new Map();
@@ -186,8 +203,11 @@ export function createAntigravitySource({
       const rootEmitted = [];
       if (listed.listError) {
         failedRoots.add(rootKey);
+        const affected = (file) => listed.failedDirs.some((dir) => file === dir || file.startsWith(dir + p.sep));
+        const linked = new Set();
+        for (const [file, target] of linkedFiles) if (affected(file)) linked.add(target);
         for (const id of rootSources.get(rootKey) ?? []) {
-          if (listed.failedDirs.length && !listed.failedDirs.some((dir) => id === dir || id.startsWith(dir + p.sep))) continue;
+          if (listed.failedDirs.length && !affected(id) && !linked.has(id)) continue;
           const entry = dbs.get(id) ?? transcripts.get(id);
           if (!entry?.table.length) continue;
           rootEmitted.push(id);
@@ -201,8 +221,8 @@ export function createAntigravitySource({
       for (const session of listed.sessions) {
         // Canonicalize paths so overlapping roots (e.g. ANTIGRAVITY_APP_DATA_DIR pointing inside agy-sessions)
         // never read or emit the same file twice.
-        const dbPath = session.dbPath ? await canonicalPath(fs, session.dbPath) : null;
-        const trPath = session.transcriptPath ? await canonicalPath(fs, session.transcriptPath) : null;
+        const { path: dbPath, denied: dbDenied } = await resolveFile(session.dbPath);
+        const { path: trPath, denied: trDenied } = await resolveFile(session.transcriptPath);
         if (dbPath) seenDbs.add(dbPath);
         if (trPath) seenTranscripts.add(trPath);
 
@@ -213,8 +233,8 @@ export function createAntigravitySource({
 
         // Primary: SQLite DB (contains workspace cwd, cacheWrite, requestId, full history).
         if (dbPath) {
-          if (!refreshed.has(dbPath)) refreshed.set(dbPath, await refreshDb(dbPath, force));
-          const dbRes = refreshed.get(dbPath);
+          if (!dbDenied && !refreshed.has(dbPath)) refreshed.set(dbPath, await refreshDb(dbPath, force));
+          const dbRes = dbDenied ? { status: 'error' } : refreshed.get(dbPath);
           if (dbRes.changed) out.changed = true;
           if (dbRes.status === 'ok' && dbRes.entry) {
             if (dbRes.entry.table.length > 0 || !trPath) {
@@ -230,12 +250,12 @@ export function createAntigravitySource({
 
         // Fallback (or primary when no DB exists): local transcript.jsonl.
         if (!chosenEntry && trPath) {
-          if (!refreshed.has(trPath)) {
+          if (!trDenied && !refreshed.has(trPath)) {
             const sessionId = session.sessionId || sessionIdFromPath(p, trPath);
             const fileKey = UUID_RE.test(sessionId) ? undefined : trPath;
             refreshed.set(trPath, await refreshTranscript(trPath, { sessionId, fileKey }));
           }
-          const trRes = refreshed.get(trPath);
+          const trRes = trDenied ? { status: 'error' } : refreshed.get(trPath);
           if (trRes.changed) out.changed = true;
           if (trRes.status === 'ok' && trRes.entry && (trRes.entry.table.length || !dbProblem)) {
             chosenId = trPath;
@@ -320,6 +340,12 @@ export function createAntigravitySource({
       transcripts.delete(path);
       out.changed = dirty = true;
     }
+
+    for (const [file, target] of linkedFiles) {
+      if (preserved.has(target) && !nextLinks.has(file)) nextLinks.set(file, target);
+    }
+    if (nextLinks.size !== linkedFiles.size || [...nextLinks].some(([file, target]) => linkedFiles.get(file) !== target)) dirty = true;
+    linkedFiles = nextLinks;
 
     // A folder may start covering already cached files without changing their contents.
     if (cacheFile && !dirty) {
@@ -451,6 +477,7 @@ export function createAntigravitySource({
     transcripts = new Map();
     rootSources = new Map();
     lastSources = null;
+    linkedFiles.clear();
     merged.clear();
     loaded = true;
   }
@@ -463,10 +490,11 @@ export function createAntigravitySource({
     const outTranscripts = {};
     for (const [path, e] of transcripts) outTranscripts[path] = { key: e.key, offset: e.offset, fileId: e.fileId, mtime: e.mtime, running: [...e.parser.running], ctx: e.ctx, table: encodeTable(e.table) };
     const roots = Object.fromEntries(rootSources);
+    const links = Object.fromEntries(linkedFiles);
     const tmp = `${cacheFile}.${process.pid}.tmp`;
     try {
       await fs.mkdir(p.dirname(cacheFile), { recursive: true });
-      await fs.writeFile(tmp, JSON.stringify({ version: CACHE_VERSION, dbs: outDbs, transcripts: outTranscripts, roots }));
+      await fs.writeFile(tmp, JSON.stringify({ version: CACHE_VERSION, dbs: outDbs, transcripts: outTranscripts, roots, links }));
       await fs.rename(tmp, cacheFile);
     } catch (error) {
       dirty = true;
@@ -507,6 +535,11 @@ export function createAntigravitySource({
         }
         const table = parser.table();
         transcripts.set(path, { key: Array.isArray(e.running) ? e.key : null, offset: e.offset, fileId: e.fileId, mtime: e.mtime ?? 0, ctx: isObject(e.ctx) ? e.ctx : {}, parser, table, latest: maxMs(table) });
+      }
+    }
+    if (isObject(raw.links)) {
+      for (const [file, target] of Object.entries(raw.links)) {
+        if (dbs.has(target) || transcripts.has(target)) linkedFiles.set(file, target);
       }
     }
     // Preserve the DB or transcript actually selected for each root, without copying its table.
@@ -718,7 +751,7 @@ async function listRootSessions({ fs, p, root }) {
     const { stat, error } = await statCheck(fs, file);
     if (error) {
       noteErr(error);
-      failedDirs.push(await canonicalPath(fs, file));
+      failedDirs.push(file, await canonicalPath(fs, file));
     }
     return stat;
   };
@@ -817,7 +850,7 @@ async function listAppDataDir({ fs, p, failedDirs, dir }) {
     }
   } catch (err) {
     if (err?.code !== 'ENOENT') {
-      failedDirs.push(await canonicalPath(fs, convDir));
+      failedDirs.push(convDir, await canonicalPath(fs, convDir));
       error ??= err;
     }
   }
@@ -836,7 +869,7 @@ async function listAppDataDir({ fs, p, failedDirs, dir }) {
       }
     } catch (err) {
       if (err?.code !== 'ENOENT') {
-        failedDirs.push(await canonicalPath(fs, brainDir));
+        failedDirs.push(brainDir, await canonicalPath(fs, brainDir));
         error ??= err;
       }
     }

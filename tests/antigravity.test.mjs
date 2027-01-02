@@ -1015,6 +1015,59 @@ test('extra roots discover linked session and app-data children without counting
   assert.equal((await source.scan({ extra: [direct, brain] })).sources.length, 2);
 });
 
+test('denied traversal of a linked session keeps its snapshot through restart until deletion', async (t) => {
+  const home = await temp(t);
+  const app = path.join(home, 'app');
+  const brain = path.join(app, 'brain');
+  const target = path.join(home, 'target');
+  const link = path.join(brain, 'a3333333-4444-4555-8666-777777777777');
+  await fsp.mkdir(brain, { recursive: true });
+  const file = await writeTranscript(path.join(target, '.system_generated', 'logs'));
+  await linkDir(target, link);
+  let blocked = false;
+  const guard = (fn) => async (name, ...args) => {
+    if (blocked && name.startsWith(link + path.sep)) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+    return fn(name, ...args);
+  };
+  const fs = { ...fsp, realpath: guard(fsp.realpath), stat: guard(fsp.stat) };
+  const opts = { home, env: { ANTIGRAVITY_APP_DATA_DIR: app }, fs, cacheFile: path.join(home, 'cache.json') };
+  const source = createAntigravitySource(opts);
+  assert.equal((await source.scan()).sources[0].id, file);
+  await source.flush();
+  blocked = true;
+  await fsp.writeFile(file, transcriptLine({ input_tokens: 999 }) + '\n');
+  await bumpMtime(file);
+  const failed = await source.scan();
+  assert.equal(failed.errors, 1);
+  assert.equal(failed.sources[0]?.table.input[0], 100);
+  await source.flush();
+  const restarted = createAntigravitySource(opts);
+  assert.equal((await restarted.scan()).sources[0]?.table.input[0], 100);
+  blocked = false;
+  assert.equal((await restarted.scan()).sources[0]?.table.input[0], 999);
+  await fsp.unlink(file);
+  assert.equal((await restarted.scan()).sources.length, 0);
+});
+
+test('a non-usage append updates which finished transcript copy is newest', async (t) => {
+  const home = await temp(t);
+  const session_id = 'a3333333-4444-4555-8666-777777777777';
+  const a = path.join(home, 'a.jsonl');
+  const b = path.join(home, 'b.jsonl');
+  await fsp.writeFile(a, transcriptLine({ session_id, input_tokens: 100 }) + '\n');
+  await fsp.writeFile(b, transcriptLine({ session_id, input_tokens: 999 }) + '\n');
+  await bumpMtime(a);
+  const opts = { home, env: {}, cacheFile: path.join(home, 'cache.json') };
+  const input = async (source) => (await source.scan({ extra: [home] })).sources[0]?.table.input[0];
+  const source = createAntigravitySource(opts);
+  assert.equal(await input(source), 100);
+  await fsp.appendFile(b, '{}\n');
+  await bumpMtime(b);
+  assert.equal(await input(source), 999);
+  await source.flush();
+  assert.equal(await input(createAntigravitySource(opts)), 999);
+});
+
 test('completed steps win across transcript copies in either order and after restart', async (t) => {
   const home = await temp(t);
   const dirs = ['a', 'b'].map((name) => path.join(home, name));
