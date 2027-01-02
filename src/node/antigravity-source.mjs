@@ -37,6 +37,7 @@ export function createAntigravitySource({
   let dbs = new Map(); // db path -> { key, table, rows, cursor, size, gens, latest }
   let transcripts = new Map(); // jsonl path -> { key, offset, ctx, parser, table, latest }
   let rootSources = new Map(); // rootKey -> canonical paths, resolved against the latest tables
+  let rootMembers = new Map(); // Includes the alternatives hidden by DB/transcript preference.
   let linkedFiles = new Map();
   let merged = new Map();
   let lastSources = null;
@@ -124,8 +125,8 @@ export function createAntigravitySource({
         return { path: prior, denied: true };
       }
     }
-    const seenDbs = new Set();
-    const seenTranscripts = new Set();
+    const seen = new Set();
+    const preserved = new Set();
     const refreshed = new Map();
     const selected = new Map();
     const retained = new Set();
@@ -146,15 +147,18 @@ export function createAntigravitySource({
         }
       }
     };
-    const failedRoots = new Set();
-    const disabledRoots = new Set();
     const nextRootSources = new Map();
+    const nextRootMembers = new Map();
 
     for (const root of roots) {
       const rootKey = `${root.source}\u0000${pathIdentity(root.displayPath, platform)}`;
       const turnedOff = root.disablePaths.some((dp) => isTurnedOff(dp, disabled, platform));
+      const previous = rootMembers.get(rootKey) ?? rootSources.get(rootKey) ?? [];
+      if (turnedOff || root.error) {
+        nextRootMembers.set(rootKey, previous);
+        for (const id of previous) preserved.add(id);
+      }
       if (turnedOff) {
-        disabledRoots.add(rootKey);
         if (rootSources.has(rootKey)) nextRootSources.set(rootKey, rootSources.get(rootKey));
         out.folders.push(folder({ path: root.displayPath, source: root.source, state: 'off' }));
         continue;
@@ -162,7 +166,6 @@ export function createAntigravitySource({
 
       if (root.error) {
         out.errors++;
-        failedRoots.add(rootKey);
         const kept = rootSources.get(rootKey) ?? [];
         nextRootSources.set(rootKey, kept);
         for (const id of kept) retained.add(id);
@@ -201,13 +204,18 @@ export function createAntigravitySource({
       let rootRecords = 0;
       let rootLatest = -Infinity;
       const rootEmitted = [];
+      const members = new Set();
       if (listed.listError) {
-        failedRoots.add(rootKey);
         const affected = (file) => listed.failedDirs.some((dir) => file === dir || file.startsWith(dir + p.sep));
         const linked = new Set();
         for (const [file, target] of linkedFiles) if (affected(file)) linked.add(target);
-        for (const id of rootSources.get(rootKey) ?? []) {
+        for (const id of previous) {
           if (listed.failedDirs.length && !affected(id) && !linked.has(id)) continue;
+          members.add(id);
+          preserved.add(id);
+        }
+        for (const id of rootSources.get(rootKey) ?? []) {
+          if (!members.has(id)) continue;
           const entry = dbs.get(id) ?? transcripts.get(id);
           if (!entry?.table.length) continue;
           rootEmitted.push(id);
@@ -223,8 +231,8 @@ export function createAntigravitySource({
         // never read or emit the same file twice.
         const { path: dbPath, denied: dbDenied } = await resolveFile(session.dbPath);
         const { path: trPath, denied: trDenied } = await resolveFile(session.transcriptPath);
-        if (dbPath) seenDbs.add(dbPath);
-        if (trPath) seenTranscripts.add(trPath);
+        if (dbPath) members.add(dbPath);
+        if (trPath) members.add(trPath);
 
         let cached = false;
         let chosenId = null;
@@ -288,6 +296,9 @@ export function createAntigravitySource({
         consider(src, cached);
       }
 
+      const cachedFiles = [...members].filter((id) => dbs.has(id) || transcripts.has(id));
+      for (const id of cachedFiles) seen.add(id);
+      nextRootMembers.set(rootKey, cachedFiles);
       nextRootSources.set(rootKey, rootEmitted);
       out.folders.push(folder({
         path: root.displayPath,
@@ -326,17 +337,13 @@ export function createAntigravitySource({
     lastSources = out.sources;
 
     // Preserve cached files belonging to failed or turned-off roots; drop genuinely deleted files.
-    const preserved = new Set();
-    for (const key of [...failedRoots, ...disabledRoots]) {
-      for (const id of nextRootSources.get(key) ?? []) preserved.add(id);
-    }
     for (const path of [...dbs.keys()]) {
-      if (seenDbs.has(path) || preserved.has(path)) continue;
+      if (seen.has(path) || preserved.has(path)) continue;
       dbs.delete(path);
       out.changed = dirty = true;
     }
     for (const path of [...transcripts.keys()]) {
-      if (seenTranscripts.has(path) || preserved.has(path)) continue;
+      if (seen.has(path) || preserved.has(path)) continue;
       transcripts.delete(path);
       out.changed = dirty = true;
     }
@@ -349,15 +356,17 @@ export function createAntigravitySource({
 
     // A folder may start covering already cached files without changing their contents.
     if (cacheFile && !dirty) {
-      for (const [key, sources] of nextRootSources) {
-        const prior = rootSources.get(key) ?? [];
-        if (prior.length !== sources.length || sources.some((id, i) => id !== prior[i])) {
-          dirty = true;
-          break;
+      const changed = (before, after) => {
+        for (const [key, sources] of after) {
+          const prior = before.get(key) ?? [];
+          if (prior.length !== sources.length || sources.some((id, i) => id !== prior[i])) return true;
         }
-      }
-      for (const [key, sources] of rootSources) if (sources.length && !nextRootSources.has(key)) dirty = true;
+        for (const [key, sources] of before) if (sources.length && !after.has(key)) return true;
+        return false;
+      };
+      dirty = changed(rootSources, nextRootSources) || changed(rootMembers, nextRootMembers);
     }
+    rootMembers = nextRootMembers;
     rootSources = nextRootSources;
     out.folder = out.folders[0] ?? null;
     return out;
@@ -477,6 +486,7 @@ export function createAntigravitySource({
     transcripts = new Map();
     rootSources = new Map();
     lastSources = null;
+    rootMembers.clear();
     linkedFiles.clear();
     merged.clear();
     loaded = true;
@@ -491,10 +501,11 @@ export function createAntigravitySource({
     for (const [path, e] of transcripts) outTranscripts[path] = { key: e.key, offset: e.offset, fileId: e.fileId, mtime: e.mtime, running: [...e.parser.running], ctx: e.ctx, table: encodeTable(e.table) };
     const roots = Object.fromEntries(rootSources);
     const links = Object.fromEntries(linkedFiles);
+    const members = Object.fromEntries(rootMembers);
     const tmp = `${cacheFile}.${process.pid}.tmp`;
     try {
       await fs.mkdir(p.dirname(cacheFile), { recursive: true });
-      await fs.writeFile(tmp, JSON.stringify({ version: CACHE_VERSION, dbs: outDbs, transcripts: outTranscripts, roots, links }));
+      await fs.writeFile(tmp, JSON.stringify({ version: CACHE_VERSION, dbs: outDbs, transcripts: outTranscripts, roots, links, members }));
       await fs.rename(tmp, cacheFile);
     } catch (error) {
       dirty = true;
@@ -553,24 +564,32 @@ export function createAntigravitySource({
         }
         rootSources.set(key, sources);
       }
-    } else {
-      // Version 1 caches predate the root index. Recover only files under configured
-      // roots, preferring a populated DB to the matching transcript.
+    }
+    if (isObject(raw.members)) {
+      for (const [key, ids] of Object.entries(raw.members)) {
+        if (Array.isArray(ids)) rootMembers.set(key, ids.filter((id) => dbs.has(id) || transcripts.has(id)));
+      }
+    }
+    // Older caches lack membership, selection, or both. Recover only configured roots.
+    if (!isObject(raw.members) || !isObject(raw.roots)) {
       for (const root of roots) {
+        const key = root.source + '\u0000' + pathIdentity(root.displayPath, platform);
         const base = await canonicalPath(fs, root.base);
+        const members = new Set(rootSources.get(key));
         const selected = new Map();
         for (const entries of [dbs, transcripts]) {
           for (const [id, entry] of entries) {
-            if (!entry.table.length) continue;
             const rel = p.relative(base, id);
             if (p.isAbsolute(rel) || rel === '..' || rel.startsWith('..' + p.sep)) continue;
+            members.add(id);
             const session = sessionIdFromPath(p, id);
-            if (!selected.has(session)) selected.set(session, id);
+            if (entry.table.length && !selected.has(session)) selected.set(session, id);
           }
         }
-        if (selected.size) rootSources.set(root.source + '\u0000' + pathIdentity(root.displayPath, platform), [...selected.values()]);
+        if (members.size && !rootMembers.has(key)) rootMembers.set(key, [...members]);
+        if (selected.size && !isObject(raw.roots)) rootSources.set(key, [...selected.values()]);
       }
-      if (rootSources.size) dirty = true;
+      if (rootMembers.size || rootSources.size) dirty = true;
     }
   }
 }

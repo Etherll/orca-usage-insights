@@ -730,6 +730,46 @@ sqliteTest('a failed DB reread retains prior usage until the file is deleted', a
   assert.equal((await scan()).sources.length, 0);
 });
 
+sqliteTest('a listing failure preserves the unselected DB without displacing the last transcript', async (t) => {
+  const home = await temp(t);
+  const root = path.join(home, 'agy-sessions');
+  const app = path.join(root, 'app');
+  const conv = path.join(app, 'conversations');
+  const sid = '33333333-4444-4555-8666-777777777777';
+  await fsp.mkdir(conv, { recursive: true });
+  const db = path.join(conv, sid + '.db');
+  createConvDb(db, { gens: [{ idx: 0, data: makeGenBlob({ requestId: 'one', input: 222, cascadeId: sid }) }] });
+  const file = await writeTranscript(path.join(app, 'brain', sid, '.system_generated', 'logs'));
+  let blocked = false;
+  const fs = { ...fsp, async readdir(dir, options) {
+    if (blocked && dir === root) throw Object.assign(new Error('busy'), { code: 'EIO' });
+    return fsp.readdir(dir, options);
+  } };
+  const opts = { home, env: { ORCA_USER_DATA_PATH: home }, fs, cacheFile: path.join(home, 'cache.json') };
+  const source = createAntigravitySource(opts);
+  const inputs = async (scanner) => (await scanner.scan()).sources.map((src) => src.table.input[0]);
+  assert.deepEqual(await inputs(source), [222]);
+  await fsp.writeFile(db, 'broken');
+  assert.deepEqual(await inputs(source), [100]);
+  await source.flush();
+  assert.deepEqual((await source.scan({ disabled: [root] })).sources, []);
+  await source.flush();
+  const saved = JSON.parse(await fsp.readFile(opts.cacheFile, 'utf8'));
+  assert.ok(saved.dbs[db]);
+  delete saved.members;
+  await fsp.writeFile(opts.cacheFile, JSON.stringify(saved));
+  blocked = true;
+  const offline = createAntigravitySource(opts);
+  assert.deepEqual(await inputs(offline), [100]);
+  await offline.flush();
+  blocked = false;
+  await fsp.unlink(file);
+  const recovered = createAntigravitySource(opts);
+  assert.deepEqual(await inputs(recovered), [222]);
+  await fsp.unlink(db);
+  assert.deepEqual(await inputs(recovered), []);
+});
+
 test('a partial Orca listing keeps only the failed subtree across restart', async (t) => {
   const home = await temp(t);
   const brain = (child) => path.join(home, 'agy-sessions', child, 'brain');
