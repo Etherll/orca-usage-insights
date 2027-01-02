@@ -554,6 +554,21 @@ export function startWorker(orca, scanner, {
     return { records: result.records, files: filesOf(result), names: result.names, changed: result.changed === true, statuses: [local, ...folders] };
   }
 
+  // SSH reads Antigravity databases. Their request keys cannot match JSONL step keys.
+  const remoteSessions = new WeakMap();
+  function databaseSessions(table) {
+    const saved = remoteSessions.get(table);
+    if (saved?.version === table.version) return saved.ids;
+    const ids = new Set();
+    for (let i = 0; i < table.length; i++) {
+      if (table.nameAt('provider', i) !== 'antigravity') continue;
+      const id = table.nameAt('sessionId', i);
+      if (id) ids.add(id.toLowerCase());
+    }
+    remoteSessions.set(table, { version: table.version, ids });
+    return ids;
+  }
+
   // Every local and SSH file goes to one store, which merges only what changed and returns the same table
   // when nothing did, so repeat requests keep their Report.
   function mergedRecords(local, hosts) {
@@ -562,7 +577,14 @@ export function startWorker(orca, scanner, {
       return asTable(local.records);
     }
     if (!store || (local.names && store.names !== local.names)) store = createRecordStore(local.names ? { names: local.names } : {});
-    const list = [...local.files];
+    let list = [...local.files];
+    if (list.some((file) => file.fallbackSession)) {
+      const remote = new Set();
+      for (const [, entry] of hosts) {
+        for (const { table } of entry.files) for (const id of databaseSessions(table)) remote.add(id);
+      }
+      list = list.filter((file) => !remote.has(file.fallbackSession));
+    }
     for (const [host, entry] of hosts) for (const { id, table } of entry.files) list.push({ id: `${host}\u0000${id}`, table });
     return store.update(list);
   }

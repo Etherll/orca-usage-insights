@@ -290,12 +290,13 @@ export function createAntigravitySource({
       const copies = [...group.values()].sort((a, b) => b.rank - a.rank);
       const candidates = copies.filter((copy) => copy.db === copies[0].db);
       for (const { id } of candidates) files.add(id);
+      const fallbackSession = !candidates[0].db && UUID_RE.test(key) ? key : null;
       if (candidates.length > 1 && !candidates[0].db) {
         const copy = mergeCopies(key, candidates);
         nextMerged.set(key, copy);
-        out.sources.push(copy.src);
+        out.sources.push({ ...copy.src, fallbackSession });
       } else {
-        for (const { src } of candidates) if (src.table.length) out.sources.push(src);
+        for (const { src } of candidates) if (src.table.length) out.sources.push({ ...src, fallbackSession });
       }
     }
     merged = nextMerged;

@@ -1042,6 +1042,34 @@ test('model, date and cache options are validated, passed through and cache isol
   } finally { await worker.stop(); }
 });
 
+test('a matching SSH database supersedes only its local Antigravity fallback', async (t) => {
+  const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-ssh-fallback-'));
+  t.after(() => fsp.rm(home, { recursive: true, force: true }));
+  const dir = path.join(home, 'exports');
+  await fsp.mkdir(dir);
+  const sid = 'a3333333-4444-4555-8666-777777777777';
+  const other = '44444444-5555-4666-8777-888888888888';
+  const line = (session_id) => JSON.stringify({ session_id, created_at: NOON().toISOString(), step_index: 1, input_tokens: 100 });
+  await fsp.writeFile(path.join(dir, 'export.jsonl'), [line(sid), line(other), ''].join('\n'));
+  const mock = mockOrca({ settings: { extraAntigravityFolders: dir } });
+  const ssh = fakeSsh();
+  ssh.setRecords('box', [usageRecord({ key: 'antigravity:req', provider: 'antigravity', host: 'ssh:box', sessionId: sid.toUpperCase(), input: 100, output: 0, cacheWrite: 40 })]);
+  const worker = startWorker(mock.orca, createScanner({ home, env: {}, threads: 0 }), { now: NOON, pollMs: 60_000, home, makeSshSource: ssh.make });
+  try {
+    await worker.ready;
+    const report = () => mock.handlers.get('usage.report')({});
+    assert.equal((await report()).totals.total, 200);
+    mock.settings.sshHosts = 'box';
+    const merged = await report();
+    assert.equal(merged.totals.turns, 2);
+    assert.equal(merged.totals.total, 240);
+    mock.settings.sshHosts = '';
+    assert.equal((await report()).totals.total, 200);
+  } finally {
+    await worker.stop();
+  }
+});
+
 test('the default Antigravity toggle clears the disabled alias of a removed extra folder', async (t) => {
   const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'usage-toggle-'));
   t.after(() => fsp.rm(home, { recursive: true, force: true }));
